@@ -8,9 +8,11 @@ which says what was checked and what was not. Some decisions in §9 are still op
 
 One Go binary that serves a booking page per event type, works out open slots from
 the owner's rules and calendars, takes a booking, writes it to the owner's calendar
-and mails both sides a confirmation with links to cancel or reschedule. It is for
-one person or a small shop who wants Calendly's core without paying for it or
-handing over their calendar. v1 is done when every row marked **v1** in §3 works on
+and mails both sides a confirmation with links to cancel or reschedule. It leads
+with **service businesses**: trades and home services that book a visit to the
+customer's address and promise an arrival window, not a meeting at an exact minute.
+It also does the plain Calendly case of a meeting link, for one person or a small
+shop who wants that without paying for it or handing over their calendar. v1 is done when every row marked **v1** in §3 works on
 Linux and macOS and `scripts/accept.sh` passes from a clean clone.
 
 ## 2. Inspirations and what to skip
@@ -28,9 +30,9 @@ licence file before copying anything.
 
 **The single-binary niche is not empty.** Calnode (Go, SQLite, started June 2026)
 and calrs (Rust, started March 2026) already do it and are active. One binary is
-therefore not what sets penciled apart. What might: the service-business mode
-(§3 row 13), which none of the five is built around, and staying smaller than all
-of them. This bears on open decision 4 in §9.
+therefore not what sets penciled apart. What does: the service-business mode
+(§3 rows 13 to 13c), which none of the five is built around, and staying smaller
+than all of them. Keith decided on 2026-11-28 to lead with it.
 
 ## 3. Feature matrix
 
@@ -47,11 +49,15 @@ of them. This bears on open decision 4 in §9.
 | 7 | Busy time from ICS feed URLs (read-only) | v1 | M4 | Covers any calendar that publishes a feed |
 | 8 | Google Calendar: busy time read from, and bookings written to, the owner's calendars | v1 | M4 | Free OAuth client the owner creates once; see §9 |
 | 9 | Confirmation, cancellation and reschedule mail over the owner's SMTP, with `.ics` attached | v1 | M5 | |
-| 10 | Release binaries, Dockerfile, systemd unit, install docs | v1 | M6 | |
+| 10 | Release binaries, Dockerfile, systemd unit, install docs | v1 | M7 | |
 | 11 | Apple Calendar (iCloud) read and write over CalDAV, which also covers Fastmail and Nextcloud | Later | | First thing after v1, by Keith's order of priority. Until then those owners get busy time by ICS feed and bookings by mailed invite |
 | 11a | Custom questions on the booking form | Later | | |
 | 12 | Reminder mail before the appointment | Later | | Needs a scheduler loop |
-| 13 | Service-business mode: arrival windows, travel time between jobs, service areas | Later | | The contractor and home-services angle |
+| 13 | Arrival windows: an event type can offer windows ("8 to 10") in place of exact times, with a number of jobs each window can take | v1 | M1 | The slot engine handles both kinds from the start |
+| 13a | Customer address on the booking; service area as a list of postal codes; an address outside it is turned away with a message the owner writes | v1 | M6 | No geocoding service: the postal code is what is checked |
+| 13b | Travel time between jobs: a flat buffer per event type, or a table of minutes between zones of postal codes | v1 | M6 | Nothing is looked up from a paid mapping service |
+| 13c | Day sheet: the day's jobs in order with windows, addresses and notes, on a page and from the CLI | v1 | M6 | |
+| 13d | Drive time from a self-hosted routing engine; several crews | Later | | |
 | 14 | Several people: round-robin and collective availability | Later | | |
 | 15 | MCP server so an agent can read slots and book | Later | | |
 | 16 | Embeddable widget for another site | Later | | |
@@ -114,6 +120,7 @@ penciled slots <type> [--from --to] [--json]   show open slots
 penciled bookings [--json]          list bookings
 penciled cancel <id>                cancel a booking
 penciled connect google             one-time browser sign-in; stores the refresh token
+penciled day [<date>] [--json]      the day sheet: jobs in order with windows and addresses
 penciled check                      validate config, event types, calendar and SMTP settings
 penciled version
 
@@ -137,14 +144,16 @@ worktree. `Depends on` tells the orchestrator which milestones can run in parall
 | M | Deliverable | Depends on | Done when |
 |---|---|---|---|
 | M0 | Scaffold, CI on Linux and macOS, fixture data, `scripts/accept.sh` passing | – | `accept.sh` passes with `penciled version` |
-| M1 | Config, event-type files, slot engine | M0 | §3 rows 1–2 |
+| M1 | Config, event-type files, slot engine with exact times and arrival windows | M0 | §3 rows 1–2, 13 |
 | M2 | Store, booking lifecycle, CLI | M1 | §3 rows 3–5 |
 | M3 | Public booking pages | M2 | §3 row 6 |
 | M4 | ICS feeds and Google Calendar | M1 | §3 rows 7–8 |
 | M5 | Mail | M2 | §3 row 9 |
-| M6 | Packaging and install docs | M3, M4, M5 | §3 row 10 |
+| M6 | Service-business mode: addresses, service areas, travel buffers, day sheet | M2, M3 | §3 rows 13a–13c |
+| M7 | Packaging and install docs | M4, M5, M6 | §3 row 10 |
 
-M4 can run beside M2 and M3; M5 beside M3.
+M4 can run beside M2 and M3; M5 and M6 beside M4. Each milestone is a GitHub issue:
+M0 is #1 through M7 is #8.
 
 ## 8. Acceptance
 
@@ -171,18 +180,21 @@ Made by Keith on 2026-11-28:
    says Google's device flow does not allow Calendar scopes, so sign-in is a web
    redirect or a desktop loopback.
 
+2. **Lead with the service-business mode.** Arrival windows, service areas, travel
+   buffers and a day sheet are in v1, because two active projects already cover
+   the plain single-binary booking page and none is built around a visit to the
+   customer. The plain meeting-link case stays supported.
+3. **Keith's own calendar is HEY.** HEY offers a one-way ICS feed per calendar
+   (HEY help, checked 2026-11-28), which §3 row 7 already reads. penciled can see
+   his busy time from HEY in v1 and sends him each booking as a mailed invite; it
+   cannot write to HEY. Apple Calendar is the first connector after v1.
+4. **Licence: MIT.** Keith does not want to restrict anything he does not have to.
+
 Still open:
 
-2. **Keith's own calendar is HEY: answered.** HEY offers a one-way ICS feed per
-   calendar (HEY help, checked 2026-11-28), which §3 row 7 already reads. So
-   penciled can see Keith's busy time from HEY in v1 and sends him each booking as
-   a mailed invite; it cannot write to HEY. Keith decided the order regardless:
-   Google first because it covers most people, Apple Calendar next.
-3. **Admin.** Files plus CLI in v1, web admin later, as drafted? Or is a web admin
-   needed for anyone who is not comfortable in a terminal?
-4. **Who it is for first.** A general tool as drafted, or lead with the
-   service-business mode (row 13) because that is the gap nobody else fills?
-5. **Licence.** MIT as scaffolded, matching most of Keith's repos.
+5. **Admin.** Files plus CLI in v1, web admin later, as drafted? A service
+   business owner is less likely to be at home in a terminal than a developer
+   booking calls, so leading with service businesses makes this question sharper.
 6. **Visibility.** The repo is private until Keith says to publish it.
 
 ## 10. Process
