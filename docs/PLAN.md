@@ -39,7 +39,7 @@ product being replaced), and any single-binary schedulers that turn up.
 | 8 | Google Calendar: busy time read from, and bookings written to, the owner's calendars | v1 | M4 | Free OAuth client the owner creates once; see §9 |
 | 9 | Confirmation, cancellation and reschedule mail over the owner's SMTP, with `.ics` attached | v1 | M5 | |
 | 10 | Release binaries, Dockerfile, systemd unit, install docs | v1 | M6 | |
-| 11 | CalDAV read and write (iCloud, Fastmail, Nextcloud) | Later | | Until then those owners get busy time by ICS feed and bookings by mailed invite |
+| 11 | Apple Calendar (iCloud) read and write over CalDAV, which also covers Fastmail and Nextcloud | Later | | First thing after v1, by Keith's order of priority. Until then those owners get busy time by ICS feed and bookings by mailed invite |
 | 11a | Custom questions on the booking form | Later | | |
 | 12 | Reminder mail before the appointment | Later | | Needs a scheduler loop |
 | 13 | Service-business mode: arrival windows, travel time between jobs, service areas | Later | | The contractor and home-services angle |
@@ -160,9 +160,9 @@ Made by Keith on 2026-11-28:
 
 Still open:
 
-2. **Keith's own calendar is HEY.** Whether HEY Calendar publishes an ICS feed that
-   penciled can read has not been checked. If it does not, Keith cannot use
-   penciled on his own calendar until there is another way in.
+2. **Keith's own calendar is HEY.** Whether HEY Calendar can be read by another
+   program is being researched. Keith decided it does not change the build either
+   way: Google first because it covers most people, Apple Calendar next.
 3. **Admin.** Files plus CLI in v1, web admin later, as drafted? Or is a web admin
    needed for anyone who is not comfortable in a terminal?
 4. **Who it is for first.** A general tool as drafted, or lead with the
