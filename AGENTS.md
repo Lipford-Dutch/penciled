@@ -26,6 +26,8 @@ bash scripts/accept.sh   # the acceptance; passes once M0 lands (needs go.mod an
 - Nothing in the build or at runtime may need a paid service. Calendars are
   Google Calendar (the owner's own free OAuth client) and ICS feeds; mail is
   the owner's own SMTP mailbox.
+- The web admin and the CLI edit the same config and event-type files. Settings
+  live nowhere else, so a setup can be made in the browser, by hand or by an agent.
 - Service areas and travel time use postal codes and tables the owner writes.
   Never call a geocoding or mapping service.
 - Pure Go only (`modernc.org/sqlite`, no CGO) so cross-compiles stay one command.

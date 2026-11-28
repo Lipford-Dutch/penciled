@@ -49,7 +49,7 @@ than all of them. Keith decided on 2026-11-28 to lead with it.
 | 7 | Busy time from ICS feed URLs (read-only) | v1 | M4 | Covers any calendar that publishes a feed |
 | 8 | Google Calendar: busy time read from, and bookings written to, the owner's calendars | v1 | M4 | Free OAuth client the owner creates once; see §9 |
 | 9 | Confirmation, cancellation and reschedule mail over the owner's SMTP, with `.ics` attached | v1 | M5 | |
-| 10 | Release binaries, Dockerfile, systemd unit, install docs | v1 | M7 | |
+| 10 | Release binaries, Dockerfile, systemd unit, install docs | v1 | M8 | |
 | 11 | Apple Calendar (iCloud) read and write over CalDAV, which also covers Fastmail and Nextcloud | Later | | First thing after v1, by Keith's order of priority. Until then those owners get busy time by ICS feed and bookings by mailed invite |
 | 11a | Custom questions on the booking form | Later | | |
 | 12 | Reminder mail before the appointment | Later | | Needs a scheduler loop |
@@ -61,7 +61,8 @@ than all of them. Keith decided on 2026-11-28 to lead with it.
 | 14 | Several people: round-robin and collective availability | Later | | |
 | 15 | MCP server so an agent can read slots and book | Later | | |
 | 16 | Embeddable widget for another site | Later | | |
-| 17 | Admin web UI | Later | | Files and the CLI are the admin in v1 |
+| 17 | Web admin for the owner: sign-in, event types, business and service-area settings, calendars, mail, bookings, day sheet, first-run setup | v1 | M7 | It writes the same files the CLI reads, so files stay the source of truth |
+| 17a | Several staff accounts and roles | Later | | |
 | 18 | Payments at booking | Drop | | Needs a paid processor |
 | 19 | SMS reminders | Drop | | Needs a paid gateway |
 | 20 | Hosted multi-tenant service | Drop | | One install, one owner |
@@ -75,7 +76,8 @@ internal/slots/      the slot engine; no I/O
 internal/store/      SQLite: bookings, tokens, cached busy time
 internal/calendar/   ICS feed reader, Google Calendar client
 internal/mail/       SMTP sending, .ics generation
-internal/web/        HTTP handlers and templates
+internal/web/        HTTP handlers and templates for the public pages
+internal/admin/      the owner's pages; edits go through internal/config to the files
 testdata/            fixture event types, calendars and goldens
 ```
 
@@ -84,7 +86,8 @@ Rules:
   a clock, a file, the network or the database; the caller passes "now" in.
 - `internal/store` alone imports `database/sql`.
 - Event-type files and the config file are the source of truth for settings; the
-  database is the source of truth for bookings. Cached busy time is rebuildable.
+  database is the source of truth for bookings. The web admin edits those files
+  through `internal/config` and never keeps settings anywhere else. Cached busy time is rebuildable.
 
 ### Dependencies and why
 
@@ -150,10 +153,11 @@ worktree. `Depends on` tells the orchestrator which milestones can run in parall
 | M4 | ICS feeds and Google Calendar | M1 | §3 rows 7–8 |
 | M5 | Mail | M2 | §3 row 9 |
 | M6 | Service-business mode: addresses, service areas, travel buffers, day sheet | M2, M3 | §3 rows 13a–13c |
-| M7 | Packaging and install docs | M4, M5, M6 | §3 row 10 |
+| M7 | Web admin | M3, M4, M5, M6 | §3 row 17 |
+| M8 | Packaging and install docs | M7 | §3 row 10 |
 
 M4 can run beside M2 and M3; M5 and M6 beside M4. Each milestone is a GitHub issue:
-M0 is #1 through M7 is #8.
+M0 is #1 through M8 is #9.
 
 ## 8. Acceptance
 
@@ -190,11 +194,11 @@ Made by Keith on 2026-11-28:
    cannot write to HEY. Apple Calendar is the first connector after v1.
 4. **Licence: MIT.** Keith does not want to restrict anything he does not have to.
 
+5. **A web admin is in v1.** A service-business owner should be able to set up
+   and run penciled from a browser. It writes the same files the CLI reads.
+
 Still open:
 
-5. **Admin.** Files plus CLI in v1, web admin later, as drafted? A service
-   business owner is less likely to be at home in a terminal than a developer
-   booking calls, so leading with service businesses makes this question sharper.
 6. **Visibility.** The repo is private until Keith says to publish it.
 
 ## 10. Process
