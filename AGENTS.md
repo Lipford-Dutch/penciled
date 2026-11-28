@@ -1,7 +1,7 @@
 # penciled
 
 Self-hosted scheduling and booking: one Go binary that serves booking pages,
-reads free time from the owner's calendars and writes confirmed appointments
+reads free time from the owner's calendars (Google Calendar and ICS feeds) and writes confirmed appointments
 back. For one person or a small shop who would otherwise pay for Calendly.
 "Done" for v1 is every row marked v1 in `docs/PLAN.md` §3 passing
 `scripts/accept.sh` on Linux and macOS.
@@ -22,7 +22,8 @@ bash scripts/accept.sh   # the acceptance; passes once M0 lands (needs go.mod an
 
 ## Conventions & Gotchas
 - Nothing in the build or at runtime may need a paid service. Calendars are
-  CalDAV and ICS; mail is the owner's own SMTP mailbox.
+  Google Calendar (the owner's own free OAuth client) and ICS feeds; mail is
+  the owner's own SMTP mailbox.
 - Pure Go only (`modernc.org/sqlite`, no CGO) so cross-compiles stay one command.
 - Stands alone: it must install and run without `hoist` or any other repo of Keith's.
 - All slot arithmetic is done in UTC with IANA zone names at the edges; never

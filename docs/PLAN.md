@@ -36,10 +36,11 @@ product being replaced), and any single-binary schedulers that turn up.
 | 5 | CLI: list event types and bookings, cancel, show open slots, `--json` on reads | v1 | M2 | |
 | 6 | Public pages: event list, slot picker in the visitor's time zone, form, confirmation | v1 | M3 | Server-rendered, works without JavaScript |
 | 7 | Busy time from ICS feed URLs (read-only) | v1 | M4 | Covers any calendar that publishes a feed |
-| 8 | Busy time from, and bookings written to, a CalDAV calendar | v1 | M4 | |
+| 8 | Google Calendar: busy time read from, and bookings written to, the owner's calendars | v1 | M4 | Free OAuth client the owner creates once; see §9 |
 | 9 | Confirmation, cancellation and reschedule mail over the owner's SMTP, with `.ics` attached | v1 | M5 | |
 | 10 | Release binaries, Dockerfile, systemd unit, install docs | v1 | M6 | |
-| 11 | Custom questions on the booking form | Later | | |
+| 11 | CalDAV read and write (iCloud, Fastmail, Nextcloud) | Later | | Until then those owners get busy time by ICS feed and bookings by mailed invite |
+| 11a | Custom questions on the booking form | Later | | |
 | 12 | Reminder mail before the appointment | Later | | Needs a scheduler loop |
 | 13 | Service-business mode: arrival windows, travel time between jobs, service areas | Later | | The contractor and home-services angle |
 | 14 | Several people: round-robin and collective availability | Later | | |
@@ -57,7 +58,7 @@ cmd/penciled/        main, flag parsing, command dispatch
 internal/config/     config file and event-type files
 internal/slots/      the slot engine; no I/O
 internal/store/      SQLite: bookings, tokens, cached busy time
-internal/calendar/   ICS feed reader, CalDAV client
+internal/calendar/   ICS feed reader, Google Calendar client
 internal/mail/       SMTP sending, .ics generation
 internal/web/        HTTP handlers and templates
 testdata/            fixture event types, calendars and goldens
@@ -78,7 +79,7 @@ Proposed; versions and fitness are unchecked until M0.
 |---|---|
 | `modernc.org/sqlite` | SQLite without CGO, so one command cross-compiles |
 | `github.com/emersion/go-ical` | Read and write iCalendar; not worth hand-rolling |
-| `github.com/emersion/go-webdav` | CalDAV client |
+| `golang.org/x/oauth2` | Google sign-in for calendar access; the Calendar API itself is plain HTTP |
 | `github.com/BurntSushi/toml` | Config and event-type files |
 
 HTTP, templates and SMTP use the standard library.
@@ -103,6 +104,7 @@ penciled types [--json]             list event types
 penciled slots <type> [--from --to] [--json]   show open slots
 penciled bookings [--json]          list bookings
 penciled cancel <id>                cancel a booking
+penciled connect google             one-time browser sign-in; stores the refresh token
 penciled check                      validate config, event types, calendar and SMTP settings
 penciled version
 
@@ -129,7 +131,7 @@ worktree. `Depends on` tells the orchestrator which milestones can run in parall
 | M1 | Config, event-type files, slot engine | M0 | §3 rows 1–2 |
 | M2 | Store, booking lifecycle, CLI | M1 | §3 rows 3–5 |
 | M3 | Public booking pages | M2 | §3 row 6 |
-| M4 | ICS feeds and CalDAV | M1 | §3 rows 7–8 |
+| M4 | ICS feeds and Google Calendar | M1 | §3 rows 7–8 |
 | M5 | Mail | M2 | §3 row 9 |
 | M6 | Packaging and install docs | M3, M4, M5 | §3 row 10 |
 
@@ -145,20 +147,28 @@ cancelled slot reopens, and a booking across a DST change lands at the right
 instant. Calendar and mail are tested against local fakes started by the script;
 no test touches a real calendar or mailbox.
 
-## 9. Open decisions
+## 9. Decisions
 
-These are Keith's to make before M1.
+Made by Keith on 2026-11-28:
 
-1. **Google Calendar.** Its CalDAV needs OAuth, which is free but adds a setup step
-   and a Google Cloud project per install. v1 as drafted reads Google through the
-   secret ICS feed and writes by mailing the owner an `.ics` invite. Is that enough,
-   or is native Google read and write a v1 requirement?
-2. **Admin.** Files plus CLI in v1, web admin later, as drafted? Or is a web admin
+1. **Google Calendar is in v1**, read and write, because that is what most people
+   who would use this have. Keith has Google accounts to test with. Each install
+   uses an OAuth client the owner creates in their own Google Cloud project, which
+   is free. To verify in M4: whether a client left in Google's "testing" status
+   expires its refresh token after a few days, which would force a published
+   client or a different flow.
+
+Still open:
+
+2. **Keith's own calendar is HEY.** Whether HEY Calendar publishes an ICS feed that
+   penciled can read has not been checked. If it does not, Keith cannot use
+   penciled on his own calendar until there is another way in.
+3. **Admin.** Files plus CLI in v1, web admin later, as drafted? Or is a web admin
    needed for anyone who is not comfortable in a terminal?
-3. **Who it is for first.** A general tool as drafted, or lead with the
+4. **Who it is for first.** A general tool as drafted, or lead with the
    service-business mode (row 13) because that is the gap nobody else fills?
-4. **Licence.** MIT as scaffolded, matching most of Keith's repos.
-5. **Visibility.** The repo is private until Keith says to publish it.
+5. **Licence.** MIT as scaffolded, matching most of Keith's repos.
+6. **Visibility.** The repo is private until Keith says to publish it.
 
 ## 10. Process
 
