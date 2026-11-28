@@ -1,0 +1,4 @@
+/penciled
+/dist/
+*.db
+.DS_Store
