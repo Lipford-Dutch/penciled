@@ -1,8 +1,8 @@
 # penciled — Build Plan
 
 Status: **draft**, no code yet (2026-11-28). Written from the idea brief in
-`project-ideas/ideas/scheduling-booking/`; no competitor has been studied yet and
-the decisions in §9 are open. Nothing below is settled until Keith approves it.
+`project-ideas/ideas/scheduling-booking/` and the research in `docs/RESEARCH.md`,
+which says what was checked and what was not. Some decisions in §9 are still open.
 
 ## 1. Goal
 
@@ -15,13 +15,22 @@ Linux and macOS and `scripts/accept.sh` passes from a clean clone.
 
 ## 2. Inspirations and what to skip
 
-To be filled by a research pass before M1. Candidates to study: Cal.com (the
-open-source incumbent, believed to be a heavy stack to self-host), Calendly (the
-product being replaced), and any single-binary schedulers that turn up.
+From `docs/RESEARCH.md`. Licences in that file are unchecked; read each project's
+licence file before copying anything.
 
 | Source | Copy | Skip |
 |---|---|---|
-| _not yet studied_ | | |
+| Calendly | The core list: event types, hours, buffers, notice, horizon, time-zone-aware page, confirmations, cancel and reschedule | Teams, routing forms, payments |
+| Cal.diy (the self-hostable Cal.com line) | How it models availability and calendar conflicts | Next.js, Postgres and a monorepo to run a booking page |
+| Easy!Appointments | Services and providers, for the later service-business mode | PHP and MySQL hosting |
+| Calnode | The same shape as penciled: one Go binary and SQLite. Read it before M1 | Video, AI booking and team routing in a small tool |
+| calrs | Its calendar connectors (CalDAV, Google) as a reference for ours | Teams and the wider platform |
+
+**The single-binary niche is not empty.** Calnode (Go, SQLite, started June 2026)
+and calrs (Rust, started March 2026) already do it and are active. One binary is
+therefore not what sets penciled apart. What might: the service-business mode
+(§3 row 13), which none of the five is built around, and staying smaller than all
+of them. This bears on open decision 4 in §9.
 
 ## 3. Feature matrix
 
@@ -78,7 +87,7 @@ Proposed; versions and fitness are unchecked until M0.
 | Module | Why |
 |---|---|
 | `modernc.org/sqlite` | SQLite without CGO, so one command cross-compiles |
-| `github.com/emersion/go-ical` | Read and write iCalendar; not worth hand-rolling |
+| `github.com/emersion/go-ical` | Read and write iCalendar; not worth hand-rolling. It has no tagged releases; `arran4/golang-ical` is the tagged alternative. Choose in M0 |
 | `golang.org/x/oauth2` | Google sign-in for calendar access; the Calendar API itself is plain HTTP |
 | `github.com/BurntSushi/toml` | Config and event-type files |
 
@@ -154,15 +163,21 @@ Made by Keith on 2026-11-28:
 1. **Google Calendar is in v1**, read and write, because that is what most people
    who would use this have. Keith has Google accounts to test with. Each install
    uses an OAuth client the owner creates in their own Google Cloud project, which
-   is free. To verify in M4: whether a client left in Google's "testing" status
-   expires its refresh token after a few days, which would force a published
-   client or a different flow.
+   is free. Confirmed from Google's documentation: a client whose consent screen
+   is left in Testing status gets a refresh token that expires in 7 days. The
+   install guide must therefore tell the owner to publish the consent screen to
+   production, which research says needs no verification for personal use but
+   shows an "unverified app" warning (unchecked; confirm in M4). Research also
+   says Google's device flow does not allow Calendar scopes, so sign-in is a web
+   redirect or a desktop loopback.
 
 Still open:
 
-2. **Keith's own calendar is HEY.** Whether HEY Calendar can be read by another
-   program is being researched. Keith decided it does not change the build either
-   way: Google first because it covers most people, Apple Calendar next.
+2. **Keith's own calendar is HEY: answered.** HEY offers a one-way ICS feed per
+   calendar (HEY help, checked 2026-11-28), which §3 row 7 already reads. So
+   penciled can see Keith's busy time from HEY in v1 and sends him each booking as
+   a mailed invite; it cannot write to HEY. Keith decided the order regardless:
+   Google first because it covers most people, Apple Calendar next.
 3. **Admin.** Files plus CLI in v1, web admin later, as drafted? Or is a web admin
    needed for anyone who is not comfortable in a terminal?
 4. **Who it is for first.** A general tool as drafted, or lead with the
