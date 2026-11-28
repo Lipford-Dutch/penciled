@@ -193,6 +193,11 @@ Made by Keith on 2026-11-28:
    his busy time from HEY in v1 and sends him each booking as a mailed invite; it
    cannot write to HEY. Apple Calendar is the first connector after v1.
 4. **Licence: MIT.** Keith does not want to restrict anything he does not have to.
+4a. **Home and copyright: Lipford-Dutch**, moved from Keith's personal account on
+   2026-11-28 before any code, so the Go module path is
+   `github.com/Lipford-Dutch/penciled` from the first commit. Organisation members
+   have write access by default. The door is open to paid hosting or premium
+   features later; the core stays MIT.
 
 5. **A web admin is in v1.** A service-business owner should be able to set up
    and run penciled from a browser. It writes the same files the CLI reads.
