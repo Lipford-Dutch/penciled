@@ -9,8 +9,9 @@ shop who would otherwise pay for Calendly.
 `scripts/accept.sh` on Linux and macOS.
 
 ## Status
-planned, no code yet. Last touched 2026-11-28. `docs/PLAN.md` is a draft: the
-decisions in its §9 are Keith's and are not settled.
+planned, no code yet. Last touched 2026-11-28. The shape, stack and v1 features
+are decided and researched (`docs/RESEARCH.md`); M0 has not happened. Issues #1
+to #9 are M0 to M8.
 
 ## Commands
 ```bash
@@ -19,8 +20,7 @@ bash scripts/accept.sh   # the acceptance; passes once M0 lands (needs go.mod an
 
 ## Pointers
 - `docs/PLAN.md` — goal, feature matrix, architecture, contract, milestones, open decisions.
-- Origin of the idea: `~/Projects/project-ideas/ideas/scheduling-booking/`.
-- Session logs: `~/Projects/worklog/projects/penciled.md` (not in this repo).
+- `docs/RESEARCH.md` — background, with a list of what was and was not checked.
 
 ## Conventions & Gotchas
 - Nothing in the build or at runtime may need a paid service. Calendars are
@@ -31,13 +31,16 @@ bash scripts/accept.sh   # the acceptance; passes once M0 lands (needs go.mod an
 - Service areas and travel time use postal codes and tables the owner writes.
   Never call a geocoding or mapping service.
 - Pure Go only (`modernc.org/sqlite`, no CGO) so cross-compiles stay one command.
-- Stands alone: it must install and run without `hoist` or any other repo of Keith's.
+- Stands alone: it must install and run without any other project.
 - All slot arithmetic is done in UTC with IANA zone names at the edges; never
   store or compare local wall-clock times.
 - One milestone = one issue = one branch = one PR = one worker thread in its own worktree.
-- Commits: `<type>: <description>`, author @ContractorKeith only.
+- Commits: `<type>: <description>`. The author is the person who ran the
+  session; no tool credits and no co-author trailers.
 
-## Out of Scope
-- Payments at booking, SMS reminders, hosted video-meeting integrations: each
-  needs a paid or third-party service.
-- A hosted multi-tenant service. One install serves one owner or shop.
+## Not in v1
+None of these is ruled out for good; each is simply not part of the first version.
+- Payments at booking, SMS reminders and hosted video-meeting integrations. Each
+  needs a paid or third-party service, and v1 must not.
+- A hosted or managed multi-tenant service. In v1 one install serves one owner or shop.
+- Native mobile apps.

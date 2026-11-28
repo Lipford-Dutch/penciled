@@ -1,7 +1,7 @@
 # Research notes
 
 Gathered 2026-11-28 by a web-research model working from a written brief, then
-spot-checked by the orchestrating session. Treat anything not listed under
+spot-checked against primary sources. Treat anything not listed under
 "Checked independently" as a lead with a source link, not as established fact:
 follow the link before relying on it. Prices, limits and version numbers go stale.
 

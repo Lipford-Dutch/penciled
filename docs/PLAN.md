@@ -1,8 +1,8 @@
 # penciled — Build Plan
 
-Status: **draft**, no code yet (2026-11-28). Written from the idea brief in
-`project-ideas/ideas/scheduling-booking/` and the research in `docs/RESEARCH.md`,
-which says what was checked and what was not. Some decisions in §9 are still open.
+Status: **draft**, no code yet (2026-11-28). Written from the original idea brief,
+the decisions made the same day (§9) and the research in `docs/RESEARCH.md`, which
+says what was checked and what was not.
 
 ## 1. Goal
 
@@ -32,11 +32,11 @@ licence file before copying anything.
 and calrs (Rust, started March 2026) already do it and are active. One binary is
 therefore not what sets penciled apart. What does: the service-business mode
 (§3 rows 13 to 13c), which none of the five is built around, and staying smaller
-than all of them. Keith decided on 2026-11-28 to lead with it.
+than all of them. The decision on 2026-11-28 was to lead with it.
 
 ## 3. Feature matrix
 
-**v1** = in scope now. **Later** = after v1. **Drop** = deliberately never.
+**v1** = in scope now. **Later** = not in v1, and not ruled out. **Drop** = deliberately never.
 
 | # | Feature | Decision | Milestone | Notes |
 |---|---|---|---|---|
@@ -50,7 +50,7 @@ than all of them. Keith decided on 2026-11-28 to lead with it.
 | 8 | Google Calendar: busy time read from, and bookings written to, the owner's calendars | v1 | M4 | Free OAuth client the owner creates once; see §9 |
 | 9 | Confirmation, cancellation and reschedule mail over the owner's SMTP, with `.ics` attached | v1 | M5 | |
 | 10 | Release binaries, Dockerfile, systemd unit, install docs | v1 | M8 | |
-| 11 | Apple Calendar (iCloud) read and write over CalDAV, which also covers Fastmail and Nextcloud | Later | | First thing after v1, by Keith's order of priority. Until then those owners get busy time by ICS feed and bookings by mailed invite |
+| 11 | Apple Calendar (iCloud) read and write over CalDAV, which also covers Fastmail and Nextcloud | Later | | First thing after v1. Until then those owners get busy time by ICS feed and bookings by mailed invite |
 | 11a | Custom questions on the booking form | Later | | |
 | 12 | Reminder mail before the appointment | Later | | Needs a scheduler loop |
 | 13 | Arrival windows: an event type can offer windows ("8 to 10") in place of exact times, with a number of jobs each window can take | v1 | M1 | The slot engine handles both kinds from the start |
@@ -63,9 +63,10 @@ than all of them. Keith decided on 2026-11-28 to lead with it.
 | 16 | Embeddable widget for another site | Later | | |
 | 17 | Web admin for the owner: sign-in, event types, business and service-area settings, calendars, mail, bookings, day sheet, first-run setup | v1 | M7 | It writes the same files the CLI reads, so files stay the source of truth |
 | 17a | Several staff accounts and roles | Later | | |
-| 18 | Payments at booking | Drop | | Needs a paid processor |
-| 19 | SMS reminders | Drop | | Needs a paid gateway |
-| 20 | Hosted multi-tenant service | Drop | | One install, one owner |
+| 18 | Payments at booking | Later | | Needs a paid processor, so not in v1 |
+| 19 | SMS reminders | Later | | Needs a paid gateway, so not in v1 |
+| 20 | A hosted or managed multi-tenant service | Later | | Not ruled out. In v1 one install serves one owner; the licence lets anyone offer hosting |
+| 21 | Native mobile apps | Later | | Not ruled out |
 
 ## 4. Architecture
 
@@ -142,7 +143,7 @@ Global flags: `--data <dir>`, `--json`. Config precedence: flag > env > file > d
 ## 7. Milestones
 
 Each milestone is one GitHub issue, one branch, one PR, one worker thread in its own
-worktree. `Depends on` tells the orchestrator which milestones can run in parallel.
+worktree. `Depends on` shows which milestones can run in parallel.
 
 | M | Deliverable | Depends on | Done when |
 |---|---|---|---|
@@ -171,49 +172,44 @@ no test touches a real calendar or mailbox.
 
 ## 9. Decisions
 
-Made by Keith on 2026-11-28:
+Decided on 2026-11-28:
 
-1. **Google Calendar is in v1**, read and write, because that is what most people
-   who would use this have. Keith has Google accounts to test with. Each install
-   uses an OAuth client the owner creates in their own Google Cloud project, which
-   is free. Confirmed from Google's documentation: a client whose consent screen
-   is left in Testing status gets a refresh token that expires in 7 days. The
-   install guide must therefore tell the owner to publish the consent screen to
-   production, which research says needs no verification for personal use but
-   shows an "unverified app" warning (unchecked; confirm in M4). Research also
-   says Google's device flow does not allow Calendar scopes, so sign-in is a web
-   redirect or a desktop loopback.
-
-2. **Lead with the service-business mode.** Arrival windows, service areas, travel
+1. **Lead with the service-business mode.** Arrival windows, service areas, travel
    buffers and a day sheet are in v1, because two active projects already cover
    the plain single-binary booking page and none is built around a visit to the
    customer. The plain meeting-link case stays supported.
-3. **Keith's own calendar is HEY.** HEY offers a one-way ICS feed per calendar
-   (HEY help, checked 2026-11-28), which §3 row 7 already reads. penciled can see
-   his busy time from HEY in v1 and sends him each booking as a mailed invite; it
-   cannot write to HEY. Apple Calendar is the first connector after v1.
-4. **Licence: MIT.** Keith does not want to restrict anything he does not have to.
-4a. **Home and copyright: Lipford-Dutch**, moved from Keith's personal account on
-   2026-11-28 before any code, so the Go module path is
-   `github.com/Lipford-Dutch/penciled` from the first commit. Organisation members
-   have write access by default. The door is open to paid hosting or premium
-   features later; the core stays MIT.
-
+2. **Google Calendar is in v1**, read and write, because that is what most people
+   who would use this have. Each install uses an OAuth client the owner creates in
+   their own Google Cloud project, which is free. Confirmed from Google's
+   documentation: a client whose consent screen is left in Testing status gets a
+   refresh token that expires in 7 days. The install guide must therefore tell the
+   owner to publish the consent screen to production, which research says needs
+   no verification for personal use but shows an "unverified app" warning
+   (unchecked; confirm in M4). Research also says Google's device flow does not
+   allow Calendar scopes, so sign-in is a web redirect or a desktop loopback.
+3. **Apple Calendar is the first connector after v1.**
+4. **HEY Calendar works for reading only.** HEY offers a one-way ICS feed per
+   calendar (HEY help, checked 2026-11-28), which §3 row 7 already reads. A HEY
+   user gets their busy time read in v1 and each booking as a mailed invite;
+   penciled cannot write to HEY.
 5. **A web admin is in v1.** A service-business owner should be able to set up
    and run penciled from a browser. It writes the same files the CLI reads.
+6. **Licence: MIT, copyright Lipford-Dutch.** Nothing is restricted that does not
+   have to be. The Go module path is `github.com/Lipford-Dutch/penciled` from the
+   first commit. The door is open to paid hosting or premium features later; the
+   core stays MIT.
 
 Still open:
 
-6. **Visibility.** The repo is private until Keith says to publish it.
+7. **Visibility.** The repo is private until the maintainers publish it.
 
 ## 10. Process
 
-- One milestone per worker thread (`worker-brief`), draft PR, orchestrator reads the
-  full diff and reruns `scripts/accept.sh`, `pr-stress` when the diff touches its
-  table, then `gh pr ready` and squash merge.
-- Before the tag: `skeptic-review` on main from a fresh session per platform; one
-  labelled issue per confirmed bug.
-- Release through `ship`.
-- Tracking: GitHub issues are the truth; the Basecamp card for this repo has one
-  step per milestone.
-- The orchestrator writes the worklog entry after each merge; workers report only.
+- One milestone per worker session in its own worktree, delivered as a draft PR. A
+  maintainer reads the full diff and reruns `scripts/accept.sh` before the PR is
+  marked ready and squash-merged.
+- A diff that touches input handling, concurrency, permissions or stored data gets
+  a short edge-case test pass from someone who did not write it.
+- Before a release tag: a sceptical review of main from a fresh session on each
+  shipping platform, one labelled issue per confirmed bug, each fixed with a test.
+- GitHub issues are the record of what is planned and what is done.
