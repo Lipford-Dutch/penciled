@@ -1,0 +1,6 @@
+# Fixture data folder for tests and scripts/accept.sh. M1 writes the loader
+# against these files and may adjust the layout.
+
+[business]
+name = "Fixture Plumbing & Heating"
+time_zone = "America/New_York"

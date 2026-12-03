@@ -1,0 +1,33 @@
+# Service style: arrival windows, each taking a number of jobs.
+name = "Estimate visit"
+kind = "window"          # arrival windows in place of exact times
+length = "1h"            # time on site
+buffer_before = "0m"
+buffer_after = "0m"
+minimum_notice = "24h"
+how_far_ahead = "21d"   # horizon
+daily_cap = 5
+time_zone = "America/New_York"
+
+# Windows offered on each working day; capacity is jobs per window.
+[[windows]]
+start = "08:00"
+end = "10:00"
+capacity = 2
+
+[[windows]]
+start = "10:00"
+end = "12:00"
+capacity = 2
+
+[[windows]]
+start = "13:00"
+end = "15:00"
+capacity = 1
+
+[hours]
+mon = ["08:00-15:00"]
+tue = ["08:00-15:00"]
+wed = ["08:00-15:00"]
+thu = ["08:00-15:00"]
+fri = ["08:00-15:00"]

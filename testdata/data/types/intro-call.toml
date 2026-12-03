@@ -1,0 +1,17 @@
+# Meeting style: exact start times. The file name is the slug and URL path.
+name = "Intro call"
+kind = "exact"           # exact start times
+length = "30m"
+buffer_before = "0m"
+buffer_after = "10m"
+minimum_notice = "4h"
+how_far_ahead = "30d"   # horizon
+daily_cap = 6
+time_zone = "America/New_York"
+
+[hours]
+mon = ["09:00-12:00", "13:00-17:00"]
+tue = ["09:00-12:00", "13:00-17:00"]
+wed = ["09:00-12:00", "13:00-17:00"]
+thu = ["09:00-12:00", "13:00-17:00"]
+fri = ["09:00-12:00"]
