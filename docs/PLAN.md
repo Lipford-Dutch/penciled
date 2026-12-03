@@ -45,7 +45,7 @@ than all of them. The decision on 2026-11-28 was to lead with it.
 | 3 | Bookings stored in SQLite; book, cancel and reschedule by secret link | v1 | M2 | |
 | 4 | No double booking under concurrent requests | v1 | M2 | One transaction decides |
 | 5 | CLI: list event types and bookings, cancel, show open slots, `--json` on reads | v1 | M2 | |
-| 6 | Public pages: event list, slot picker in the visitor's time zone, form, confirmation | v1 | M3 | Server-rendered, works without JavaScript |
+| 6 | Public pages: event list, slot picker in the visitor's time zone, form, confirmation | v1 | M3 | Server-rendered, works without JavaScript; day links target `?day=YYYY-MM-DD#slots` for smooth mobile jumps |
 | 7 | Busy time from ICS feed URLs (read-only) | v1 | M4 | Covers any calendar that publishes a feed |
 | 8 | Google Calendar: busy time read from, and bookings written to, the owner's calendars | v1 | M4 | Free OAuth client the owner creates once; see §9 |
 | 9 | Confirmation, cancellation and reschedule mail over the owner's SMTP, with `.ics` attached | v1 | M5 | |
@@ -54,7 +54,7 @@ than all of them. The decision on 2026-11-28 was to lead with it.
 | 11a | Custom questions on the booking form | Later | | |
 | 12 | Reminder mail before the appointment | Later | | Needs a scheduler loop |
 | 13 | Arrival windows: an event type can offer windows ("8 to 10") in place of exact times, with a number of jobs each window can take | v1 | M1 | The slot engine handles both kinds from the start |
-| 13a | Customer address on the booking; service area as a list of postal codes; an address outside it is turned away with a message the owner writes | v1 | M6 | No geocoding service: the postal code is what is checked |
+| 13a | Customer address on the booking; service area as a list of postal codes; an address outside it is turned away with a message the owner writes | v1 | M6 | No geocoding service: upfront postal-code check on visit booking pages (carried into the form) |
 | 13b | Travel time between jobs: a flat buffer per event type, or a table of minutes between zones of postal codes | v1 | M6 | Nothing is looked up from a paid mapping service |
 | 13c | Day sheet: the day's jobs in order with windows, addresses and notes, on a page and from the CLI | v1 | M6 | |
 | 13d | Drive time from a self-hosted routing engine; several crews | Later | | |
