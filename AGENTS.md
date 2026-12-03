@@ -9,13 +9,17 @@ shop who would otherwise pay for Calendly.
 `scripts/accept.sh` on Linux and macOS.
 
 ## Status
-planned, no code yet. Last touched 2026-11-28. The shape, stack and v1 features
-are decided and researched (`docs/RESEARCH.md`); M0 has not happened. Issues #1
-to #9 are M0 to M8.
+M0 done: scaffold builds, `penciled version` works, CI runs `scripts/accept.sh`
+on Linux and macOS for non-draft PRs. Every other command answers "not
+implemented yet" (exit 1). Last touched 2026-12-03. Next is M1 (#2): config,
+event types and the slot engine. Issues #1 to #9 are M0 to M8.
 
 ## Commands
 ```bash
-bash scripts/accept.sh   # the acceptance; passes once M0 lands (needs go.mod and cmd/penciled)
+bash scripts/accept.sh            # the acceptance: tests (-race), gofmt, vet, staticcheck, build, goldens, live checks
+go test ./...                     # unit tests only
+CGO_ENABLED=0 go build -ldflags "-X main.version=v0.0.0" -o penciled ./cmd/penciled
+go install honnef.co/go/tools/cmd/staticcheck@2026.2.2   # the version CI pins
 ```
 
 ## Pointers

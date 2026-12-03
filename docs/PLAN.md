@@ -1,6 +1,7 @@
 # penciled — Build Plan
 
-Status: **draft**, no code yet (2026-11-28). Written from the original idea brief,
+Status: **M0 done** (2026-12-03): scaffold, CI and a passing `scripts/accept.sh`;
+M1 is next. Written from the original idea brief,
 the decisions made the same day (§9) and the research in `docs/RESEARCH.md`, which
 says what was checked and what was not.
 
@@ -79,7 +80,8 @@ internal/calendar/   ICS feed reader, Google Calendar client
 internal/mail/       SMTP sending, .ics generation
 internal/web/        HTTP handlers and templates for the public pages
 internal/admin/      the owner's pages; edits go through internal/config to the files
-testdata/            fixture event types, calendars and goldens
+testdata/data/       fixture data folder: config.toml and types/*.toml
+testdata/golden/     expected --json output of read commands
 ```
 
 Rules:
@@ -92,14 +94,15 @@ Rules:
 
 ### Dependencies and why
 
-Proposed; versions and fitness are unchecked until M0.
+Checked in M0 (2026-12-03). A module is added to `go.mod` by the milestone that
+first uses it.
 
-| Module | Why |
-|---|---|
-| `modernc.org/sqlite` | SQLite without CGO, so one command cross-compiles |
-| `github.com/emersion/go-ical` | Read and write iCalendar; not worth hand-rolling. It has no tagged releases; `arran4/golang-ical` is the tagged alternative. Choose in M0 |
-| `golang.org/x/oauth2` | Google sign-in for calendar access; the Calendar API itself is plain HTTP |
-| `github.com/BurntSushi/toml` | Config and event-type files |
+| Module | Status | Why |
+|---|---|---|
+| `modernc.org/sqlite` | in `go.mod` (v1.64.0) | SQLite without CGO, so one command cross-compiles. A store test opens an in-memory database to prove it |
+| `github.com/BurntSushi/toml` | in `go.mod` (v1.6.0) | Config and event-type files |
+| `github.com/emersion/go-ical` | chosen; M4 adds it | Read and write iCalendar; not worth hand-rolling. Chosen over `arran4/golang-ical` because it expands recurrence (RRULE, RDATE, EXDATE) into occurrences through `Component.RecurrenceSet` (backed by `teambition/rrule-go`), which reading busy time from feeds needs; `arran4/golang-ical` only parses and prints RRULE and would leave expansion to us. It is MIT like penciled (`arran4` is Apache-2.0), has one small dependency, and was last committed 2026-11-12 with input-hardening fixes. It has no tagged releases, so M4 pins a pseudo-version |
+| `golang.org/x/oauth2` | M4 adds it | Google sign-in for calendar access; the Calendar API itself is plain HTTP |
 
 HTTP, templates and SMTP use the standard library.
 

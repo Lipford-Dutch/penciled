@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The acceptance for this repo. Worker, reviewer and CI run this exact script.
-# Bash 3.2 compatible (macOS). Passes once M0 lands; goldens and live checks are
-# added by the milestone that makes them true.
+# Bash 3.2 compatible (macOS). Goldens and live checks are added by the
+# milestone that makes them true.
 set -eu
 
 cd "$(dirname "$0")/.."
@@ -11,8 +11,19 @@ bin="$scratch/penciled"
 
 echo "== gate"
 go test -race ./...
-test -z "$(gofmt -l .)"
+unformatted="$(gofmt -l .)"
+if [ -n "$unformatted" ]; then
+  echo "accept: gofmt needed on:" >&2
+  echo "$unformatted" >&2
+  exit 1
+fi
 go vet ./...
+if ! command -v staticcheck >/dev/null 2>&1; then
+  echo "accept: staticcheck not found on PATH; install it with" >&2
+  echo "  go install honnef.co/go/tools/cmd/staticcheck@2026.2.2" >&2
+  exit 1
+fi
+echo "staticcheck: $(command -v staticcheck) ($(staticcheck -version))"
 staticcheck ./...
 
 echo "== build"
