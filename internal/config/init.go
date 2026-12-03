@@ -1,0 +1,106 @@
+package config
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+)
+
+const sampleConfigTOML = `[business]
+name = "My Business"
+time_zone = "America/New_York"
+`
+
+const sampleWindowTypeTOML = `# Service style: arrival windows, each taking a number of jobs.
+name = "Estimate visit"
+kind = "window"
+length = "1h"
+buffer_before = "0m"
+buffer_after = "0m"
+minimum_notice = "24h"
+how_far_ahead = "21d"
+daily_cap = 5
+
+[[windows]]
+start = "08:00"
+end = "10:00"
+capacity = 2
+
+[[windows]]
+start = "10:00"
+end = "12:00"
+capacity = 2
+
+[[windows]]
+start = "13:00"
+end = "15:00"
+capacity = 1
+
+[hours]
+mon = ["08:00-15:00"]
+tue = ["08:00-15:00"]
+wed = ["08:00-15:00"]
+thu = ["08:00-15:00"]
+fri = ["08:00-15:00"]
+`
+
+const sampleExactTypeTOML = `# Meeting style: exact start times. The file name is the slug and URL path.
+name = "Intro call"
+kind = "exact"
+length = "30m"
+buffer_before = "0m"
+buffer_after = "10m"
+minimum_notice = "4h"
+how_far_ahead = "30d"
+daily_cap = 6
+
+[hours]
+mon = ["09:00-12:00", "13:00-17:00"]
+tue = ["09:00-12:00", "13:00-17:00"]
+wed = ["09:00-12:00", "13:00-17:00"]
+thu = ["09:00-12:00", "13:00-17:00"]
+fri = ["09:00-12:00"]
+`
+
+// Init creates a data folder with a sample config, one exact event type and
+// one window event type. It refuses a non-empty directory.
+func Init(dir string) error {
+	if dir == "" {
+		return errors.New("directory path must not be empty")
+	}
+	info, err := os.Stat(dir)
+	if err == nil {
+		if !info.IsDir() {
+			return fmt.Errorf("%s: exists and is not a directory", dir)
+		}
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			return err
+		}
+		if len(entries) > 0 {
+			return fmt.Errorf("%s: directory is not empty", dir)
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+
+	typesDir := filepath.Join(dir, "types")
+	if err := os.MkdirAll(typesDir, 0o755); err != nil {
+		return err
+	}
+	files := []struct {
+		path    string
+		content string
+	}{
+		{filepath.Join(dir, "config.toml"), sampleConfigTOML},
+		{filepath.Join(typesDir, "estimate-visit.toml"), sampleWindowTypeTOML},
+		{filepath.Join(typesDir, "intro-call.toml"), sampleExactTypeTOML},
+	}
+	for _, f := range files {
+		if err := os.WriteFile(f.path, []byte(f.content), 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
+}
