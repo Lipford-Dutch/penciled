@@ -198,13 +198,16 @@ func cmdSlots(gf globalFlags, args []string, stdout, stderr io.Writer) int {
 	for _, s := range open {
 		ls := s.Start.In(et.Location)
 		le := s.End.In(et.Location)
-		if s.Kind == slots.KindWindow {
-			fmt.Fprintf(stdout, "%s %s-%s %s (%d left)\n",
-				ls.Format("2006-01-02"), ls.Format("15:04"), le.Format("15:04"), ls.Format("MST"), s.CapacityLeft)
-		} else {
-			fmt.Fprintf(stdout, "%s %s-%s %s\n",
-				ls.Format("2006-01-02"), ls.Format("15:04"), le.Format("15:04"), ls.Format("MST"))
+		// Across a DST change the two ends carry different abbreviations.
+		end := le.Format("15:04")
+		if le.Format("MST") != ls.Format("MST") {
+			end = le.Format("15:04 MST")
 		}
+		line := fmt.Sprintf("%s %s %s to %s", ls.Format("2006-01-02"), ls.Format("15:04"), ls.Format("MST"), end)
+		if s.Kind == slots.KindWindow {
+			line += fmt.Sprintf(" (%d left)", s.CapacityLeft)
+		}
+		fmt.Fprintln(stdout, line)
 	}
 	return exitOK
 }
