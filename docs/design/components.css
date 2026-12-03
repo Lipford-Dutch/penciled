@@ -1059,15 +1059,21 @@ textarea.input {
   }
 
   .admin-header__brand {
+    grid-row: 1;
+    grid-column: 1;
     padding: var(--space-3) var(--space-4);
   }
 
   .admin-header__end {
+    grid-row: 1;
+    grid-column: 2;
+    justify-self: end;
     margin-left: 0;
     padding: var(--space-2) var(--space-4);
   }
 
   .admin-nav {
+    grid-row: 2;
     grid-column: 1 / -1;
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
