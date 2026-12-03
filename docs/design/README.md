@@ -15,6 +15,7 @@ outside.
 | `logo/penciled-mark.svg`, `-on-dark.svg` | Inline in the admin header, 24px |
 | `logo/penciled-logo.svg`, `-on-dark.svg` | README, docs, the sign-in page |
 | `logo/penciled-mark-white.svg` | On a brand fill |
+| `preview.html` | Local design-review showcase (not embedded in the Go binary) |
 
 A booking page shows the owner's business name, not this logo. penciled is
 named once, small, at the foot of the page.

@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>penciled — Design system preview</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+
+      /* Surfaces */
+      --surface-canvas: #f4f6f8;
+      --surface-raised: #ffffff;
+      --surface-subtle: #edf0f3;
+      --surface-muted: #e3e7ec;
+
+      /* Borders & ink */
+      --line: #d8dde3;
+      --line-strong: #7d8690;
+      --ink: #14181c;
+      --ink-muted: #525b66;
+
+      /* Brand & semantic states */
+      --brand: #0c6b7d;
+      --brand-hover: #095867;
+      --brand-active: #074754;
+      --on-brand: #ffffff;
+      --brand-tint: #e0f1f4;
+
+      --confirmed: #2a6936;
+      --confirmed-tint: #e3f3e6;
+      --attention: #855600;
+      --attention-tint: #fdf1d6;
+      --danger: #b42318;
+      --danger-hover: #961c13;
+      --on-danger: #ffffff;
+      --danger-tint: #fde6e4;
+
+      /* Elevation */
+      --shadow-sheet: 0 1px 2px rgb(20 24 28 / 0.05), 0 8px 24px -12px rgb(20 24 28 / 0.12);
+      --shadow-card: 0 1px 2px rgb(20 24 28 / 0.04);
+
+      /* Typography */
+      --font-sans: "Atkinson Hyperlegible Next", system-ui, sans-serif;
+      --font-mono: "Atkinson Hyperlegible Mono", ui-monospace, monospace; /* Admin file paths & tokens only */
+
+      --text-display: 650 clamp(1.75rem, 3vw, 2.25rem)/1.15 var(--font-sans);
+      --text-title: 650 1.25rem/1.3 var(--font-sans);
+      --text-body: 400 1rem/1.5 var(--font-sans);
+      --text-sm: 400 0.875rem/1.43 var(--font-sans);
+      --text-xs: 500 0.8125rem/1.38 var(--font-sans);
+
+      /* Space & shape */
+      --space-1: 4px;
+      --space-2: 8px;
+      --space-3: 12px;
+      --space-4: 16px;
+      --space-5: 20px;
+      --space-6: 24px;
+      --space-8: 32px;
+
+      --radius-sm: 4px;
+      --radius-md: 8px;
+      --radius-lg: 12px;
+
+      /* Motion */
+      --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+      --duration-fast: 150ms;
+      --duration-base: 200ms;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --surface-canvas: #0f1113;
+        --surface-raised: #171a1d;
+        --surface-subtle: #1e2226;
+        --surface-muted: #282d32;
+
+        --line: #2b3137;
+        --line-strong: #6c757f;
+        --ink: #edf0f2;
+        --ink-muted: #9ba4ae;
+
+        --brand: #5cc8dc;
+        --brand-hover: #7ad4e4;
+        --brand-active: #47b7cc;
+        --on-brand: #06262d;
+        --brand-tint: #133842;
+
+        --confirmed: #6fcf87;
+        --confirmed-tint: #183322;
+        --attention: #e8b34a;
+        --attention-tint: #382a0e;
+        --danger: #f97066;
+        --danger-hover: #fa8a82;
+        --on-danger: #2a0b08;
+        --danger-tint: #3b1d1a;
+
+        --shadow-sheet: inset 0 1px 0 rgb(255 255 255 / 0.04);
+        --shadow-card: none;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+      }
+    }
+
+    @font-face {
+      font-family: "Atkinson Hyperlegible Next";
+      src: url("./fonts/AtkinsonHyperlegibleNext-Variable.woff2") format("woff2");
+      font-weight: 200 800;
+      font-display: swap;
+    }
+
+    /* Load only on admin pages in production; included here for Screen 4 file paths. */
+    @font-face {
+      font-family: "Atkinson Hyperlegible Mono";
+      src: url("./fonts/AtkinsonHyperlegibleMono-Variable.woff2") format("woff2");
+      font-weight: 200 800;
+      font-display: swap;
+    }
+  </style>
+  <link rel="stylesheet" href="./components.css">
+  <style>
+    /* Minimal preview harness layout only */
+    .preview-screen + .preview-screen {
+      border-top: 2px dashed var(--line);
+    }
+
+    .preview-bar {
+      max-width: 1040px;
+      margin: 0 auto;
+      padding: var(--space-4) var(--space-6) 0;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: var(--space-2);
+      color: var(--ink-muted);
+      font: var(--text-xs);
+    }
+
+    .preview-stage {
+      padding: var(--space-6) var(--space-4) var(--space-8);
+    }
+
+    @media (max-width: 639px) {
+      .preview-bar {
+        padding: var(--space-4) var(--space-4) 0;
+      }
+
+      .preview-stage {
+        padding: var(--space-4) var(--space-4) var(--space-6);
+      }
+    }
+
+    @media print {
+      .preview-bar {
+        display: none;
+      }
+
+      .preview-screen + .preview-screen {
+        border-top: 0;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Screen 1: Public Booking Sheet (GET /furnace-tune-up) -->
+  <section class="preview-screen" aria-label="Screen 1: Public booking sheet">
+    <div class="preview-bar">
+      <span>Screen 1 · Public booking sheet</span>
+      <span class="mono-token">GET /furnace-tune-up</span>
+    </div>
+
+    <div class="preview-stage">
+      <main class="booking-sheet">
+        <aside class="booking-rail">
+          <div class="booking-rail__business">Ridgeline Heating &amp; Air</div>
+
+          <header class="event-head">
+            <h1>Furnace tune-up</h1>
+            <div class="event-head__facts">
+              <span><svg class="icon" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h5"/><path d="M17.5 17.5 16 16.3V14"/><circle cx="16" cy="16" r="6"/></svg>2-hour arrival window</span>
+              <span><svg class="icon" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></svg>At your address</span>
+              <span><svg class="icon" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>60 min on site</span>
+            </div>
+            <p class="event-head__about">Seasonal safety inspection, burner cleaning, and filter check for gas or oil furnaces. Please leave a clear path to the furnace before we arrive.</p>
+          </header>
+
+          <div class="booking-summary" aria-label="Selected appointment">
+            <div class="booking-summary__when">Thursday, December 10, 2026</div>
+            <div class="booking-summary__row">
+              <svg class="icon" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h5"/><path d="M17.5 17.5 16 16.3V14"/><circle cx="16" cy="16" r="6"/></svg>
+              <span>10:00 to 12:00</span>
+            </div>
+            <div class="booking-summary__row">
+              <svg class="icon" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
+              <span>America/New_York</span>
+            </div>
+            <div class="booking-summary__row">
+              <svg class="icon" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></svg>
+              <span>28801</span>
+            </div>
+          </div>
+        </aside>
+
+        <div class="booking-stage">
+          <div class="area-check">
+            <form class="area-check__form" action="#area-check" method="get">
+              <div class="field">
+                <label for="check-postal">Check your postal code</label>
+                <input class="input" id="check-postal" name="postal" type="text" value="28801" autocomplete="postal-code">
+              </div>
+              <button class="button" type="submit">Check</button>
+            </form>
+
+            <div class="notice notice--confirmed">
+              <svg class="icon" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/><path d="m9 16 2 2 4-4"/></svg>
+              <span>We serve 28801. Pick a day and arrival window below.</span>
+            </div>
+
+            <div class="notice notice--attention">
+              <svg class="icon" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/></svg>
+              <span>We do not travel to 32159 yet. Call us on <a class="area-check__phone" href="tel:5550142">555 0142</a>.</span>
+            </div>
+          </div>
+
+          <div class="month">
+            <div class="month__head">
+              <h2>December 2026</h2>
+              <div class="month__nav">
+                <button class="button button--small button--quiet" type="button" disabled aria-label="Previous month"><svg class="icon" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></button>
+                <a class="button button--small button--quiet" href="#month-2027-01" aria-label="Next month"><svg class="icon" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></a>
+              </div>
+            </div>
+
+            <div class="month__grid" role="grid" aria-label="December 2026">
+              <span class="month__weekday" aria-hidden="true">Mon</span>
+              <span class="month__weekday" aria-hidden="true">Tue</span>
+              <span class="month__weekday" aria-hidden="true">Wed</span>
+              <span class="month__weekday" aria-hidden="true">Thu</span>
+              <span class="month__weekday" aria-hidden="true">Fri</span>
+              <span class="month__weekday" aria-hidden="true">Sat</span>
+              <span class="month__weekday" aria-hidden="true">Sun</span>
+
+              <span aria-hidden="true"></span>
+              <span class="day" aria-label="Tuesday, December 1, 2026, no openings">1</span>
+              <span class="day" aria-label="Wednesday, December 2, 2026, no openings">2</span>
+              <span class="day day--today" aria-label="Thursday, December 3, 2026, today, no openings">3</span>
+              <a class="day day--open" href="?day=2026-12-04&amp;postal=28801#slots" aria-label="Friday, December 4, 2026, openings available">4</a>
+              <span class="day" aria-label="Saturday, December 5, 2026, no openings">5</span>
+              <span class="day" aria-label="Sunday, December 6, 2026, no openings">6</span>
+
+              <a class="day day--open" href="?day=2026-12-07&amp;postal=28801#slots" aria-label="Monday, December 7, 2026, openings available">7</a>
+              <a class="day day--open" href="?day=2026-12-08&amp;postal=28801#slots" aria-label="Tuesday, December 8, 2026, openings available">8</a>
+              <a class="day day--open" href="?day=2026-12-09&amp;postal=28801#slots" aria-label="Wednesday, December 9, 2026, openings available">9</a>
+              <a class="day day--open" href="?day=2026-12-10&amp;postal=28801#slots" aria-current="date" aria-label="Thursday, December 10, 2026, selected">10</a>
+              <a class="day day--open" href="?day=2026-12-11&amp;postal=28801#slots" aria-label="Friday, December 11, 2026, openings available">11</a>
+              <span class="day" aria-label="Saturday, December 12, 2026, no openings">12</span>
+              <span class="day" aria-label="Sunday, December 13, 2026, no openings">13</span>
+
+              <a class="day day--open" href="?day=2026-12-14&amp;postal=28801#slots" aria-label="Monday, December 14, 2026, openings available">14</a>
+              <a class="day day--open" href="?day=2026-12-15&amp;postal=28801#slots" aria-label="Tuesday, December 15, 2026, openings available">15</a>
+              <span class="day" aria-label="Wednesday, December 16, 2026, no openings">16</span>
+              <a class="day day--open" href="?day=2026-12-17&amp;postal=28801#slots" aria-label="Thursday, December 17, 2026, openings available">17</a>
+              <a class="day day--open" href="?day=2026-12-18&amp;postal=28801#slots" aria-label="Friday, December 18, 2026, openings available">18</a>
+              <span class="day" aria-label="Saturday, December 19, 2026, no openings">19</span>
+              <span class="day" aria-label="Sunday, December 20, 2026, no openings">20</span>
+
+              <a class="day day--open" href="?day=2026-12-21&amp;postal=28801#slots" aria-label="Monday, December 21, 2026, openings available">21</a>
+              <a class="day day--open" href="?day=2026-12-22&amp;postal=28801#slots" aria-label="Tuesday, December 22, 2026, openings available">22</a>
+              <a class="day day--open" href="?day=2026-12-23&amp;postal=28801#slots" aria-label="Wednesday, December 23, 2026, openings available">23</a>
+              <span class="day" aria-label="Thursday, December 24, 2026, no openings">24</span>
+              <span class="day" aria-label="Friday, December 25, 2026, no openings">25</span>
+              <span class="day" aria-label="Saturday, December 26, 2026, no openings">26</span>
+              <span class="day" aria-label="Sunday, December 27, 2026, no openings">27</span>
+
+              <a class="day day--open" href="?day=2026-12-28&amp;postal=28801#slots" aria-label="Monday, December 28, 2026, openings available">28</a>
+              <a class="day day--open" href="?day=2026-12-29&amp;postal=28801#slots" aria-label="Tuesday, December 29, 2026, openings available">29</a>
+              <a class="day day--open" href="?day=2026-12-30&amp;postal=28801#slots" aria-label="Wednesday, December 30, 2026, openings available">30</a>
+              <a class="day day--open" href="?day=2026-12-31&amp;postal=28801#slots" aria-label="Thursday, December 31, 2026, openings available">31</a>
+            </div>
+          </div>
+
+          <div id="slots">
+            <div class="slots__head">Thursday, December 10, 2026</div>
+
+            <fieldset class="slots windows">
+              <legend class="sr-only">Arrival windows</legend>
+
+              <label class="slot window">
+                <input type="radio" name="window" value="08:00-10:00">
+                <span>8:00 to 10:00 <em>2 spots left</em></span>
+              </label>
+
+              <label class="slot window">
+                <input type="radio" name="window" value="10:00-12:00" checked>
+                <span>10:00 to 12:00 <em>1 spot left</em></span>
+              </label>
+
+              <label class="slot window">
+                <input type="radio" name="window" value="13:00-15:00" disabled>
+                <span>13:00 to 15:00 <em>Full</em></span>
+              </label>
+            </fieldset>
+
+            <div class="zone-note">
+              <svg class="icon" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
+              <span>Times are shown in America/New_York.</span>
+              <a href="#change-zone">Change</a>
+            </div>
+          </div>
+
+          <form class="form" action="#confirm" method="post">
+            <h3>Your details</h3>
+
+            <div class="field">
+              <label for="visitor-name">Name</label>
+              <input class="input" id="visitor-name" name="name" type="text" autocomplete="name" placeholder="Hannah Brooks">
+            </div>
+
+            <div class="field">
+              <label for="visitor-email">Email</label>
+              <input class="input" id="visitor-email" name="email" type="email" autocomplete="email" placeholder="hannah@example.com">
+            </div>
+
+            <div class="field-row">
+              <div class="field">
+                <label for="visitor-address">Street address</label>
+                <input class="input" id="visitor-address" name="address" type="text" autocomplete="street-address" placeholder="412 Merrimon Ave">
+              </div>
+
+              <div class="field">
+                <label for="visitor-postal">Postal code</label>
+                <input class="input" id="visitor-postal" name="postal" type="text" autocomplete="postal-code" value="28801">
+              </div>
+            </div>
+
+            <button class="button button--primary button--wide" type="submit">Confirm booking</button>
+          </form>
+        </div>
+      </main>
+
+      <p class="powered">Scheduled with <a href="#penciled">penciled</a></p>
+    </div>
+  </section>
+
+  <!-- Screen 2: Confirmation & Cancel Safeguard (GET /b/<token>) -->
+  <section class="preview-screen" aria-label="Screen 2: Confirmation and cancel safeguard">
+    <div class="preview-bar">
+      <span>Screen 2 · Confirmation &amp; cancel safeguard</span>
+      <span class="mono-token">GET /b/&lt;token&gt;</span>
+    </div>
+
+    <div class="preview-stage">
+      <div class="confirmation">
+        <div class="booking__business">Ridgeline Heating &amp; Air</div>
+
+        <h1>
+          <svg class="icon" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/><path d="m9 16 2 2 4-4"/></svg>
+          You are booked
+        </h1>
+
+        <p>We will arrive between 10:00 and 12:00 on Thursday, December 10, 2026.</p>
+
+        <div class="summary">
+          <div class="summary__when">Thursday, December 10, 2026 · 10:00 to 12:00</div>
+          <div class="summary__row">
+            <svg class="icon" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            <span>Furnace tune-up · 60 min on site</span>
+          </div>
+          <div class="summary__row">
+            <svg class="icon" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
+            <span>Times are shown in America/New_York.</span>
+          </div>
+          <div class="summary__row">
+            <svg class="icon" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></svg>
+            <span>412 Merrimon Ave, 28801</span>
+          </div>
+        </div>
+
+        <div class="confirmation__actions">
+          <a class="button button--primary" href="#download-ics">Add to calendar</a>
+          <a class="button button--quiet" href="#reschedule">Reschedule</a>
+          <a class="button button--quiet" href="#cancel">Cancel booking</a>
+        </div>
+
+        <div class="cancel-confirm" role="region" aria-label="Cancel booking confirmation">
+          <h3>Cancel this booking</h3>
+          <p class="small">You are cancelling your Furnace tune-up on Thursday, December 10, 2026 between 10:00 and 12:00. We will release this arrival window and send a confirmation email to hannah@example.com.</p>
+          <div class="cancel-confirm__actions">
+            <button class="button button--danger" type="button">Confirm cancellation</button>
+            <a class="button button--quiet" href="#keep-booking">Keep booking</a>
+          </div>
+        </div>
+      </div>
+
+      <p class="powered">Scheduled with <a href="#penciled">penciled</a></p>
+    </div>
+  </section>
+
+  <!-- Screen 3: Owner Admin — Day Sheet (GET /admin/day) -->
+  <section class="preview-screen" aria-label="Screen 3: Owner admin day sheet">
+    <div class="preview-bar">
+      <span>Screen 3 · Owner admin: Day sheet</span>
+      <span class="mono-token">GET /admin/day</span>
+    </div>
+
+    <header class="admin-header">
+      <a class="admin-header__brand" href="#day-sheet">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" aria-hidden="true"><g><mask id="pm1" maskUnits="userSpaceOnUse" x="0" y="0" width="32" height="32"><rect width="32" height="32" fill="#fff"/><path d="M11.5 17.5L15.5 21.5L27.5 6.5" fill="none" stroke="#000" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></mask><g mask="url(#pm1)" fill="none" stroke="var(--brand)" stroke-width="3.5" stroke-linecap="round"><rect x="4.75" y="7.75" width="20.5" height="20.5" rx="5.5"/><path d="M10.5 4.5V10M17 4.5V10"/></g><path d="M11.5 17.5L15.5 21.5L27.5 6.5" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></g></svg>
+        penciled
+      </a>
+
+      <nav class="admin-nav" aria-label="Admin">
+        <a href="#day-sheet" aria-current="page">Day sheet</a>
+        <a href="#bookings">Bookings</a>
+        <a href="#event-types">Event types</a>
+        <a href="#calendars">Calendars</a>
+        <a href="#settings">Settings</a>
+      </nav>
+
+      <div class="admin-header__end">
+        <a class="button button--small button--quiet" href="#sign-out">Sign out</a>
+      </div>
+    </header>
+
+    <div class="admin-main">
+      <div class="day-sheet-bar">
+        <div>
+          <h1>Thursday, December 10, 2026</h1>
+          <p class="day-sheet-bar__summary">3 jobs · 8:00 to 16:00</p>
+        </div>
+
+        <div class="day-sheet-bar__nav">
+          <a class="button button--small" href="#prev-day"><svg class="icon icon--sm" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>Prev</a>
+          <a class="button button--small" href="#today">Today</a>
+          <a class="button button--small" href="#next-day">Next<svg class="icon icon--sm" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></a>
+          <button class="button button--small" type="button" onclick="window.print()"><svg class="icon icon--sm" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/></svg>Print</button>
+        </div>
+      </div>
+
+      <ol class="day-sheet">
+        <li class="job">
+          <div class="job__window">
+            <span class="job__check" aria-hidden="true"></span>
+            <span>8:00 to 10:00</span>
+          </div>
+          <div class="job__body">
+            <div class="job__name">David Morales · Furnace tune-up</div>
+            <div class="job__lines">
+              <div><svg class="icon icon--sm" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></svg>184 Biltmore Ave, 28801</div>
+              <div><a class="job__phone" href="tel:8285550194"><svg class="icon icon--sm" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>828 555 0194</a></div>
+            </div>
+            <p class="job__note">Side gate code is 4418. Furnace is in the crawlspace off the back porch.</p>
+          </div>
+        </li>
+
+        <li class="travel">
+          <svg class="icon icon--sm" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg>
+          <span>20 min · zone table</span>
+        </li>
+
+        <li class="job">
+          <div class="job__window">
+            <span class="job__check" aria-hidden="true"></span>
+            <span>10:00 to 12:00</span>
+          </div>
+          <div class="job__body">
+            <div class="job__name">Hannah Brooks · Furnace tune-up</div>
+            <div class="job__lines">
+              <div><svg class="icon icon--sm" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></svg>412 Merrimon Ave, 28801</div>
+              <div><a class="job__phone" href="tel:8285550117"><svg class="icon icon--sm" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>828 555 0117</a></div>
+            </div>
+            <p class="job__note">Bring 16x25x1 filter. Call 15 minutes before arrival.</p>
+          </div>
+        </li>
+
+        <li class="travel">
+          <svg class="icon icon--sm" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg>
+          <span>15 min · flat buffer</span>
+        </li>
+
+        <li class="job">
+          <div class="job__window">
+            <span class="job__check" aria-hidden="true"></span>
+            <span>14:00 to 16:00</span>
+          </div>
+          <div class="job__body">
+            <div class="job__name">Claire Patel · Furnace tune-up</div>
+            <div class="job__lines">
+              <div><svg class="icon icon--sm" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></svg>905 Haywood Rd, 28806</div>
+              <div><a class="job__phone" href="tel:8285550163"><svg class="icon icon--sm" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>828 555 0163</a></div>
+            </div>
+            <p class="job__note">Park in the driveway behind the silver wagon.</p>
+          </div>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- Screen 4: Owner Admin — Event Types & Bookings Table -->
+  <section class="preview-screen" aria-label="Screen 4: Owner admin event types and bookings">
+    <div class="preview-bar">
+      <span>Screen 4 · Owner admin: Event types &amp; bookings</span>
+      <span class="mono-token">GET /admin/types · GET /admin/bookings</span>
+    </div>
+
+    <div class="admin-main">
+      <div class="page-heading">
+        <div>
+          <h2>Event types</h2>
+          <p class="small">Each event type is read from a TOML file in your config directory.</p>
+        </div>
+        <div class="actions">
+          <a class="button button--small button--primary" href="#new-event-type">New event type</a>
+        </div>
+      </div>
+
+      <ul class="type-list">
+        <li class="type-card">
+          <div class="type-card__head">
+            <h2>Furnace tune-up</h2>
+            <span class="state-indicator state-indicator--active">Active</span>
+          </div>
+          <div class="type-card__facts">
+            <span><svg class="icon icon--sm" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h5"/><path d="M17.5 17.5 16 16.3V14"/><circle cx="16" cy="16" r="6"/></svg>2-hour arrival window</span>
+            <span><svg class="icon icon--sm" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>60 min on site</span>
+            <span><svg class="icon icon--sm" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></svg>Service area: 28801, 28803, 28806</span>
+          </div>
+          <div class="type-card__foot">
+            <span class="file-path"><svg class="icon icon--sm" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>types/furnace-tune-up.toml</span>
+            <a class="small" href="#furnace-tune-up">/furnace-tune-up</a>
+          </div>
+        </li>
+
+        <li class="type-card">
+          <div class="type-card__head">
+            <h2>Phone estimate</h2>
+            <span class="state-indicator state-indicator--paused">Paused</span>
+          </div>
+          <div class="type-card__facts">
+            <span><svg class="icon icon--sm" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>20 min slot</span>
+            <span><svg class="icon icon--sm" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>By phone</span>
+          </div>
+          <div class="type-card__foot">
+            <span class="file-path"><svg class="icon icon--sm" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>types/phone-estimate.toml</span>
+            <span class="small muted">/phone-estimate</span>
+          </div>
+        </li>
+      </ul>
+
+      <div class="page-heading">
+        <div>
+          <h2>Bookings</h2>
+          <p class="small">Times are shown in America/New_York.</p>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Window</th>
+              <th>Visitor</th>
+              <th>Event type</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>2026-12-10</td>
+              <td>8:00 to 10:00</td>
+              <td><a class="table__name" href="#booking-1">David Morales</a></td>
+              <td>Furnace tune-up</td>
+              <td>
+                <span class="status status--confirmed">
+                  <svg class="icon" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/><path d="m9 16 2 2 4-4"/></svg>
+                  Confirmed
+                </span>
+              </td>
+            </tr>
+            <tr>
+              <td>2026-12-10</td>
+              <td>10:00 to 12:00</td>
+              <td><a class="table__name" href="#booking-2">Hannah Brooks</a></td>
+              <td>Furnace tune-up</td>
+              <td>
+                <span class="status status--confirmed">
+                  <svg class="icon" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/><path d="m9 16 2 2 4-4"/></svg>
+                  Confirmed
+                </span>
+              </td>
+            </tr>
+            <tr class="is-cancelled">
+              <td>2026-12-10</td>
+              <td>13:00 to 15:00</td>
+              <td>Martin Okafor</td>
+              <td>Furnace tune-up</td>
+              <td>
+                <span class="status status--cancelled">
+                  <svg class="icon" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/><path d="m14 14-4 4"/><path d="m10 14 4 4"/></svg>
+                  Cancelled
+                </span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+</body>
+</html>
