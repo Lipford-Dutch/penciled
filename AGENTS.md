@@ -9,10 +9,12 @@ shop who would otherwise pay for Calendly.
 `scripts/accept.sh` on Linux and macOS.
 
 ## Status
-M0 done: scaffold builds, `penciled version` works, CI runs `scripts/accept.sh`
-on Linux and macOS for non-draft PRs. Every other command answers "not
-implemented yet" (exit 1). Last touched 2026-12-03. Next is M1 (#2): config,
-event types and the slot engine. Issues #1 to #9 are M0 to M8.
+M1 done: config and event-type TOML loader/validator (`internal/config`), pure
+UTC/DST slot engine for exact times and arrival windows (`internal/slots`), and
+CLI commands (`init`, `check`, `types`, `slots`). Remaining commands answer
+"not implemented yet" (exit 1). Last touched 2026-12-03. Next is M2 (#3):
+SQLite store, booking lifecycle and remaining CLI commands. Issues #1 to #9 are
+M0 to M8.
 
 ## Commands
 ```bash
@@ -20,10 +22,15 @@ bash scripts/accept.sh            # the acceptance: tests (-race), gofmt, vet, s
 go test ./...                     # unit tests only
 CGO_ENABLED=0 go build -ldflags "-X main.version=v0.0.0" -o penciled ./cmd/penciled
 go install honnef.co/go/tools/cmd/staticcheck@2026.2.2   # the version CI pins
+./penciled init ./data            # create starter config.toml and event types
+./penciled check                  # validate config and event types
+./penciled types --json           # list event types
+./penciled slots estimate-visit --from 2027-03-12 --to 2027-03-16 --json
 ```
 
 ## Pointers
 - `docs/PLAN.md` — goal, feature matrix, architecture, contract, milestones, open decisions.
+- `docs/config.md` — reference for `config.toml` and `types/<slug>.toml`.
 - `docs/DESIGN.md` — visual design system, layouts, tokens, and component patterns (`docs/design/` holds the staged CSS, fonts, icons, and logos).
 - `docs/RESEARCH.md` — background, with a list of what was and was not checked.
 
