@@ -2,6 +2,9 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -22,9 +25,10 @@ func TestRun(t *testing.T) {
 		{"version extra arg", []string{"version", "x"}, exitUsage, "", "takes no arguments"},
 		{"unknown", []string{"nope"}, exitUsage, "", `unknown command "nope"`},
 		{"unknown flag", []string{"--bogus"}, exitUsage, "", "unknown command"},
-		{"slots planned", []string{"slots", "intro-call"}, exitError, "", "slots: not implemented yet"},
 		{"serve planned", []string{"serve"}, exitError, "", "serve: not implemented yet"},
 		{"connect planned", []string{"connect", "google"}, exitError, "", "connect: not implemented yet"},
+		{"init missing arg", []string{"init"}, exitUsage, "", "usage: penciled init"},
+		{"slots missing arg", []string{"slots"}, exitUsage, "", "usage: penciled slots"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -36,6 +40,108 @@ func TestRun(t *testing.T) {
 			checkOutput(t, "stdout", out.String(), tt.wantStdout)
 			checkOutput(t, "stderr", errb.String(), tt.wantStderr)
 		})
+	}
+}
+
+func TestCLIInitAndCheck(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "shop")
+	var out, errb bytes.Buffer
+	if code := run([]string{"init", dir}, &out, &errb); code != exitOK {
+		t.Fatalf("init exit = %d, stderr = %s", code, errb.String())
+	}
+
+	// Refuses non-empty dir.
+	out.Reset()
+	errb.Reset()
+	if code := run([]string{"init", dir}, &out, &errb); code != exitError {
+		t.Fatalf("second init exit = %d, want %d", code, exitError)
+	}
+
+	// check succeeds on initialized dir (both leading and trailing --data).
+	out.Reset()
+	errb.Reset()
+	if code := run([]string{"--data", dir, "check"}, &out, &errb); code != exitOK {
+		t.Fatalf("check exit = %d, stderr = %s", code, errb.String())
+	}
+
+	// Break a type file and verify check names file and key.
+	broken := filepath.Join(dir, "types", "intro-call.toml")
+	data, err := os.ReadFile(broken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bad := strings.Replace(string(data), `length = "30m"`, `length = "0m"`, 1)
+	if err := os.WriteFile(broken, []byte(bad), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	errb.Reset()
+	if code := run([]string{"check", "--data", dir}, &out, &errb); code != exitError {
+		t.Fatalf("check broken exit = %d, want %d", code, exitError)
+	}
+	if !strings.Contains(errb.String(), "types/intro-call.toml: length:") {
+		t.Errorf("stderr = %q, want file and key", errb.String())
+	}
+}
+
+func TestCLITypesAndSlots(t *testing.T) {
+	fixture := filepath.Join("..", "..", "testdata", "data")
+	t.Setenv("PENCILED_DATA", fixture)
+
+	// types --json
+	var out, errb bytes.Buffer
+	if code := run([]string{"types", "--json"}, &out, &errb); code != exitOK {
+		t.Fatalf("types --json exit = %d, stderr = %s", code, errb.String())
+	}
+	var types []jsonEventType
+	if err := json.Unmarshal(out.Bytes(), &types); err != nil {
+		t.Fatalf("unmarshal types: %v\n%s", err, out.String())
+	}
+	if len(types) != 2 || types[0].Slug != "estimate-visit" || types[1].Slug != "intro-call" {
+		t.Fatalf("unexpected types: %+v", types)
+	}
+
+	// slots estimate-visit --json across US spring-forward DST (2027-03-14)
+	out.Reset()
+	errb.Reset()
+	args := []string{
+		"slots", "estimate-visit",
+		"--from", "2027-03-12",
+		"--to", "2027-03-16",
+		"--now", "2027-03-01T12:00:00Z",
+		"--json",
+	}
+	if code := run(args, &out, &errb); code != exitOK {
+		t.Fatalf("slots exit = %d, stderr = %s", code, errb.String())
+	}
+	var gotSlots []jsonSlot
+	if err := json.Unmarshal(out.Bytes(), &gotSlots); err != nil {
+		t.Fatalf("unmarshal slots: %v\n%s", err, out.String())
+	}
+	// Fri 3/12 (3 windows), Mon 3/15 (3 windows), Tue 3/16 (3 windows) = 9 windows.
+	if len(gotSlots) != 9 {
+		t.Fatalf("got %d slots, want 9", len(gotSlots))
+	}
+	// Fri 08:00 EST = 13:00Z; Mon 08:00 EDT = 12:00Z.
+	if gotSlots[0].Start != "2027-03-12T13:00:00Z" || gotSlots[3].Start != "2027-03-15T12:00:00Z" {
+		t.Errorf("DST shift mismatch: fri=%s mon=%s", gotSlots[0].Start, gotSlots[3].Start)
+	}
+
+	// Unknown event type exits 3.
+	out.Reset()
+	errb.Reset()
+	if code := run([]string{"slots", "nope"}, &out, &errb); code != exitNotFound {
+		t.Fatalf("slots nope exit = %d, want %d", code, exitNotFound)
+	}
+
+	// Empty slots JSON is [] never null.
+	out.Reset()
+	errb.Reset()
+	if code := run([]string{"slots", "estimate-visit", "--from", "2027-03-13", "--to", "2027-03-14", "--now", "2027-03-01T12:00:00Z", "--json"}, &out, &errb); code != exitOK {
+		t.Fatalf("empty slots exit = %d, stderr = %s", code, errb.String())
+	}
+	if strings.TrimSpace(out.String()) != "[]" {
+		t.Errorf("empty slots JSON = %q, want []", out.String())
 	}
 }
 
