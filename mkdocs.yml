@@ -3,7 +3,7 @@
 # The check CI runs: mkdocs build --strict (.github/workflows/docs.yml).
 site_name: penciled
 site_description: A booking page you run yourself, built first for service businesses.
-site_url: https://penciled.kodade.com/docs/
+site_url: https://lipfordutch.com/penciled/docs/
 docs_dir: docs
 copyright: penciled is MIT licensed.
 
