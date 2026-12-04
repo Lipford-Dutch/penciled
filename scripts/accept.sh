@@ -602,50 +602,129 @@ if [ "$(window_listed 32110 "$V10")" != no ] || [ "$(window_listed 32101 "$V10")
   exit 1
 fi
 
-# The day sheet page: 404 without a secret configured and with a wrong one,
-# 200 with the right one.
-day_secret="day-sheet-secret-for-accept-0123"
+# The old /day/<secret> route is gone; the day sheet lives behind /admin/day.
 serve_on "$svc_data" svc-serve
-code="$(curl -s -o /dev/null -w '%{http_code}' "$web_url/day/$day_secret")"
+code="$(curl -s -o /dev/null -w '%{http_code}' "$web_url/day/any-old-secret-0123456789")"
 if [ "$code" != "404" ]; then
-  echo "accept: day sheet without a configured secret: status $code, want 404" >&2
+  echo "accept: old /day/<secret> route: status $code, want 404" >&2
   exit 1
 fi
 stop_serve
-mkdir -p "$svc_data/secrets"
-chmod 700 "$svc_data/secrets"
-printf '%s\n' "$day_secret" > "$svc_data/secrets/day_sheet"
-chmod 600 "$svc_data/secrets/day_sheet"
-printf '[server]\nday_sheet_secret_file = "secrets/day_sheet"\n' > "$scratch/svc-config.toml"
-cat "$svc_data/config.toml" >> "$scratch/svc-config.toml"
-mv "$scratch/svc-config.toml" "$svc_data/config.toml"
-"$bin" check --data "$svc_data" | grep -q "day sheet: ok" || {
-  echo "accept: check does not report the day sheet secret as ok" >&2
-  exit 1
-}
-serve_on "$svc_data" svc-serve2
-code="$(curl -s -o /dev/null -w '%{http_code}' "$web_url/day/wrong-secret-for-accept-0123")"
-if [ "$code" != "404" ]; then
-  echo "accept: day sheet with a wrong secret: status $code, want 404" >&2
+
+echo "== admin"
+adm_data="$scratch/admin-data"
+"$bin" init "$adm_data" >/dev/null
+serve_on "$adm_data" adm-serve
+
+# Before a password exists, /admin redirects 303 to /admin/setup.
+code="$(curl -s -o /dev/null -D "$scratch/adm-redir.hdr" -w '%{http_code}' "$web_url/admin")"
+loc="$(sed -n 's/^[Ll]ocation: *//p' "$scratch/adm-redir.hdr" | tr -d '\r' | head -1)"
+if [ "$code" != "303" ] || [ "$loc" != "/admin/setup" ]; then
+  echo "accept: GET /admin before setup: status=$code loc=$loc, want 303 /admin/setup" >&2
   exit 1
 fi
-code="$(curl -s -o "$scratch/day.html" -w '%{http_code}' "$web_url/day/$day_secret?date=2027-03-12")"
-if [ "$code" != "200" ] || ! grep -q "Ann North" "$scratch/day.html" || ! grep -q "90 min · zone table" "$scratch/day.html"; then
-  echo "accept: day sheet with the right secret: status $code, want 200 with the jobs" >&2
+
+# Complete first-run setup over HTTP with a cookie jar.
+jar="$scratch/admin.cookies"
+curl -sf -c "$jar" -b "$jar" "$web_url/admin/setup" > "$scratch/setup.html"
+csrf="$(sed -n 's/.*name="csrf_token" value="\([^"]*\)".*/\1/p' "$scratch/setup.html" | head -1)"
+adm_pw="accept-owner-password-123"
+code="$(curl -s -o /dev/null -c "$jar" -b "$jar" -w '%{http_code}' \
+  --data-urlencode "csrf_token=$csrf" \
+  --data-urlencode "password=$adm_pw" \
+  --data-urlencode "password_confirm=$adm_pw" \
+  --data-urlencode "business_name=Accept Plumbing" \
+  --data-urlencode "time_zone=America/New_York" \
+  --data-urlencode "type_name=Estimate visit" \
+  --data-urlencode "type_kind=window" \
+  --data-urlencode "type_length=1h" \
+  --data-urlencode "needs_address=1" \
+  "$web_url/admin/setup")"
+if [ "$code" != "303" ]; then
+  echo "accept: POST /admin/setup status=$code, want 303" >&2
   exit 1
 fi
-if grep -q "$day_secret" "$scratch/svc-serve2.err"; then
-  echo "accept: serve logged the day sheet secret" >&2
+
+# Fetch dashboard and sign out.
+curl -sf -c "$jar" -b "$jar" "$web_url/admin" > "$scratch/dash.html"
+grep -q "Dashboard" "$scratch/dash.html" || { echo "accept: dashboard missing heading" >&2; exit 1; }
+csrf="$(sed -n 's/.*name="csrf_token" value="\([^"]*\)".*/\1/p' "$scratch/dash.html" | head -1)"
+code="$(curl -s -o /dev/null -c "$jar" -b "$jar" -w '%{http_code}' \
+  --data-urlencode "csrf_token=$csrf" \
+  "$web_url/admin/sign-out")"
+if [ "$code" != "303" ]; then
+  echo "accept: POST /admin/sign-out status=$code, want 303" >&2
   exit 1
 fi
-link="$("$bin" day --link --data "$svc_data")"
-case "$link" in
-  */day/"$day_secret") ;;
+
+# Without a session cookie, a protected page is 303 to /admin/sign-in.
+code="$(curl -s -o /dev/null -D "$scratch/unauth.hdr" -w '%{http_code}' "$web_url/admin/bookings")"
+loc="$(sed -n 's/^[Ll]ocation: *//p' "$scratch/unauth.hdr" | tr -d '\r' | head -1)"
+case "$code:$loc" in
+  303:/admin/sign-in*) ;;
   *)
-    echo "accept: day --link printed $link" >&2
+    echo "accept: unauthenticated /admin/bookings: status=$code loc=$loc" >&2
     exit 1
     ;;
 esac
+
+# Wrong password is refused (401).
+jar2="$scratch/admin2.cookies"
+curl -sf -c "$jar2" -b "$jar2" "$web_url/admin/sign-in" > "$scratch/signin.html"
+csrf="$(sed -n 's/.*name="csrf_token" value="\([^"]*\)".*/\1/p' "$scratch/signin.html" | head -1)"
+code="$(curl -s -o /dev/null -c "$jar2" -b "$jar2" -w '%{http_code}' \
+  --data-urlencode "csrf_token=$csrf" \
+  --data-urlencode "password=wrong-password-999" \
+  "$web_url/admin/sign-in")"
+if [ "$code" != "401" ]; then
+  echo "accept: wrong password sign-in status=$code, want 401" >&2
+  exit 1
+fi
+
+# Sign in with the right password; protected pages are 200.
+code="$(curl -s -o /dev/null -c "$jar2" -b "$jar2" -w '%{http_code}' \
+  --data-urlencode "csrf_token=$csrf" \
+  --data-urlencode "password=$adm_pw" \
+  "$web_url/admin/sign-in")"
+if [ "$code" != "303" ]; then
+  echo "accept: valid sign-in status=$code, want 303" >&2
+  exit 1
+fi
+code="$(curl -s -o "$scratch/bookings.html" -b "$jar2" -w '%{http_code}' "$web_url/admin/bookings")"
+if [ "$code" != "200" ]; then
+  echo "accept: authenticated /admin/bookings status=$code, want 200" >&2
+  exit 1
+fi
+
+# Create an arrival-window event type through the admin and verify it in CLI and public pages.
+csrf="$(sed -n 's/.*name="csrf_token" value="\([^"]*\)".*/\1/p' "$scratch/bookings.html" | head -1)"
+code="$(curl -s -o /dev/null -b "$jar2" -w '%{http_code}' \
+  --data-urlencode "csrf_token=$csrf" \
+  --data-urlencode "name=Boiler service" \
+  --data-urlencode "kind=window" \
+  --data-urlencode "length=1h" \
+  --data-urlencode "minimum_notice=24h" \
+  --data-urlencode "how_far_ahead=21" \
+  --data-urlencode "enabled=1" \
+  --data-urlencode "needs_address=1" \
+  --data-urlencode "travel_buffer=30m" \
+  --data-urlencode "hours_mon=08:00-16:00" \
+  --data-urlencode "win_start=08:00" \
+  --data-urlencode "win_end=10:00" \
+  --data-urlencode "win_capacity=2" \
+  "$web_url/admin/event-types")"
+if [ "$code" != "303" ]; then
+  echo "accept: POST /admin/event-types status=$code, want 303" >&2
+  exit 1
+fi
+"$bin" types --data "$adm_data" --json | grep -q '"slug": "boiler-service"' || {
+  echo "accept: boiler-service not found in penciled types --json" >&2
+  exit 1
+}
+curl -sf "$web_url/" | grep -q "Boiler service" || {
+  echo "accept: boiler-service not listed on public GET /" >&2
+  exit 1
+}
 stop_serve
 
 echo "accept: ok"

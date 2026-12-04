@@ -114,7 +114,6 @@ func TestServiceAreaValidation(t *testing.T) {
 		{"[[service_area.zones]]\nname = \"A B\"\npostal_codes = [\"321\"]\n", "service_area.zones[0].name"},
 		{"[[service_area.zones]]\nname = \"a\"\n", "service_area.zones[0].postal_codes: must list"},
 		{"[service_area]\nradius = 5\n", "service_area.radius: unknown key"},
-		{"[server]\nday_sheet_secret_file = \"/etc/x\"\n", "server.day_sheet_secret_file: must be relative"},
 	} {
 		_, err := loadArea(t, tt.area)
 		if err == nil || !strings.Contains(err.Error(), tt.err) {
@@ -151,22 +150,6 @@ func TestEventTypeVisitKeys(t *testing.T) {
 	}
 	if err := write("needs_address = true\ntravel_buffer = \"-5m\"\n"); err == nil || !strings.Contains(err.Error(), "travel_buffer") {
 		t.Errorf("negative travel_buffer: %v", err)
-	}
-}
-
-func TestDaySheetSecret(t *testing.T) {
-	dir := t.TempDir()
-	if _, err := (Server{}).DaySheetSecret(dir); err != ErrNoDaySheet {
-		t.Errorf("unset: %v", err)
-	}
-	t.Setenv("DAY_SECRET", "short")
-	s := Server{DaySheetSecretEnv: "DAY_SECRET"}
-	if _, err := s.DaySheetSecret(dir); err == nil || !strings.Contains(err.Error(), "at least 24") {
-		t.Errorf("short: %v", err)
-	}
-	t.Setenv("DAY_SECRET", strings.Repeat("x", 24))
-	if v, err := s.DaySheetSecret(dir); err != nil || v != strings.Repeat("x", 24) {
-		t.Errorf("ok: %q %v", v, err)
 	}
 }
 

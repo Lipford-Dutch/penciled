@@ -8,9 +8,9 @@ import (
 	"github.com/Lipford-Dutch/penciled/internal/config"
 )
 
-// formatClock formats a time in 24-hour clock without a leading zero on the hour ("8:00", "13:30").
-func formatClock(t time.Time) string {
-	return fmt.Sprintf("%d:%02d", t.Hour(), t.Minute())
+// formatClock formats a time in 12h or 24h clock according to timeFormat.
+func formatClock(t time.Time, timeFormat string) string {
+	return config.FormatClock(t, timeFormat)
 }
 
 // formatDateLong formats a visitor-facing absolute date ("Thursday, December 10, 2026").
@@ -19,8 +19,8 @@ func formatDateLong(t time.Time) string {
 }
 
 // formatWindow formats an arrival window using "to", never a dash ("8:00 to 10:00").
-func formatWindow(start, end time.Time) string {
-	return formatClock(start) + " to " + formatClock(end)
+func formatWindow(start, end time.Time, timeFormat string) string {
+	return formatClock(start, timeFormat) + " to " + formatClock(end, timeFormat)
 }
 
 // formatDuration formats a whole-minute duration for visitors ("30 min", "60 min").
@@ -47,12 +47,12 @@ func windowLabel(et *config.EventType) string {
 }
 
 // promiseSentence states what a confirmed booking promises in the visitor's zone.
-func promiseSentence(kind string, start, end time.Time) string {
+func promiseSentence(kind string, start, end time.Time, timeFormat string) string {
 	day := formatDateLong(start)
 	if kind == "window" {
-		return fmt.Sprintf("We will arrive between %s and %s on %s.", formatClock(start), formatClock(end), day)
+		return fmt.Sprintf("We will arrive between %s and %s on %s.", formatClock(start, timeFormat), formatClock(end, timeFormat), day)
 	}
-	return fmt.Sprintf("We will meet at %s on %s.", formatClock(start), day)
+	return fmt.Sprintf("We will meet at %s on %s.", formatClock(start, timeFormat), day)
 }
 
 // resolveZone validates a requested IANA zone name, falling back to defaultZone.
@@ -99,6 +99,9 @@ var commonZones = []string{
 	"Australia/Sydney",
 	"Pacific/Auckland",
 }
+
+// ZoneOptions returns a sorted list of common IANA zones including extra zones.
+func ZoneOptions(extra ...string) []string { return zoneOptions(extra...) }
 
 // zoneOptions returns a sorted list of common IANA zones including extra zones.
 func zoneOptions(extra ...string) []string {

@@ -1,0 +1,21 @@
+{{define "content"}}
+<section class="auth-sheet">
+  <div class="auth-sheet__brand">
+    <img src="{{asset "penciled-mark.svg"}}" alt="" width="24" height="24">
+    <strong>penciled</strong>
+  </div>
+  <h1>Sign in</h1>
+  {{if .Error}}
+  <div class="notice notice--danger" role="alert">{{iconSm "circle-alert"}}<span>{{.Error}}</span></div>
+  {{end}}
+  <form class="form-stack" method="post" action="/admin/sign-in">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    {{if .Next}}<input type="hidden" name="next" value="{{.Next}}">{{end}}
+    <div class="field">
+      <label for="password">Owner password</label>
+      <input class="input" id="password" name="password" type="password" autocomplete="current-password" required autofocus>
+    </div>
+    <button class="button button--primary button--wide" type="submit">Sign in</button>
+  </form>
+</section>
+{{end}}

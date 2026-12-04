@@ -1,0 +1,321 @@
+package admin
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+	"sort"
+	"strconv"
+	"time"
+
+	"github.com/Lipford-Dutch/penciled/internal/booking"
+	"github.com/Lipford-Dutch/penciled/internal/config"
+	"github.com/Lipford-Dutch/penciled/internal/store"
+)
+
+const bookingsPageSize = 25
+
+type bookingRow struct {
+	ID        int64
+	Date      string
+	When      string
+	EventName string
+	Name      string
+	Email     string
+	Address   string
+	Status    string
+	Cancelled bool
+}
+
+type bookingsListData struct {
+	shellData
+	Tab      string // "upcoming" or "past"
+	TimeZone string
+	Rows     []bookingRow
+	Page     int
+	HasPrev  bool
+	HasNext  bool
+	PrevPage int
+	NextPage int
+	Total    int
+}
+
+func (h *Handler) handleBookingsList(w http.ResponseWriter, r *http.Request) {
+	cfg, types, err := config.Load(h.svc.DataDir)
+	if err != nil {
+		h.renderAuthError(w, http.StatusInternalServerError, "Could not load config", err.Error())
+		return
+	}
+	typeNames := map[string]string{}
+	for _, et := range types {
+		typeNames[et.Slug] = et.Name
+	}
+
+	tab := r.URL.Query().Get("tab")
+	if tab != "past" {
+		tab = "upcoming"
+	}
+	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+	if page < 1 {
+		page = 1
+	}
+
+	now := h.now()
+	all, err := h.svc.List(r.Context(), booking.Filter{IncludeCancelled: true})
+	if err != nil {
+		h.renderAuthError(w, http.StatusInternalServerError, "Could not load bookings", err.Error())
+		return
+	}
+
+	var filtered []booking.Booking
+	for _, b := range all {
+		if tab == "past" {
+			if !b.End.After(now) {
+				filtered = append(filtered, b)
+			}
+		} else {
+			if b.End.After(now) {
+				filtered = append(filtered, b)
+			}
+		}
+	}
+	if tab == "past" {
+		sort.Slice(filtered, func(i, j int) bool {
+			if !filtered[i].Start.Equal(filtered[j].Start) {
+				return filtered[i].Start.After(filtered[j].Start)
+			}
+			return filtered[i].ID > filtered[j].ID
+		})
+	}
+
+	total := len(filtered)
+	startIdx := (page - 1) * bookingsPageSize
+	if startIdx > total {
+		startIdx = total
+	}
+	endIdx := startIdx + bookingsPageSize
+	if endIdx > total {
+		endIdx = total
+	}
+
+	loc := cfg.Business.Location
+	if loc == nil {
+		loc = time.UTC
+	}
+	rows := make([]bookingRow, 0, endIdx-startIdx)
+	for _, b := range filtered[startIdx:endIdx] {
+		st, en := b.Start.In(loc), b.End.In(loc)
+		when := config.FormatClock(st, cfg.Business.TimeFormat)
+		if b.Kind == "window" {
+			when = config.FormatClock(st, cfg.Business.TimeFormat) + " to " + config.FormatClock(en, cfg.Business.TimeFormat)
+		}
+		evName := typeNames[b.EventType]
+		if evName == "" {
+			evName = b.EventType
+		}
+		rows = append(rows, bookingRow{
+			ID:        b.ID,
+			Date:      st.Format("2006-01-02"),
+			When:      when,
+			EventName: evName,
+			Name:      b.Name,
+			Email:     b.Email,
+			Address:   b.Address(),
+			Status:    b.Status,
+			Cancelled: b.Status == booking.StatusCancelled,
+		})
+	}
+
+	d := bookingsListData{
+		shellData: h.newShell(r, "Bookings", "bookings"),
+		Tab:       tab,
+		TimeZone:  loc.String(),
+		Rows:      rows,
+		Page:      page,
+		HasPrev:   page > 1,
+		HasNext:   endIdx < total,
+		PrevPage:  page - 1,
+		NextPage:  page + 1,
+		Total:     total,
+	}
+	h.render(w, http.StatusOK, "bookings.html", d)
+}
+
+type reschedOption struct {
+	Value string
+	Label string
+}
+
+type mailLogRow struct {
+	When      string
+	Kind      string
+	Recipient string
+	Status    string
+	Error     string
+}
+
+type bookingDetailData struct {
+	shellData
+	Booking       booking.Booking
+	EventName     string
+	DateLabel     string
+	WhenLabel     string
+	TimeZone      string
+	IsConfirmed   bool
+	Address       string
+	MailLogs      []mailLogRow
+	HasCalEvent   bool
+	CalCalendarID string
+	CalState      string
+	CalError      string
+	OpenSlots     []reschedOption
+}
+
+func (h *Handler) handleBookingDetailGet(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		h.renderAuthError(w, http.StatusNotFound, "Booking not found", "No booking with that ID exists.")
+		return
+	}
+	h.renderBookingDetail(w, r, id, http.StatusOK, "")
+}
+
+func (h *Handler) renderBookingDetail(w http.ResponseWriter, r *http.Request, id int64, status int, errMsg string) {
+	b, err := h.svc.Get(r.Context(), booking.ByID(id))
+	if errors.Is(err, booking.ErrNotFound) {
+		h.renderAuthError(w, http.StatusNotFound, "Booking not found", "No booking with that ID exists.")
+		return
+	}
+	if err != nil {
+		h.renderAuthError(w, http.StatusInternalServerError, "Could not load booking", err.Error())
+		return
+	}
+	cfg, err := config.LoadConfig(h.svc.DataDir)
+	if err != nil {
+		h.renderAuthError(w, http.StatusInternalServerError, "Could not load config", err.Error())
+		return
+	}
+	eventName := b.EventType
+	var et *config.EventType
+	if _, loaded, lerr := config.LoadType(h.svc.DataDir, b.EventType); lerr == nil {
+		et = loaded
+		eventName = loaded.Name
+	}
+
+	loc := cfg.Business.Location
+	if loc == nil {
+		loc = time.UTC
+	}
+	st, en := b.Start.In(loc), b.End.In(loc)
+	when := config.FormatClock(st, cfg.Business.TimeFormat)
+	if b.Kind == "window" {
+		when = config.FormatClock(st, cfg.Business.TimeFormat) + " to " + config.FormatClock(en, cfg.Business.TimeFormat)
+	}
+
+	d := bookingDetailData{
+		shellData:   h.newShell(r, fmt.Sprintf("Booking #%d", b.ID), "bookings"),
+		Booking:     b,
+		EventName:   eventName,
+		DateLabel:   st.Format("2006-01-02"),
+		WhenLabel:   when,
+		TimeZone:    loc.String(),
+		IsConfirmed: b.Status == booking.StatusConfirmed,
+		Address:     b.Address(),
+	}
+	if errMsg != "" {
+		d.Error = errMsg
+	} else {
+		switch r.URL.Query().Get("flash") {
+		case "cancelled":
+			d.Flash = "Booking cancelled."
+		case "rescheduled":
+			d.Flash = "Booking rescheduled."
+		}
+	}
+
+	if logs, err := h.svc.Store.MailLogs(r.Context(), b.ID); err == nil {
+		for _, m := range logs {
+			at := m.At.In(loc)
+			d.MailLogs = append(d.MailLogs, mailLogRow{
+				When:      at.Format("2006-01-02") + " " + config.FormatClock(at, cfg.Business.TimeFormat),
+				Kind:      m.Kind,
+				Recipient: m.RecipientRole,
+				Status:    m.Status,
+				Error:     m.Error,
+			})
+		}
+	}
+	if ce, ok, err := h.svc.Store.CalendarEvent(r.Context(), b.ID, "google"); err == nil && ok {
+		d.HasCalEvent = true
+		d.CalCalendarID = ce.CalendarID
+		d.CalState = ce.State
+		d.CalError = ce.LastError
+	}
+
+	if d.IsConfirmed && et != nil && et.Enabled {
+		now := h.now()
+		to := now.Add(time.Duration(et.HowFarAhead+2) * 24 * time.Hour)
+		if open, err := h.svc.OpenForMove(r.Context(), b, now, to, now); err == nil {
+			for _, sl := range open {
+				sst, sen := sl.Start.In(loc), sl.End.In(loc)
+				lbl := sst.Format("2006-01-02") + " · " + config.FormatClock(sst, cfg.Business.TimeFormat)
+				if b.Kind == "window" {
+					lbl = sst.Format("2006-01-02") + " · " + config.FormatClock(sst, cfg.Business.TimeFormat) + " to " + config.FormatClock(sen, cfg.Business.TimeFormat)
+				}
+				d.OpenSlots = append(d.OpenSlots, reschedOption{
+					Value: sl.Start.UTC().Format(time.RFC3339),
+					Label: lbl,
+				})
+			}
+		}
+	}
+
+	h.render(w, status, "booking_detail.html", d)
+}
+
+func (h *Handler) handleBookingCancelPost(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		h.renderAuthError(w, http.StatusNotFound, "Booking not found", "No booking with that ID exists.")
+		return
+	}
+	_, err = h.svc.Cancel(r.Context(), booking.ByID(id), h.now())
+	if err != nil && !errors.Is(err, booking.ErrAlreadyCancelled) {
+		if errors.Is(err, booking.ErrNotFound) {
+			h.renderAuthError(w, http.StatusNotFound, "Booking not found", "No booking with that ID exists.")
+			return
+		}
+		h.renderBookingDetail(w, r, id, http.StatusInternalServerError, err.Error())
+		return
+	}
+	http.Redirect(w, r, fmt.Sprintf("/admin/bookings/%d?flash=cancelled", id), http.StatusSeeOther)
+}
+
+func (h *Handler) handleBookingReschedulePost(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		h.renderAuthError(w, http.StatusNotFound, "Booking not found", "No booking with that ID exists.")
+		return
+	}
+	startStr := r.FormValue("start")
+	newStart, err := time.Parse(time.RFC3339, startStr)
+	if err != nil {
+		h.renderBookingDetail(w, r, id, http.StatusBadRequest, "Pick a valid new time.")
+		return
+	}
+	_, err = h.svc.Reschedule(r.Context(), booking.ByID(id), newStart, h.now())
+	if err != nil {
+		switch {
+		case errors.Is(err, booking.ErrNotFound):
+			h.renderAuthError(w, http.StatusNotFound, "Booking not found", "No booking with that ID exists.")
+		case errors.Is(err, booking.ErrSlotTaken):
+			h.renderBookingDetail(w, r, id, http.StatusConflict, "That time is no longer open. Pick another one below.")
+		case errors.Is(err, store.ErrNoBooking):
+			h.renderAuthError(w, http.StatusNotFound, "Booking not found", "No booking with that ID exists.")
+		default:
+			h.renderBookingDetail(w, r, id, http.StatusBadRequest, err.Error())
+		}
+		return
+	}
+	http.Redirect(w, r, fmt.Sprintf("/admin/bookings/%d?flash=rescheduled", id), http.StatusSeeOther)
+}

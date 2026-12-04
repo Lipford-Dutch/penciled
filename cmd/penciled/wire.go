@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/Lipford-Dutch/penciled/internal/admin"
 	"github.com/Lipford-Dutch/penciled/internal/booking"
 	"github.com/Lipford-Dutch/penciled/internal/calendar"
 	"github.com/Lipford-Dutch/penciled/internal/config"
@@ -34,12 +35,22 @@ func openService(ctx context.Context, dataDir string, stderr io.Writer) (*bookin
 	return svc, func() { st.Close() }, nil
 }
 
-// newWebServer builds the public HTTP handler and registers any health checks.
+// newWebServer builds the public HTTP handler, mounts /admin and registers any health checks.
 func newWebServer(svc *booking.Service, opts web.Options) (*web.Server, error) {
 	srv, err := web.New(svc, opts)
 	if err != nil {
 		return nil, err
 	}
+	adm, err := admin.New(svc, admin.Options{
+		Now:             opts.Now,
+		Logf:            opts.Logf,
+		Assets:          srv,
+		GoogleEndpoints: googleEndpoints,
+	})
+	if err != nil {
+		return nil, err
+	}
+	srv.MountAdmin(adm)
 	registerCalendarChecks(srv, svc, opts.Now) // calendar sources and write-back
 	return srv, nil
 }

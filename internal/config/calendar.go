@@ -133,6 +133,8 @@ func parseGoogle(rel string, raw rawGoogle) (*Google, []FieldError) {
 	}
 	if g.ClientID == "" {
 		bad("client_id", "must not be empty")
+	} else if hasControl(g.ClientID) {
+		bad("client_id", "must be a single line of text")
 	}
 	if (g.ClientSecretFile == "") == (g.ClientSecretEnv == "") {
 		bad("client_secret_file", "set exactly one of client_secret_file and client_secret_env")
@@ -157,6 +159,9 @@ func parseGoogle(rel string, raw rawGoogle) (*Google, []FieldError) {
 // feedURL checks an ICS feed address and reads webcal:// as https://.
 func feedURL(s string) (string, string) {
 	const msg = `must be an http, https or webcal URL, like "https://example.com/cal.ics"`
+	if hasControl(s) {
+		return s, "must be a single line of text"
+	}
 	p, err := url.Parse(s)
 	if err != nil || p.Host == "" {
 		return s, msg

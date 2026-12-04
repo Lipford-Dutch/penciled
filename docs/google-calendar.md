@@ -95,7 +95,37 @@ You can use `client_secret_env = "SOME_VARIABLE"` in place of
 
 ## 3. Sign in
 
-Run this on a machine with a browser:
+You can connect Google Calendar either from the **web admin** (recommended when
+penciled has a public HTTPS address) or from the **command line**. The two flows
+use different OAuth client types in Google Cloud:
+
+### Option 1: From the web admin (`/admin/calendars`)
+
+The web admin redirects your browser back to `<base_url>/admin/calendars/google/callback`.
+Google refuses a **Desktop app** client for a web redirect (`redirect_uri_mismatch`),
+so create a **Web application** OAuth client instead:
+
+1. In Google Cloud Console, under *Google Auth Platform → Clients*, choose
+   application type **Web application**.
+2. Under **Authorized redirect URIs**, add the exact redirect URI shown on
+   `/admin/calendars`: `<base_url>/admin/calendars/google/callback` (for example
+   `https://book.example.com/admin/calendars/google/callback`). Google requires
+   `https://` for any non-loopback address; `http://localhost:<port>/...` and
+   `http://127.0.0.1:<port>/...` are allowed for local testing.
+3. Copy the **Client ID** and **Client secret** into `/admin/calendars`, click
+   **Save credentials**, then click **Connect Google Calendar**.
+4. After signing in, choose which calendars count as busy and which one receives
+   bookings, then click **Save calendar selection**.
+
+> **Personal mode note:** if Google's Personal mode onboarding only offers a
+> **Desktop app** client for your account, use Option 2 (`penciled connect
+> google`) instead, or create an External app published to production with a
+> **Web application** client.
+
+### Option 2: From the command line (`penciled connect google`)
+
+Use a **Desktop app** client (Option A or B above) and run this on a machine
+with a browser:
 
 ```sh
 penciled connect google
@@ -183,6 +213,11 @@ here no longer matches what you see.
   *OAuth 2.0 for Desktop Apps*,
   <https://developers.google.com/identity/protocols/oauth2/native-app> (last
   updated 2026-11-19).
+- The Web application client type, exact authorized redirect URI matching
+  (`redirect_uri_mismatch`), HTTPS requirement on public hosts and localhost
+  exception: *Using OAuth 2.0 for Web Server Applications*,
+  <https://developers.google.com/identity/protocols/oauth2/web-server> (checked
+  2026-12-03).
 - That the device ("limited input") flow allows no Calendar scopes:
   <https://developers.google.com/identity/protocols/oauth2/limited-input-device>,
   section "Allowed scopes" (last updated 2026-11-19).
@@ -201,8 +236,10 @@ Not confirmed:
   `calendar.calendarlist.readonly` as *sensitive*. The scope page doesn't say.
   It affects only whether an External app shows the unverified app screen.
   Personal mode shows no such screen either way.
-- That Personal mode is offered to every account. The help pages describe it
-  without saying who can use it. This guide could not be tried with a real
+- That Personal mode is offered to every account, or whether Personal mode's
+  onboarding flow offers a **Web application** client in addition to **Desktop
+  app**. The help pages describe Personal mode without confirming every client
+  type available on every account. This guide could not be tried with a real
   Google account; the maintainers will confirm it before release.
 - The exact menu names in the Cloud Console, which Google renames from time
   to time.

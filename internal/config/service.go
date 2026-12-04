@@ -17,7 +17,15 @@ type ServiceArea struct {
 	PostalCodes    []string // codes or prefixes served; empty means no limit
 	OutsideMessage string
 	Zones          []Zone
+	Travel         []TravelEntry
 	travel         map[[2]string]time.Duration
+}
+
+// TravelEntry is one [[service_area.travel]] row (symmetric between From and To).
+type TravelEntry struct {
+	From    string
+	To      string
+	Minutes int
 }
 
 // Zone is one [[service_area.zones]] entry.
@@ -129,8 +137,8 @@ func parseServiceArea(rel string, raw rawServiceArea) (ServiceArea, []FieldError
 	a := ServiceArea{OutsideMessage: strings.TrimSpace(raw.OutsideMessage), travel: map[[2]string]time.Duration{}}
 	if a.OutsideMessage == "" {
 		a.OutsideMessage = DefaultOutsideMessage
-	} else if hasControl(a.OutsideMessage) || len(a.OutsideMessage) > 500 {
-		bad("outside_message", "must be one line of at most 500 characters")
+	} else if hasNonNewlineControl(a.OutsideMessage) || len(a.OutsideMessage) > 500 {
+		bad("outside_message", "must be at most 500 characters with no control characters")
 	}
 	var msg string
 	if a.PostalCodes, msg = postalList(raw.PostalCodes); msg != "" {
@@ -179,6 +187,7 @@ func parseServiceArea(rel string, raw rawServiceArea) (ServiceArea, []FieldError
 			}
 			d := time.Duration(*rt.Minutes) * time.Minute
 			a.travel[[2]string{from, to}], a.travel[[2]string{to, from}] = d, d
+			a.Travel = append(a.Travel, TravelEntry{From: from, To: to, Minutes: *rt.Minutes})
 		}
 	}
 	return a, errs

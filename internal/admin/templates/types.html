@@ -1,0 +1,47 @@
+{{define "content"}}
+<div class="page-heading">
+  <div>
+    <h1>Event types</h1>
+    <p>Each event type is stored as its own file under <span class="mono">types/</span>.</p>
+  </div>
+  <div class="actions">
+    <a class="button button--primary button--small" href="/admin/event-types/new">{{iconSm "plus"}} New event type</a>
+  </div>
+</div>
+
+{{if not .Types}}
+<section class="admin-card">
+  <p>No event types yet. Create your first one so visitors can book.</p>
+</section>
+{{else}}
+<ul class="type-list">
+  {{range .Types}}
+  <li class="type-card">
+    <div class="type-card__head">
+      <h2><a href="/admin/event-types/{{.Slug}}">{{.Name}}</a></h2>
+      {{if .Enabled}}
+      <span class="state-indicator state-indicator--active">Active</span>
+      {{else}}
+      <span class="state-indicator state-indicator--paused">Paused</span>
+      {{end}}
+    </div>
+    <div class="type-card__facts">
+      <span>{{.RulesLine}}</span>
+      <span>Public link: <a class="mono" href="{{.PublicPath}}">{{.PublicPath}}</a></span>
+    </div>
+    <div class="type-card__foot">
+      <span class="file-path">{{iconSm "file-text"}}{{.FilePath}}</span>
+      <div class="actions">
+        <a class="button button--small" href="/admin/event-types/{{.Slug}}">Edit</a>
+        <form class="inline-form" method="post" action="/admin/event-types/{{.Slug}}/toggle">
+          <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+          <input type="hidden" name="file_hash" value="{{.FileHash}}">
+          <button class="button button--quiet button--small" type="submit">{{if .Enabled}}Pause{{else}}Resume{{end}}</button>
+        </form>
+      </div>
+    </div>
+  </li>
+  {{end}}
+</ul>
+{{end}}
+{{end}}

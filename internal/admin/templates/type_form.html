@@ -1,0 +1,166 @@
+{{define "content"}}
+<div class="page-heading">
+  <div>
+    <h1>{{if .IsNew}}New event type{{else}}{{.Name}}{{end}}</h1>
+    {{if not .IsNew}}
+    <p>Public link: <a class="mono" href="/{{.Slug}}">/{{.Slug}}</a>. The link name cannot be changed after creation so existing links keep working.</p>
+    {{else}}
+    <p>The public link address will be created from the service name.</p>
+    {{end}}
+  </div>
+  <span class="file-path">{{iconSm "file-text"}}{{.FilePath}}</span>
+</div>
+
+{{if .StaleConflict}}
+<section class="admin-card">
+  <h2>Current file on disk</h2>
+  <p class="hint">Your form values are preserved below. Compare them against the file currently on disk before saving again.</p>
+  <pre class="mono">{{.CurrentOnDisk}}</pre>
+</section>
+{{end}}
+
+<form class="form-stack" method="post" action="{{.ActionURL}}">
+  <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+  <input type="hidden" name="file_hash" value="{{.FileHash}}">
+
+  <section class="admin-card">
+    <h2>Basics</h2>
+    <div class="field-grid">
+      <div class="field">
+        <label for="name">Name</label>
+        <input class="input" id="name" name="name" type="text" value="{{.Name}}" required>
+        <p class="hint">Shown to visitors on your booking page, like Estimate visit.</p>
+      </div>
+      <div class="field">
+        <label for="kind">Booking style</label>
+        <select class="input" id="kind" name="kind">
+          <option value="window"{{if eq .Kind "window"}} selected{{end}}>Arrival windows</option>
+          <option value="exact"{{if eq .Kind "exact"}} selected{{end}}>Exact start times</option>
+        </select>
+        <p class="hint">Arrival windows promise a span like 8:00 to 10:00. Exact times offer one start minute.</p>
+      </div>
+      <div class="field">
+        <label for="length">Job or meeting length</label>
+        <input class="input" id="length" name="length" type="text" value="{{.Length}}" placeholder="1h" required>
+        <p class="hint">How long the job takes. Examples: 30m, 1h, 1h30m.</p>
+      </div>
+      <div class="field">
+        <label for="step">Spacing between start times (optional)</label>
+        <input class="input" id="step" name="step" type="text" value="{{.Step}}" placeholder="Same as length">
+        <p class="hint">Exact start times only. Leave blank to space slots by the length above. Examples: 15m, 30m.</p>
+      </div>
+    </div>
+
+    <div class="field-grid">
+      <div class="field">
+        <label for="buffer_before">Prep time before</label>
+        <input class="input" id="buffer_before" name="buffer_before" type="text" value="{{.BufferBefore}}" placeholder="0m">
+        <p class="hint">Blocked before each booking. Examples: 0m, 15m.</p>
+      </div>
+      <div class="field">
+        <label for="buffer_after">Buffer after</label>
+        <input class="input" id="buffer_after" name="buffer_after" type="text" value="{{.BufferAfter}}" placeholder="0m">
+        <p class="hint">Blocked after each booking for wrap-up. Examples: 0m, 10m, 15m.</p>
+      </div>
+      <div class="field">
+        <label for="minimum_notice">Minimum notice</label>
+        <input class="input" id="minimum_notice" name="minimum_notice" type="text" value="{{.MinimumNotice}}" placeholder="24h">
+        <p class="hint">Earliest someone can book. Example: 24h means not before this time tomorrow.</p>
+      </div>
+      <div class="field">
+        <label for="how_far_ahead">How far ahead (days)</label>
+        <input class="input" id="how_far_ahead" name="how_far_ahead" type="number" min="1" value="{{.HowFarAhead}}" required>
+        <p class="hint">Number of days from today visitors can book ahead, like 21 or 30.</p>
+      </div>
+    </div>
+
+    <div class="field-grid">
+      <div class="field">
+        <label for="daily_cap">Daily cap (0 = no cap)</label>
+        <input class="input" id="daily_cap" name="daily_cap" type="number" min="0" value="{{.DailyCap}}">
+        <p class="hint">Maximum bookings per day for this service. Use 0 for no limit.</p>
+      </div>
+      <div class="field">
+        <label for="time_zone">Time zone override</label>
+        <select class="input" id="time_zone" name="time_zone">
+          <option value="">Use business default ({{.DefaultTZ}})</option>
+          {{range .Zones}}
+          <option value="{{.}}"{{if eq . $.TimeZone}} selected{{end}}>{{.}}</option>
+          {{end}}
+        </select>
+        <p class="hint">Leave on business default unless this service runs in another zone.</p>
+      </div>
+      <div class="field">
+        <label for="travel_buffer">Fallback travel time (visits only)</label>
+        <input class="input" id="travel_buffer" name="travel_buffer" type="text" value="{{.TravelBuffer}}" placeholder="30m">
+        <p class="hint">Used between visits when the travel table has no row. Examples: 20m, 30m.</p>
+      </div>
+    </div>
+
+    <div class="field-row">
+      <label class="checkbox-row">
+        <input type="checkbox" name="enabled" value="1"{{if .Enabled}} checked{{end}}>
+        <span>Active (open for bookings)</span>
+      </label>
+      <label class="checkbox-row">
+        <input type="checkbox" name="needs_address" value="1"{{if .NeedsAddress}} checked{{end}}>
+        <span>Visit at customer's address (checks service area and travel time)</span>
+      </label>
+    </div>
+  </section>
+
+  <section class="admin-card">
+    <h2>Weekly hours</h2>
+    <p class="hint">Enter open hours in 24-hour time, separated by commas if you take a break. Example: <span class="mono">08:00-12:00, 13:00-17:00</span>. Leave a day blank to keep it closed.</p>
+    <div class="hours-grid">
+      {{range .Hours}}
+      <div class="hours-row">
+        <label class="hours-row__day" for="hours_{{.Key}}">{{.Label}}</label>
+        <input class="input" id="hours_{{.Key}}" name="hours_{{.Key}}" type="text" value="{{.Value}}" placeholder="Closed">
+      </div>
+      {{end}}
+    </div>
+  </section>
+
+  <section class="admin-card">
+    <div class="admin-card__head">
+      <div>
+        <h2>Arrival windows</h2>
+        <p class="hint">Used when booking style is Arrival windows. Leave a row blank to remove it.</p>
+      </div>
+      <button class="button button--small" type="submit" name="action" value="add_window" formnovalidate>Add another window</button>
+    </div>
+    <div class="form-stack">
+      {{range .Windows}}
+      <div class="window-row">
+        <div class="field">
+          <label>Start</label>
+          <input class="input" name="win_start" type="text" value="{{.Start}}" placeholder="08:00">
+          <p class="hint">24-hour time, like 08:00.</p>
+        </div>
+        <div class="field">
+          <label>End</label>
+          <input class="input" name="win_end" type="text" value="{{.End}}" placeholder="10:00">
+          <p class="hint">24-hour time, like 10:00.</p>
+        </div>
+        <div class="field">
+          <label>Jobs per window</label>
+          <input class="input" name="win_capacity" type="number" min="1" value="{{.Capacity}}">
+          <p class="hint">How many bookings fit.</p>
+        </div>
+        <div class="field">
+          <label>Days (optional)</label>
+          <input class="input" name="win_days" type="text" value="{{.Days}}" placeholder="Every open day">
+          <p class="hint">Leave empty for every open day, or list them: mon, wed, fri.</p>
+        </div>
+      </div>
+      {{end}}
+    </div>
+  </section>
+
+  <div class="actions">
+    <button class="button button--primary" type="submit">Save event type</button>
+    <a class="button" href="/admin/event-types">Back to event types</a>
+  </div>
+</form>
+{{end}}

@@ -38,16 +38,14 @@ type jsonDayJob struct {
 }
 
 func cmdDay(gf globalFlags, args []string, stdout, stderr io.Writer) int {
-	var link bool
 	fs := newFlagSet("day", &gf, stderr)
 	fs.BoolVar(&gf.asJSON, "json", gf.asJSON, "JSON output")
-	fs.BoolVar(&link, "link", false, "print the address of the day sheet page")
 	pos, err := parseInterspersed(fs, args)
 	if err != nil {
 		return exitUsage
 	}
 	if len(pos) > 1 {
-		fmt.Fprintln(stderr, "usage: penciled day [<YYYY-MM-DD>] [--json] [--link]")
+		fmt.Fprintln(stderr, "usage: penciled day [<YYYY-MM-DD>] [--json]")
 		return exitUsage
 	}
 	date := ""
@@ -57,9 +55,6 @@ func cmdDay(gf globalFlags, args []string, stdout, stderr io.Writer) int {
 	if _, err := time.Parse("2006-01-02", date); date != "" && err != nil {
 		fmt.Fprintf(stderr, "penciled: day: invalid date %q (want YYYY-MM-DD)\n", date)
 		return exitUsage
-	}
-	if link {
-		return dayLink(gf, date, stdout, stderr)
 	}
 	return withService(gf, "day", stderr, func(ctx context.Context, svc *booking.Service, now time.Time) int {
 		sheet, err := svc.Day(ctx, date, now)
@@ -110,9 +105,15 @@ func printDay(w io.Writer, sheet booking.DaySheet) {
 			fmt.Fprintf(w, "    travel %d min (%s)\n", int(j.Travel/time.Minute), src)
 		}
 		st, en := j.Start.In(sheet.Location), j.End.In(sheet.Location)
-		when := st.Format("15:04") + " to " + en.Format("15:04")
+		fmtTime := func(t time.Time) string {
+			if sheet.TimeFormat == config.TimeFormat12h {
+				return config.FormatClock(t, config.TimeFormat12h)
+			}
+			return t.Format("15:04")
+		}
+		when := fmtTime(st) + " to " + fmtTime(en)
 		if j.Kind != "window" {
-			when = st.Format("15:04")
+			when = fmtTime(st)
 		}
 		fmt.Fprintf(w, "%-14s  %s  %s <%s>\n", when, j.EventName, j.Name, j.Email)
 		if j.HasAddress() {
@@ -122,25 +123,4 @@ func printDay(w io.Writer, sheet booking.DaySheet) {
 			fmt.Fprintf(w, "                Note: %s\n", j.Note)
 		}
 	}
-}
-
-// dayLink prints the address of the day sheet page for date.
-func dayLink(gf globalFlags, date string, stdout, stderr io.Writer) int {
-	dir := config.DataDir(gf.dataDir)
-	cfg, err := config.LoadConfig(dir)
-	if err != nil {
-		fmt.Fprintln(stderr, err)
-		return exitError
-	}
-	secret, err := cfg.Server.DaySheetSecret(dir)
-	if err != nil {
-		fmt.Fprintf(stderr, "penciled: day: %v\n", err)
-		return exitError
-	}
-	u := cfg.Server.BaseURL + "/day/" + secret
-	if date != "" {
-		u += "?date=" + date
-	}
-	fmt.Fprintln(stdout, u)
-	return exitOK
 }

@@ -2,6 +2,7 @@ package web
 
 import (
 	"fmt"
+	"html/template"
 	"log"
 	"net/http"
 	"strings"
@@ -29,6 +30,7 @@ type Server struct {
 	logf   func(format string, args ...any)
 	assets *assets
 	mux    *http.ServeMux
+	admin  http.Handler
 
 	healthMu     sync.RWMutex
 	healthChecks []StatusCheck
@@ -70,19 +72,27 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /b/{token}", s.handleBookingGet)
 	s.mux.HandleFunc("POST /b/{token}/cancel", s.handleBookingCancel)
 	s.mux.HandleFunc("POST /b/{token}/reschedule", s.handleBookingReschedule)
-	s.mux.HandleFunc("GET /day/{secret}", s.handleDaySheet)
 	s.mux.HandleFunc("GET /{slug}", s.handleEventTypeGet)
 	s.mux.HandleFunc("POST /{slug}", s.handleEventTypePost)
 	s.mux.HandleFunc("/", s.handleNotFound)
 }
 
+// MountAdmin attaches the owner admin handler at /admin and /admin/.
+func (s *Server) MountAdmin(h http.Handler) {
+	s.admin = h
+}
+
 // ServeHTTP applies security headers, logs one redacted line per request, and
-// dispatches to the route mux.
+// dispatches to the admin handler or the public route mux.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	start := time.Now()
 	setSecurityHeaders(w, r.URL.Path)
 	rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
-	s.mux.ServeHTTP(rec, r)
+	if s.admin != nil && (r.URL.Path == "/admin" || strings.HasPrefix(r.URL.Path, "/admin/")) {
+		s.admin.ServeHTTP(rec, r)
+	} else {
+		s.mux.ServeHTTP(rec, r)
+	}
 	s.logf("%s %s %d %s", r.Method, redactPath(r.URL.Path), rec.status, time.Since(start).Round(time.Microsecond))
 }
 
@@ -91,28 +101,25 @@ func setSecurityHeaders(w http.ResponseWriter, reqPath string) {
 	h.Set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'")
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Referrer-Policy", "no-referrer")
-	if reqPath == "/b" || strings.HasPrefix(reqPath, "/b/") || strings.HasPrefix(reqPath, "/day/") {
+	if reqPath == "/b" || strings.HasPrefix(reqPath, "/b/") ||
+		reqPath == "/admin" || strings.HasPrefix(reqPath, "/admin/") {
 		h.Set("Cache-Control", "no-store")
 	}
-	if strings.HasPrefix(reqPath, "/day/") {
+	if reqPath == "/admin" || strings.HasPrefix(reqPath, "/admin/") {
 		h.Set("X-Robots-Tag", "noindex, nofollow")
 	}
 }
 
-// redactPath replaces the secret segment of /b/<token> and /day/<secret>
-// with … so tokens and secrets are never logged.
+// redactPath replaces the secret segment of /b/<token> with … so tokens are never logged.
 func redactPath(p string) string {
-	for _, prefix := range []string{"/b/", "/day/"} {
-		rest, ok := strings.CutPrefix(p, prefix)
-		if !ok || rest == "" {
-			continue
-		}
-		if i := strings.IndexByte(rest, '/'); i >= 0 {
-			return prefix + "…" + rest[i:]
-		}
-		return prefix + "…"
+	rest, ok := strings.CutPrefix(p, "/b/")
+	if !ok || rest == "" {
+		return p
 	}
-	return p
+	if i := strings.IndexByte(rest, '/'); i >= 0 {
+		return "/b/…" + rest[i:]
+	}
+	return "/b/…"
 }
 
 type statusRecorder struct {
@@ -128,4 +135,15 @@ func (sr *statusRecorder) WriteHeader(code int) {
 // AssetPath returns the hashed /static/<hash>/<p> URL for a static asset.
 func (s *Server) AssetPath(p string) string {
 	return fmt.Sprintf("/static/%s/%s", s.assets.hash, strings.TrimPrefix(p, "/"))
+}
+
+// Icon returns the inline SVG for a named Lucide icon.
+func (s *Server) Icon(name string) template.HTML {
+	return s.assets.icons[name]
+}
+
+// IconSm returns the small inline SVG for a named Lucide icon.
+func (s *Server) IconSm(name string) template.HTML {
+	raw := string(s.assets.icons[name])
+	return template.HTML(strings.Replace(raw, `class="icon"`, `class="icon icon--sm"`, 1))
 }

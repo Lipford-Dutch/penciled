@@ -130,25 +130,28 @@ func (s *Server) renderBookingPage(
 	action, reqTZ, dayParam, monthParam, selectedStart, bannerErr string,
 ) {
 	bizName := ""
+	timeFormat := config.TimeFormat24h
 	eventName := b.EventType
 	lengthLabel := ""
 	var et *config.EventType
 
 	if cfg, loaded, err := config.LoadType(s.svc.DataDir, b.EventType); err == nil {
 		bizName = cfg.Business.Name
+		timeFormat = cfg.Business.TimeFormat
 		et = loaded
 		eventName = loaded.Name
 		lengthLabel = formatDuration(loaded.Length)
 	} else if cfg, _, err := config.Load(s.svc.DataDir); err == nil {
 		bizName = cfg.Business.Name
+		timeFormat = cfg.Business.TimeFormat
 	}
 
 	tz, loc := resolveZone(b.TimeZone, "UTC")
 	st := b.Start.In(loc)
 	en := b.End.In(loc)
-	timeLabel := formatClock(st)
+	timeLabel := formatClock(st, timeFormat)
 	if b.Kind == "window" {
-		timeLabel = formatWindow(st, en)
+		timeLabel = formatWindow(st, en, timeFormat)
 	}
 
 	isConfirmed := b.Status == booking.StatusConfirmed
@@ -178,6 +181,7 @@ func (s *Server) renderBookingPage(
 			SelectedStart: selectedStart,
 			Zone:          pickTZ,
 			Loc:           pickLoc,
+			TimeFormat:    timeFormat,
 			Now:           now,
 		})
 	}
@@ -203,7 +207,7 @@ func (s *Server) renderBookingPage(
 		IsConfirmed:   isConfirmed,
 		DateLabel:     formatDateLong(st),
 		TimeLabel:     timeLabel,
-		Promise:       promiseSentence(b.Kind, st, en),
+		Promise:       promiseSentence(b.Kind, st, en, timeFormat),
 		TimeZone:      tz,
 		CanReschedule: canReschedule,
 		CanRebook:     et != nil && et.Enabled,

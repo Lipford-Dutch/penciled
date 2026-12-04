@@ -1,0 +1,61 @@
+{{define "content"}}
+{{if .SetupDone}}
+<div class="notice notice--confirmed" role="status">
+  {{iconSm "circle-check"}}
+  <span>Setup complete. Your public booking page is live at <a href="{{.PublicURL}}">{{.PublicURL}}</a>.</span>
+</div>
+{{end}}
+
+{{if .BaseURLWarning}}
+<div class="notice notice--attention" role="status">
+  {{iconSm "circle-alert"}}
+  <span>{{.BaseURLWarning}} <a href="/admin/business">Update public address in Settings</a>.</span>
+</div>
+{{end}}
+
+<div class="page-heading">
+  <div>
+    <h1>Dashboard</h1>
+    <p>Public booking link: <a class="mono" href="{{.PublicURL}}">{{.PublicURL}}</a></p>
+  </div>
+  <div class="actions">
+    <a class="button button--primary button--small" href="/admin/day">Open day sheet</a>
+    <a class="button button--small" href="/admin/event-types/new">New event type</a>
+  </div>
+</div>
+
+<section class="admin-grid">
+  <div class="admin-card">
+    <span class="stat-label">Today's jobs</span>
+    <span class="stat-value">{{.TodayCount}}</span>
+    <a href="/admin/day">View day sheet</a>
+  </div>
+  <div class="admin-card">
+    <span class="stat-label">Upcoming bookings</span>
+    <span class="stat-value">{{.UpcomingCount}}</span>
+    <a href="/admin/bookings">View bookings</a>
+  </div>
+  <div class="admin-card">
+    <span class="stat-label">Event types</span>
+    <span class="stat-value">{{.TypesCount}}</span>
+    <a href="/admin/event-types">Manage event types</a>
+  </div>
+</section>
+
+<section class="admin-grid">
+  <div class="admin-card">
+    <div class="admin-card__head">
+      <h2>Calendars</h2>
+      <span class="state-indicator state-indicator--{{.CalendarStatus}}">{{.CalendarState}}</span>
+    </div>
+    <a href="/admin/calendars">Manage calendars</a>
+  </div>
+  <div class="admin-card">
+    <div class="admin-card__head">
+      <h2>Mail</h2>
+      <span class="state-indicator state-indicator--{{.MailStatus}}">{{.MailState}}</span>
+    </div>
+    <a href="/admin/mail">Configure SMTP mail</a>
+  </div>
+</section>
+{{end}}

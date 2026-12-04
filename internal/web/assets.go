@@ -54,14 +54,12 @@ func loadAssets() (*assets, error) {
 			return "/static/" + a.hash + "/" + strings.TrimPrefix(p, "/")
 		},
 	}
-	// Public pages share layout.html; the owner's day sheet is a page of its
-	// own that defines "layout.html" itself.
+	// Public pages share layout.html.
 	pages := map[string][]string{
 		"index.html":   {"templates/layout.html", "templates/index.html"},
 		"picker.html":  {"templates/layout.html", "templates/picker.html"},
 		"booking.html": {"templates/layout.html", "templates/booking.html"},
 		"error.html":   {"templates/layout.html", "templates/error.html"},
-		"day.html":     {"templates/day.html"},
 	}
 	for page, files := range pages {
 		tmpl, err := template.New("layout.html").Funcs(funcs).ParseFS(embeddedFS, files...)

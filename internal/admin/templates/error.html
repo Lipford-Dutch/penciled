@@ -1,0 +1,11 @@
+{{define "content"}}
+<section class="auth-sheet">
+  <div class="auth-sheet__brand">
+    <img src="{{asset "penciled-mark.svg"}}" alt="" width="24" height="24">
+    <strong>penciled</strong>
+  </div>
+  <h1>{{.Heading}}</h1>
+  <p>{{.Message}}</p>
+  <a class="button" href="/admin">Back to admin</a>
+</section>
+{{end}}

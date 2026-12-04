@@ -1,0 +1,96 @@
+{{define "content"}}
+<section class="setup-sheet">
+  <div class="auth-sheet__brand">
+    <img src="{{asset "penciled-mark.svg"}}" alt="" width="24" height="24">
+    <strong>penciled</strong>
+  </div>
+  <div>
+    <h1>Set up your booking page</h1>
+    <p class="hint">Create an owner password, enter your business details and set up your first bookable service.</p>
+  </div>
+  {{if .Error}}
+  <div class="notice notice--danger" role="alert">{{iconSm "circle-alert"}}<span>{{.Error}}</span></div>
+  {{end}}
+  <form class="setup-steps" method="post" action="/admin/setup">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+
+    <div class="setup-step">
+      <div class="setup-step__head">
+        <h2>1. Owner password</h2>
+        <span class="file-path">{{iconSm "file-text"}}secrets/admin-password</span>
+      </div>
+      {{if .NeedCode}}
+      <div class="field">
+        <label for="setup_code">Setup code</label>
+        <input class="input" id="setup_code" name="setup_code" type="password" required>
+        <p class="hint">Enter the code from PENCILED_SETUP_CODE.</p>
+      </div>
+      {{end}}
+      <div class="field-grid">
+        <div class="field">
+          <label for="password">Password (at least 12 characters)</label>
+          <input class="input" id="password" name="password" type="password" minlength="12" autocomplete="new-password" required>
+        </div>
+        <div class="field">
+          <label for="password_confirm">Confirm password</label>
+          <input class="input" id="password_confirm" name="password_confirm" type="password" minlength="12" autocomplete="new-password" required>
+        </div>
+      </div>
+    </div>
+
+    <div class="setup-step">
+      <div class="setup-step__head">
+        <h2>2. Business details</h2>
+        <span class="file-path">{{iconSm "file-text"}}config.toml</span>
+      </div>
+      <div class="field-grid">
+        <div class="field">
+          <label for="business_name">Business name</label>
+          <input class="input" id="business_name" name="business_name" type="text" value="{{.BusinessName}}" required>
+        </div>
+        <div class="field">
+          <label for="time_zone">Time zone</label>
+          <select class="input" id="time_zone" name="time_zone">
+            {{range .Zones}}
+            <option value="{{.}}"{{if eq . $.TimeZone}} selected{{end}}>{{.}}</option>
+            {{end}}
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <div class="setup-step">
+      <div class="setup-step__head">
+        <h2>3. First event type</h2>
+        <span class="file-path">{{iconSm "file-text"}}types/*.toml</span>
+      </div>
+      <div class="field-grid">
+        <div class="field">
+          <label for="type_name">Service name</label>
+          <input class="input" id="type_name" name="type_name" type="text" value="{{.TypeName}}" required>
+        </div>
+        <div class="field">
+          <label for="type_kind">Booking style</label>
+          <select class="input" id="type_kind" name="type_kind">
+            <option value="window"{{if eq .TypeKind "window"}} selected{{end}}>Arrival windows (e.g. 8:00 to 10:00)</option>
+            <option value="exact"{{if eq .TypeKind "exact"}} selected{{end}}>Exact start times</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="type_length">Job or meeting length</label>
+          <input class="input" id="type_length" name="type_length" type="text" value="{{.TypeLength}}" required>
+          <p class="hint">How long the job takes. Examples: 30m, 1h, 1h30m.</p>
+        </div>
+      </div>
+      <label class="checkbox-row">
+        <input type="checkbox" name="needs_address" value="1"{{if .NeedsAddress}} checked{{end}}>
+        <span>Visit at the customer's address (asks for street and postal code)</span>
+      </label>
+    </div>
+
+    <div class="setup-step__actions">
+      <button class="button button--primary" type="submit">Finish setup</button>
+    </div>
+  </form>
+</section>
+{{end}}

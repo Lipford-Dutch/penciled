@@ -1,22 +1,18 @@
 # penciled — Build Plan
 
-Status: **M0 to M5 done** (2026-12-03), **M6 in review**: service-business
-mode, with visit event types (`needs_address`, `travel_buffer`), a
-`[service_area]` of postal codes with zones and a travel table, travel time in
-the slot engine (worst case for arrival windows), addresses on bookings
-(`0006_service.sql`), the postal-code step on visit pages, the address in
-mail, `.ics` and the Google event, and the day sheet (`penciled day`,
-`/day/<secret>`). Before that: public booking pages
-(`internal/web`, `penciled serve`); confirmation, reschedule and cancellation
-mail over SMTP with `.ics` invites, `mail_log` and `booking_ics` tables
-(`0005_mail.sql`), `penciled mail test`, SMTP check in `penciled check`, and
-mail status in `penciled bookings`; busy time from ICS feeds and Google
-Calendar, Google write-back, `connect google`, `sync` and calendar states in
-`check`, with `serve` syncing before listening and every `refresh` and
-`/healthz` reporting each calendar. M2 (2026-12-03) gave the SQLite store,
-booking lifecycle and CLI; M1 (2026-12-03) gave the config and event-type
-loader, the slot engine and `init`, `check`, `types`, `slots`. Written from
-the original idea brief,
+Status: **M0 to M6 done** (2026-12-03), **M7 in review**: web admin
+(`/admin`, `internal/admin`), with `internal/config` write path (atomic save,
+validation before write, stale-hash conflict detection), PBKDF2-SHA256 owner
+password (`secrets/admin-password`, `penciled admin password`), session cookies
+(`0007_admin.sql`), CSRF (`http.CrossOriginProtection` + session/pre-session
+tokens), per-IP and global sign-in rate limits, first-run `/admin/setup` (with
+optional `PENCILED_SETUP_CODE`), event types, business/service-area settings,
+`[business] time_format` (`12h`/`24h`), calendars (ICS + Google web OAuth),
+SMTP mail settings and test send, bookings management, and the day sheet moved
+to `/admin/day` (old `/day/<secret>` removed). Before that: M6 service-business
+mode, M5 SMTP mail, M4 ICS and Google Calendar, M3 public booking pages, M2
+SQLite store and CLI, M1 config loader and slot engine. Written from the
+original idea brief,
 the decisions made the same day (§9) and the research in `docs/RESEARCH.md`, which
 says what was checked and what was not.
 
@@ -106,7 +102,7 @@ Rules:
 - `internal/store` alone imports `database/sql`. Migrations are embedded
   `internal/store/migrations/NNNN_name.sql` files, applied in name order, each in
   its own transaction, and recorded by name in `schema_migrations`. 0002 is
-  bookings, 0004 calendar, 0005 mail, 0006 service; 0007 admin is reserved.
+  bookings, 0004 calendar, 0005 mail, 0006 service, 0007 admin.
 - `internal/booking` is the only way to change bookings; the CLI and the web pages
   call it. `Book` and `Reschedule` run in one `BEGIN IMMEDIATE` transaction that
   reloads the bookings, asks `slots.Open` whether the start is still offered and
@@ -204,17 +200,16 @@ penciled connect google [--disconnect] [--no-browser]
 penciled sync                       read every calendar once and retry calendar writes;
                                     exit 1 if a source failed
 penciled mail test [<address>]      send a test message over SMTP (defaults to owner_to)
-penciled day [<date>] [--json] [--link]
-                                    the day sheet for <date> (YYYY-MM-DD in the
+penciled day [<date>] [--json]      the day sheet for <date> (YYYY-MM-DD in the
                                     business zone, default today): jobs in order with
                                     windows, addresses, notes and the travel between
-                                    them; --link prints <base_url>/day/<secret>
+                                    them
+penciled admin password             set or reset the owner password and sign out every
+                                    admin session (reads twice from TTY or from stdin)
 penciled check                      validate config, event types, calendar and SMTP settings;
                                     one line each, in this order: config and event types,
-                                    each calendar's state, mail, then the day sheet secret
-                                    when one is set; exit 1 when a calendar is failing or
-                                    has never synced, mail fails, or the secret is unreadable
-                                    or shorter than 24 characters
+                                    each calendar's state, mail; exit 1 when a calendar is
+                                    failing or has never synced, or mail fails
 penciled version
 
 GET  /                              event types
@@ -225,9 +220,10 @@ POST /<type>                        create a booking
 GET  /b/<token>                     booking page (cancel or reschedule)
 POST /b/<token>/cancel
 POST /b/<token>/reschedule
-GET  /healthz                        JSON; 200 ok or degraded, 503 unavailable (docs/operations.md)
-GET  /day/<secret>[?date=YYYY-MM-DD] the owner's day sheet, printable; no-store, noindex;
-                                    404 like any unknown page without the configured secret
+GET  /healthz                       JSON; 200 ok or degraded, 503 unavailable (docs/operations.md)
+GET  /admin[/...]                   owner web admin (setup, sign-in, dashboard, day sheet
+                                    at /admin/day, bookings, event types, calendars, mail,
+                                    business settings); no-store, noindex
 GET  /static/<hash>/…               embedded stylesheet, font and icons
 ```
 

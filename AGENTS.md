@@ -9,24 +9,17 @@ shop who would otherwise pay for Calendly.
 `scripts/accept.sh` on Linux and macOS.
 
 ## Status
-M0 to M5 done (2026-12-03); M6 (#7, service-business mode) in review. M6: visit event types (`needs_address`,
-`travel_buffer`), `[service_area]` with postal codes, zones and a travel
-table (`internal/config/service.go`), travel time in the slot engine
-(`internal/slots/travel.go`, worst case for arrival windows), addresses stored
-by migration `0006_service.sql`, `booking.ErrOutsideArea` (not an error page:
-the owner's message, status 200, CLI exit 1), the postal-code step on visit
-pages, the address in mail, `.ics` `LOCATION` and the Google event, and the
-day sheet (`penciled day`, `/day/<secret>` with `[server]
-day_sheet_secret_file`/`_env`). Fixture `testdata/service/`. Before that:
-public booking pages (`internal/web`, `penciled serve`); confirmation,
-reschedule and cancellation mail over the owner's SMTP mailbox
-(`internal/mail`, `[mail]`, `penciled mail test`, `internal/testutil/fakesmtp`);
-calendars: busy time from ICS feeds and Google Calendar cached in the store
-(`internal/calendar`), Google write-back as a notifier, `connect google` and
-`sync`, calendar states in `check` and `/healthz`, and the "Online booking is
-paused" page (503) while a calendar has never synced. All on top of M2's
-store/booking lifecycle and M1's config/slot engine. Last touched 2026-12-03.
-Next is M7 (#8, web admin).
+M0 to M6 done (2026-12-03); M7 (#8, web admin) in review. M7: `internal/admin`
+mounted at `/admin`, `internal/config` atomic write path with stale-hash
+conflict detection, PBKDF2-SHA256 owner password (`secrets/admin-password`,
+`penciled admin password`), sessions (`0007_admin.sql`), CSRF
+(`http.CrossOriginProtection` + session/pre-session tokens), per-IP/global
+sign-in rate limits, first-run `/admin/setup` (optional `PENCILED_SETUP_CODE`),
+event types, business/service-area settings, `[business] time_format`
+(`12h`/`24h`), calendars (ICS + Google web OAuth), SMTP mail settings and test
+send, bookings management, and day sheet moved to `/admin/day` (old
+`/day/<secret>` and `day --link` removed). Next is M8 (#9, packaging and
+install docs).
 Issues #1 to #9 are M0 to M8.
 
 ## Commands
@@ -50,7 +43,8 @@ go install honnef.co/go/tools/cmd/staticcheck@2026.2.2   # the version CI pins
 ./penciled connect google         # one-time browser sign-in (see docs/google-calendar.md)
 ./penciled sync                   # read every calendar once; retry calendar writes
 ./penciled mail test              # send a test message over SMTP (defaults to owner_to)
-./penciled day 2027-03-12 --json  # the day sheet; --link prints the page's secret address
+./penciled day 2027-03-12 --json  # the day sheet
+./penciled admin password         # set or reset the owner password and sign out all sessions
 # --now <RFC3339> pins the clock on slots, book, bookings, cancel, reschedule, serve, sync, check, day
 ```
 
@@ -58,6 +52,7 @@ go install honnef.co/go/tools/cmd/staticcheck@2026.2.2   # the version CI pins
 - `docs/PLAN.md` — goal, feature matrix, architecture, contract, milestones, open decisions.
 - `docs/config.md` — reference for `config.toml` and `types/<slug>.toml`.
 - `docs/operations.md` — what `serve` does with calendars, and the `/healthz` contract.
+- `docs/admin.md` — owner's guide to the web admin, setup, sessions and secrets.
 - `docs/service-business.md` — owner's walk-through of visits, service area, travel and the day sheet.
 - `docs/google-calendar.md` — owner's guide to the Google OAuth client and sign-in, with sources.
 - `docs/DESIGN.md` — visual design system, layouts, tokens, and component patterns (`docs/design/` holds the staged CSS, fonts, icons, and logos).

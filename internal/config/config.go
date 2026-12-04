@@ -38,18 +38,29 @@ type Config struct {
 type Server struct {
 	Addr    string // listen address, host:port
 	BaseURL string // absolute http(s) URL without a trailing slash
-
-	// The day sheet page's secret, as a secret reference (see Secret).
-	// Neither set means the page is off.
-	DaySheetSecretFile string
-	DaySheetSecretEnv  string
 }
+
+// Clock format values for [business] time_format.
+const (
+	TimeFormat24h = "24h"
+	TimeFormat12h = "12h"
+)
 
 // Business holds the [business] table from config.toml.
 type Business struct {
-	Name     string
-	TimeZone string
-	Location *time.Location
+	Name       string
+	TimeZone   string
+	TimeFormat string // "24h" (default) or "12h"
+	Location   *time.Location
+}
+
+// FormatClock formats t's wall-clock time according to timeFormat ("12h" or "24h").
+// Unknown or empty values default to 24-hour clock ("8:00", "13:30").
+func FormatClock(t time.Time, timeFormat string) string {
+	if timeFormat == TimeFormat12h {
+		return t.Format("3:04 PM")
+	}
+	return fmt.Sprintf("%d:%02d", t.Hour(), t.Minute())
 }
 
 // TimeOfDay is a local wall-clock time as minutes since midnight (0..1440).

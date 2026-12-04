@@ -63,23 +63,18 @@ func TestCLIServiceVisitAndDay(t *testing.T) {
 		t.Errorf("day text: %s", out)
 	}
 	expect(t, exitUsage, "day", "tomorrow")
-	expect(t, exitError, "day", "--link")
 
-	t.Setenv("PENCILED_TEST_DAY", "abcdefghijklmnopqrstuvwxyz")
-	cfg := filepath.Join(dir, "config.toml")
-	body, _ := os.ReadFile(cfg)
-	if err := os.WriteFile(cfg, append([]byte("[server]\nbase_url = \"https://book.example.com\"\nday_sheet_secret_env = \"PENCILED_TEST_DAY\"\n"), body...), 0o644); err != nil {
+	// With time_format = "12h", `penciled day` text follows 12h while --json stays RFC 3339 UTC.
+	cfgPath := filepath.Join(dir, "config.toml")
+	raw, _ := os.ReadFile(cfgPath)
+	updated := strings.Replace(string(raw), "time_zone = \"America/New_York\"", "time_zone = \"America/New_York\"\ntime_format = \"12h\"", 1)
+	if err := os.WriteFile(cfgPath, []byte(updated), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if out := expect(t, exitOK, "day", "--link", "2027-03-12"); strings.TrimSpace(out) != "https://book.example.com/day/abcdefghijklmnopqrstuvwxyz?date=2027-03-12" {
-		t.Errorf("link = %q", out)
+	if out := expect(t, exitOK, "day", "2027-03-12", fixedNow); !strings.Contains(out, "8:00 AM to 10:00 AM") {
+		t.Errorf("day 12h text = %s, want 8:00 AM to 10:00 AM", out)
 	}
-	if out := expect(t, exitOK, "check", fixedNow); !strings.Contains(out, "day sheet: ok") {
-		t.Errorf("check: %s", out)
+	if out := expect(t, exitOK, "day", "2027-03-12", "--json", fixedNow); !strings.Contains(out, `"start": "2027-03-12T13:00:00Z"`) {
+		t.Errorf("day 12h json should stay RFC 3339 UTC: %s", out)
 	}
-	t.Setenv("PENCILED_TEST_DAY", "short")
-	if _, _, errs := call(t, "check", fixedNow); !strings.Contains(errs, "at least 24") {
-		t.Errorf("check with a short secret: %s", errs)
-	}
-	expect(t, exitError, "check", fixedNow)
 }

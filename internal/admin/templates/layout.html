@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>{{.Title}}</title>
+  <link rel="icon" type="image/svg+xml" href="{{asset "app-icon.svg"}}">
+  <link rel="stylesheet" href="{{asset "penciled.css"}}">
+  <link rel="stylesheet" href="{{asset "admin.css"}}">
+</head>
+<body>
+  <header class="admin-header">
+    <a class="admin-header__brand" href="/admin">
+      <img src="{{asset "penciled-mark.svg"}}" alt="" width="24" height="24">
+      <span>{{.BusinessName}}</span>
+    </a>
+    <nav class="admin-nav" aria-label="Admin sections">
+      <a href="/admin/day"{{if eq .Section "day"}} aria-current="page"{{end}}>Day sheet</a>
+      <a href="/admin/bookings"{{if eq .Section "bookings"}} aria-current="page"{{end}}>Bookings</a>
+      <a href="/admin/event-types"{{if eq .Section "types"}} aria-current="page"{{end}}>Event types</a>
+      <a href="/admin/calendars"{{if eq .Section "calendars"}} aria-current="page"{{end}}>Calendars</a>
+      <a href="/admin/mail"{{if eq .Section "mail"}} aria-current="page"{{end}}>Mail</a>
+      <a href="/admin/business"{{if eq .Section "settings"}} aria-current="page"{{end}}>Settings</a>
+    </nav>
+    <div class="admin-header__end">
+      <form class="inline-form" method="post" action="/admin/sign-out">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        <button class="button button--quiet button--small" type="submit">Sign out</button>
+      </form>
+    </div>
+  </header>
+  <main class="admin-main">
+    {{if .Flash}}
+    <div class="notice notice--confirmed" role="status">{{iconSm "circle-check"}}<span>{{.Flash}}</span></div>
+    {{end}}
+    {{if .Error}}
+    <div class="notice notice--danger" role="alert">{{iconSm "circle-alert"}}<span>{{.Error}}</span></div>
+    {{end}}
+    {{template "content" .}}
+  </main>
+</body>
+</html>

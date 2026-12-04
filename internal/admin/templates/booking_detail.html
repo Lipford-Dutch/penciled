@@ -1,0 +1,119 @@
+{{define "content"}}
+<div class="page-heading">
+  <div>
+    <h1>Booking #{{.Booking.ID}}</h1>
+    <p>{{.EventName}} · {{.DateLabel}} · {{.WhenLabel}} ({{.TimeZone}})</p>
+  </div>
+  <div class="actions">
+    {{if .IsConfirmed}}
+    <span class="status status--confirmed">{{iconSm "calendar-check"}} Confirmed</span>
+    {{else}}
+    <span class="status status--cancelled">{{iconSm "calendar-x"}} Cancelled</span>
+    {{end}}
+    <a class="button button--small" href="/admin/bookings">Back to bookings</a>
+  </div>
+</div>
+
+<section class="admin-card">
+  <h2>Details</h2>
+  <dl class="detail-list">
+    <div class="detail-row">
+      <dt>Visitor</dt>
+      <dd>{{.Booking.Name}} &lt;{{.Booking.Email}}&gt;</dd>
+    </div>
+    <div class="detail-row">
+      <dt>Event type</dt>
+      <dd>{{.EventName}} (<span class="mono">{{.Booking.EventType}}</span>)</dd>
+    </div>
+    <div class="detail-row">
+      <dt>When</dt>
+      <dd>{{.DateLabel}} · {{.WhenLabel}} ({{.TimeZone}})</dd>
+    </div>
+    <div class="detail-row">
+      <dt>Visitor time zone</dt>
+      <dd>{{.Booking.TimeZone}}</dd>
+    </div>
+    {{if .Address}}
+    <div class="detail-row">
+      <dt>Address</dt>
+      <dd>{{.Address}}{{if .Booking.Zone}} (zone: <span class="mono">{{.Booking.Zone}}</span>){{end}}</dd>
+    </div>
+    {{end}}
+    {{if .Booking.Note}}
+    <div class="detail-row">
+      <dt>Note</dt>
+      <dd>{{.Booking.Note}}</dd>
+    </div>
+    {{end}}
+  </dl>
+</section>
+
+{{if .IsConfirmed}}
+<section class="admin-card">
+  <h2>Reschedule on customer's behalf</h2>
+  {{if .OpenSlots}}
+  <form class="form-stack" method="post" action="/admin/bookings/{{.Booking.ID}}/reschedule">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <div class="field">
+      <label for="start">New time ({{.TimeZone}})</label>
+      <select class="input" id="start" name="start" required>
+        {{range .OpenSlots}}
+        <option value="{{.Value}}">{{.Label}}</option>
+        {{end}}
+      </select>
+    </div>
+    <div class="actions">
+      <button class="button button--primary button--small" type="submit">Reschedule booking</button>
+    </div>
+  </form>
+  {{else}}
+  <p class="hint">No other open times are available in the booking horizon.</p>
+  {{end}}
+</section>
+
+<section class="admin-card">
+  <h2>Cancel booking</h2>
+  <p class="hint">Cancelling notifies the customer by email (if configured) and removes the Google Calendar event.</p>
+  <form method="post" action="/admin/bookings/{{.Booking.ID}}/cancel">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <button class="button button--danger button--small" type="submit">Cancel booking</button>
+  </form>
+</section>
+{{end}}
+
+<section class="admin-card">
+  <h2>Mail and calendar state</h2>
+  {{if .HasCalEvent}}
+  <p>Google Calendar (<span class="mono">{{.CalCalendarID}}</span>): <strong>{{.CalState}}</strong>{{if .CalError}} — {{.CalError}}{{end}}</p>
+  {{else}}
+  <p class="hint">No Google Calendar write-back recorded for this booking.</p>
+  {{end}}
+
+  {{if .MailLogs}}
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>When</th>
+          <th>Message</th>
+          <th>Recipient</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range .MailLogs}}
+        <tr>
+          <td>{{.When}}</td>
+          <td>{{.Kind}}</td>
+          <td>{{.Recipient}}</td>
+          <td>{{.Status}}{{if .Error}} ({{.Error}}){{end}}</td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}
+  <p class="hint">No mail attempts recorded for this booking.</p>
+  {{end}}
+</section>
+{{end}}

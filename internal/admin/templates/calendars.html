@@ -1,0 +1,183 @@
+{{define "content"}}
+<div class="page-heading">
+  <div>
+    <h1>Calendars</h1>
+    <p>Busy time is read from your calendars so penciled never double-books you. Bookings can also be written to a Google calendar.</p>
+  </div>
+  <div class="actions">
+    <span class="file-path">{{iconSm "file-text"}}config.toml</span>
+    <form class="inline-form" method="post" action="/admin/calendars/sync">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <button class="button button--small" type="submit">{{iconSm "refresh-cw"}} Sync now</button>
+    </form>
+  </div>
+</div>
+
+{{if .StaleConflict}}
+<section class="admin-card">
+  <h2>Current config.toml on disk</h2>
+  <pre class="mono">{{.CurrentOnDisk}}</pre>
+</section>
+{{end}}
+
+{{if .Sources}}
+<section class="admin-card">
+  <h2>Sync status</h2>
+  <div class="form-stack">
+    {{range .Sources}}
+    <div class="connection">
+      <div>
+        <div class="connection__name mono">{{.Source}}</div>
+        <div class="connection__meta">Last sync: {{.LastSync}} · {{.Detail}}</div>
+      </div>
+      <div class="connection__end">
+        {{if eq .Status "ok"}}
+        <span class="state-indicator state-indicator--active">Synced</span>
+        {{else}}
+        <span class="state-indicator state-indicator--attention">Needs attention</span>
+        {{end}}
+      </div>
+    </div>
+    {{end}}
+  </div>
+</section>
+{{end}}
+
+<section class="admin-card">
+  <div class="admin-card__head">
+    <div>
+      <h2>Google Calendar</h2>
+      <p class="hint">Connecting from this page needs a <strong>Web application</strong> OAuth client in Google Cloud with the exact authorized redirect URI below (see <span class="mono">docs/google-calendar.md</span>). If you created a <strong>Desktop app</strong> client (for example in Personal mode), run <span class="mono">penciled connect google</span> in a terminal instead.</p>
+    </div>
+    {{if .GoogleConnected}}
+    <span class="state-indicator state-indicator--active">Connected</span>
+    {{else}}
+    <span class="state-indicator state-indicator--paused">Not connected</span>
+    {{end}}
+  </div>
+
+  <div class="field">
+    <label for="google_redirect_uri">Authorized redirect URI (copy into Google Cloud)</label>
+    <input class="copy-box" id="google_redirect_uri" type="text" value="{{.GoogleRedirectURL}}" readonly>
+    <p class="hint">This comes from your public booking address in <a href="/admin/business">Settings</a>. Public servers must use <span class="mono">https://</span>.</p>
+  </div>
+
+  <form class="form-stack" method="post" action="/admin/calendars/google/credentials">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <input type="hidden" name="file_hash" value="{{.FileHash}}">
+    <div class="field-grid">
+      <div class="field">
+        <label for="client_id">Client ID</label>
+        <input class="input" id="client_id" name="client_id" type="text" value="{{.GoogleClientID}}" required>
+        <p class="hint">Ends in <span class="mono">.apps.googleusercontent.com</span>.</p>
+      </div>
+      <div class="field">
+        <label for="client_secret">Client secret</label>
+        <input class="input" id="client_secret" name="client_secret" type="password" value="" autocomplete="off"{{if not .GoogleHasSecret}} required{{end}}>
+        {{if .GoogleSecretHint}}
+        <p class="hint">{{.GoogleSecretHint}}</p>
+        {{else}}
+        <p class="hint">Stored in a file only this computer's penciled can read (<span class="mono">secrets/google_client_secret</span>). It is never shown again.</p>
+        {{end}}
+      </div>
+    </div>
+    <div class="actions">
+      <button class="button button--primary button--small" type="submit">Save credentials</button>
+    </div>
+  </form>
+
+  {{if and .GoogleClientID .GoogleHasSecret}}
+  <div class="actions">
+    {{if not .GoogleConnected}}
+    <form class="inline-form" method="post" action="/admin/calendars/google/start">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <button class="button button--primary button--small" type="submit">Connect Google Calendar</button>
+    </form>
+    {{else}}
+    <form class="inline-form" method="post" action="/admin/calendars/google/disconnect">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <button class="button button--danger-outline button--small" type="submit">Disconnect Google</button>
+    </form>
+    {{end}}
+  </div>
+  {{end}}
+
+  {{if .GoogleListErr}}
+  <div class="notice notice--attention" role="status">{{iconSm "circle-alert"}}<span>Could not list Google calendars: {{.GoogleListErr}}</span></div>
+  {{end}}
+
+  {{if .GoogleCalendars}}
+  <form class="form-stack" method="post" action="/admin/calendars/google/calendars">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <input type="hidden" name="file_hash" value="{{.FileHash}}">
+    <div class="field">
+      <label>Count events as busy on</label>
+      {{range .GoogleCalendars}}
+      <label class="checkbox-row">
+        <input type="checkbox" name="busy" value="{{.ID}}"{{if .Busy}} checked{{end}}>
+        <span>{{.Summary}} <span class="mono">({{.ID}})</span></span>
+      </label>
+      {{end}}
+    </div>
+    <div class="field">
+      <label for="google_write">Write confirmed bookings to</label>
+      <select class="input" id="google_write" name="write">
+        <option value=""{{if eq .GoogleWrite ""}} selected{{end}}>Do not write bookings to Google</option>
+        {{range .GoogleCalendars}}
+        <option value="{{.ID}}"{{if eq .ID $.GoogleWrite}} selected{{end}}>{{.Summary}} ({{.ID}})</option>
+        {{end}}
+      </select>
+    </div>
+    <div class="actions">
+      <button class="button button--primary button--small" type="submit">Save calendar selection</button>
+    </div>
+  </form>
+  {{end}}
+</section>
+
+<section class="admin-card">
+  <h2>ICS feeds</h2>
+  {{if .ICSFeeds}}
+  <div class="form-stack">
+    {{range .ICSFeeds}}
+    <div class="connection">
+      <div>
+        <div class="connection__name mono">ics:{{.Name}}</div>
+        <div class="connection__meta">Host: {{.Host}} (feed URL kept private)</div>
+      </div>
+      <div class="connection__end">
+        <form class="inline-form" method="post" action="/admin/calendars/ics/remove">
+          <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+          <input type="hidden" name="file_hash" value="{{$.FileHash}}">
+          <input type="hidden" name="ics_name" value="{{.Name}}">
+          <button class="button button--quiet button--small" type="submit">Remove</button>
+        </form>
+      </div>
+    </div>
+    {{end}}
+  </div>
+  {{else}}
+  <p class="hint">No ICS feeds configured yet.</p>
+  {{end}}
+
+  <form class="form-stack" method="post" action="/admin/calendars/ics">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <input type="hidden" name="file_hash" value="{{.FileHash}}">
+    <div class="field-grid">
+      <div class="field">
+        <label for="ics_name">Short name for this calendar</label>
+        <input class="input" id="ics_name" name="ics_name" type="text" placeholder="work" required>
+        <p class="hint">Lowercase letters, numbers and dashes, like work or personal.</p>
+      </div>
+      <div class="field">
+        <label for="ics_url">Feed address</label>
+        <input class="input" id="ics_url" name="ics_url" type="url" placeholder="https://example.com/private/cal.ics" required>
+        <p class="hint">Starts with https:// or webcal://. Kept private and never shown in errors.</p>
+      </div>
+    </div>
+    <div class="actions">
+      <button class="button button--primary button--small" type="submit">{{iconSm "plus"}} Add ICS feed</button>
+    </div>
+  </form>
+</section>
+{{end}}
