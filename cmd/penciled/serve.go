@@ -1,0 +1,118 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/Lipford-Dutch/penciled/internal/config"
+	"github.com/Lipford-Dutch/penciled/internal/web"
+)
+
+func cmdServe(gf globalFlags, args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	fs.StringVar(&gf.dataDir, "data", gf.dataDir, "data folder")
+	fs.StringVar(&gf.now, "now", gf.now, "pin the clock (RFC 3339)")
+	var addrFlag string
+	fs.StringVar(&addrFlag, "addr", "", "listen address (host:port)")
+
+	pos, err := parseInterspersed(fs, args)
+	if err != nil {
+		return exitUsage
+	}
+	if len(pos) != 0 {
+		fmt.Fprintln(stderr, "usage: penciled serve [--addr <host:port>]")
+		return exitUsage
+	}
+
+	var nowFn func() time.Time
+	if gf.now != "" {
+		pinned, err := time.Parse(time.RFC3339, gf.now)
+		if err != nil {
+			fmt.Fprintf(stderr, "penciled: --now: %v\n", err)
+			return exitUsage
+		}
+		nowFn = func() time.Time { return pinned }
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	if err := serve(ctx, addrFlag, gf.dataDir, nowFn, stderr, nil); err != nil {
+		fmt.Fprintf(stderr, "penciled: serve: %v\n", err)
+		return exitError
+	}
+	return exitOK
+}
+
+// serve starts the HTTP server on addrFlag (or [server] addr from config) and
+// shuts down gracefully when ctx is cancelled.
+func serve(ctx context.Context, addrFlag, dataDir string, nowFn func() time.Time, stderr io.Writer, onReady func(addr string)) error {
+	dir := config.DataDir(dataDir)
+	cfg, _, err := config.Load(dir)
+	if err != nil {
+		return err
+	}
+	addr := cfg.Server.Addr
+	if addrFlag != "" {
+		addr = addrFlag
+	}
+
+	svc, closeSvc, err := openService(ctx, dir, stderr)
+	if err != nil {
+		return err
+	}
+	defer closeSvc()
+
+	handler, err := newWebServer(svc, web.Options{
+		Now:  nowFn,
+		Logf: func(format string, args ...any) { fmt.Fprintf(stderr, format+"\n", args...) },
+	})
+	if err != nil {
+		return err
+	}
+
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return err
+	}
+	httpSrv := &http.Server{
+		Handler:           handler,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+
+	fmt.Fprintf(stderr, "penciled: listening on http://%s\n", ln.Addr().String())
+	if onReady != nil {
+		onReady(ln.Addr().String())
+	}
+
+	errCh := make(chan error, 1)
+	go func() {
+		if err := httpSrv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			errCh <- err
+			return
+		}
+		errCh <- nil
+	}()
+
+	select {
+	case err := <-errCh:
+		return err
+	case <-ctx.Done():
+		shutCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		_ = httpSrv.Shutdown(shutCtx)
+		return <-errCh
+	}
+}

@@ -1,0 +1,33 @@
+{{define "content"}}
+<main class="event-list-sheet">
+  <header class="event-list-sheet__head">
+    <h1>{{.BusinessName}}</h1>
+    <p class="event-list-sheet__about">Choose a service to see open times.</p>
+  </header>
+
+  {{if .Items}}
+  <ul class="event-list">
+    {{range .Items}}
+    <li>
+      <a class="event-row" href="/{{.Slug}}">
+        <div class="event-row__body">
+          <span class="event-row__title">{{.Name}}</span>
+          <div class="event-row__facts">
+            {{if .IsWindow}}
+            <span>{{icon "calendar-clock"}}{{.WindowLabel}}</span>
+            <span>{{icon "clock"}}{{.LengthLabel}} on site</span>
+            {{else}}
+            <span>{{icon "clock"}}{{.LengthLabel}}</span>
+            {{end}}
+          </div>
+        </div>
+        <span class="event-row__go" aria-hidden="true">{{icon "chevron-right"}}</span>
+      </a>
+    </li>
+    {{end}}
+  </ul>
+  {{else}}
+  <p class="empty-state">No services are open for booking right now.</p>
+  {{end}}
+</main>
+{{end}}

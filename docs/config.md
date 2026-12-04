@@ -57,7 +57,7 @@ password_env = "PENCILED_SMTP_PASSWORD"
 
 ## `types/<slug>.toml`
 
-The file name without `.toml` is the event type's slug and URL path. It must match `[a-z0-9][a-z0-9-]*`.
+The file name without `.toml` is the event type's slug and URL path. It must match `[a-z0-9][a-z0-9-]*`. The slugs `b`, `static`, `healthz` and `admin` are reserved and rejected by `penciled check`.
 
 | Key | Required | Default | Description |
 |---|---|---|---|

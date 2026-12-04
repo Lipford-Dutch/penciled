@@ -22,7 +22,7 @@ const (
 const usage = `usage: penciled <command> [flags]
 
 commands:
-  serve                       run the web server and calendar sync
+  serve [--addr <host:port>]  run the web server and calendar sync
   init <dir>                  create a data folder with a sample config and event type
   types [--json]              list event types
   slots <type> [--from --to] [--json]
@@ -48,7 +48,7 @@ global flags:
 
 // planned lists the commands that later milestones implement.
 var planned = map[string]bool{
-	"serve": true, "connect": true, "day": true,
+	"connect": true, "day": true,
 }
 
 type globalFlags struct {
@@ -87,6 +87,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		}
 		fmt.Fprintf(stdout, "penciled %s\n", version)
 		return exitOK
+	case cmd == "serve":
+		return cmdServe(gf, rest, stdout, stderr)
 	case cmd == "init":
 		return cmdInit(rest, stdout, stderr)
 	case cmd == "check":

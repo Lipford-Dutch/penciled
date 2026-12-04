@@ -9,13 +9,12 @@ shop who would otherwise pay for Calendly.
 `scripts/accept.sh` on Linux and macOS.
 
 ## Status
-M2 done: SQLite store with migrations recorded by name (`internal/store`),
-booking lifecycle where one write transaction decides each booking
-(`internal/booking`), `[server]` settings and secret references in
-`internal/config`, and CLI commands `book`, `bookings`, `cancel`, `reschedule`
-on top of M1's `init`, `check`, `types`, `slots`. Remaining commands answer
-"not implemented yet" (exit 1). Last touched 2026-12-03. Next are M3 (#4, public
-pages), M4 (#5, calendars) and M5 (#6, mail), which can run in parallel.
+M3 done: public booking pages (`internal/web`, server-rendered without
+JavaScript, embedded CSS/font/icons, security headers, `/healthz`) and
+`penciled serve [--addr <host:port>]` on top of M2's store/booking lifecycle
+and M1's config/slot engine. Remaining commands (`connect`, `day`) answer "not
+implemented yet" (exit 1). Last touched 2026-12-03. Next are M4 (#5,
+calendars), M5 (#6, mail) and M6 (#7, service-business mode).
 Issues #1 to #9 are M0 to M8.
 
 ## Commands
@@ -32,7 +31,8 @@ go install honnef.co/go/tools/cmd/staticcheck@2026.2.2   # the version CI pins
 ./penciled bookings --json        # upcoming confirmed; --all adds past and cancelled
 ./penciled reschedule 1 2027-03-12T16:00:00Z
 ./penciled cancel 1
-# --now <RFC3339> pins the clock on slots, book, bookings, cancel, reschedule
+./penciled serve --addr 127.0.0.1:8080
+# --now <RFC3339> pins the clock on slots, book, bookings, cancel, reschedule, serve
 ```
 
 ## Pointers

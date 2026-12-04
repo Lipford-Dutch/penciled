@@ -165,7 +165,7 @@ func Load(dir string) (*Config, []*EventType, error) {
 // LoadType loads config.toml and a single event type by slug.
 // Returns ErrNotFound if the slug is invalid or its file does not exist.
 func LoadType(dir, slug string) (*Config, *EventType, error) {
-	if !validSlug(slug) {
+	if !validSlug(slug) || isReservedSlug(slug) {
 		return nil, nil, fmt.Errorf("%w: %s", ErrNotFound, slug)
 	}
 	cfg, cfgErrs := loadConfigFile(filepath.Join(dir, "config.toml"), "config.toml")

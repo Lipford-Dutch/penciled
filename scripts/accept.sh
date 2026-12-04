@@ -6,7 +6,15 @@ set -eu
 
 cd "$(dirname "$0")/.."
 scratch="$(mktemp -d)"
-trap 'rm -r "$scratch"' EXIT
+web_pid=""
+cleanup() {
+  if [ -n "$web_pid" ]; then
+    kill "$web_pid" 2>/dev/null || true
+    wait "$web_pid" 2>/dev/null || true
+  fi
+  rm -r "$scratch"
+}
+trap cleanup EXIT
 bin="$scratch/penciled"
 
 echo "== gate"
@@ -211,5 +219,99 @@ if [ "$code" -ne 1 ]; then
   echo "accept: expected exit 1 on init of non-empty dir, got $code" >&2
   exit 1
 fi
+
+# Live HTTP check: serve on a free port, book, verify in CLI, 409 on double book, cancel and reopen.
+web_data="$scratch/web-data"
+cp -R testdata/data "$web_data"
+"$bin" serve --data "$web_data" --addr 127.0.0.1:0 "$now" >"$scratch/serve.out" 2>"$scratch/serve.err" &
+web_pid=$!
+
+web_url=""
+i=0
+while [ "$i" -lt 50 ]; do
+  web_url="$(sed -n 's/.*listening on \(http:\/\/[^ ]*\).*/\1/p' "$scratch/serve.err" | head -1)"
+  if [ -n "$web_url" ]; then
+    break
+  fi
+  sleep 0.1
+  i=$((i + 1))
+done
+if [ -z "$web_url" ]; then
+  echo "accept: serve did not report listening address" >&2
+  cat "$scratch/serve.err" >&2
+  exit 1
+fi
+
+curl -sf "$web_url/healthz" | grep -q '"status":"ok"' || {
+  echo "accept: /healthz did not return ok" >&2
+  exit 1
+}
+curl -sf "$web_url/" | grep -q 'intro-call' || {
+  echo "accept: GET / missing intro-call" >&2
+  exit 1
+}
+curl -sf "$web_url/intro-call?day=2027-03-17" | grep -q '2027-03-17T13:00:00Z' || {
+  echo "accept: GET /intro-call missing expected slot" >&2
+  exit 1
+}
+
+WS="2027-03-17T13:00:00Z"
+code="$(curl -s -o /dev/null -D "$scratch/book.hdr" -w '%{http_code}' \
+  --data-urlencode "start=$WS" \
+  --data-urlencode "tz=America/New_York" \
+  --data-urlencode "name=Web Visitor" \
+  --data-urlencode "email=web@example.com" \
+  "$web_url/intro-call")"
+if [ "$code" != "303" ]; then
+  echo "accept: POST /intro-call status=$code, want 303" >&2
+  cat "$scratch/book.hdr" >&2
+  exit 1
+fi
+loc="$(sed -n 's/^[Ll]ocation: *//p' "$scratch/book.hdr" | tr -d '\r' | head -1)"
+case "$loc" in
+  /b/*) ;;
+  *)
+    echo "accept: unexpected booking redirect location: $loc" >&2
+    exit 1
+    ;;
+esac
+
+curl -sf "$web_url$loc" | grep -q 'You are booked' || {
+  echo "accept: confirmation page missing 'You are booked'" >&2
+  exit 1
+}
+"$bin" bookings --data "$web_data" "$now" --json | grep -q '"name": "Web Visitor"' || {
+  echo "accept: HTTP booking not found in penciled bookings --json" >&2
+  exit 1
+}
+
+dup_code="$(curl -s -o /dev/null -w '%{http_code}' \
+  --data-urlencode "start=$WS" \
+  --data-urlencode "tz=America/New_York" \
+  --data-urlencode "name=Second Visitor" \
+  --data-urlencode "email=second@example.com" \
+  "$web_url/intro-call")"
+if [ "$dup_code" != "409" ]; then
+  echo "accept: duplicate POST /intro-call status=$dup_code, want 409" >&2
+  exit 1
+fi
+
+cancel_code="$(curl -s -o /dev/null -w '%{http_code}' -X POST "$web_url$loc/cancel")"
+if [ "$cancel_code" != "303" ]; then
+  echo "accept: POST $loc/cancel status=$cancel_code, want 303" >&2
+  exit 1
+fi
+curl -sf "$web_url$loc" | grep -q 'Booking cancelled' || {
+  echo "accept: cancelled booking page missing 'Booking cancelled'" >&2
+  exit 1
+}
+"$bin" slots intro-call --data "$web_data" --from 2027-03-17 --to 2027-03-17 "$now" --json | grep -q "\"start\": \"$WS\"" || {
+  echo "accept: cancelled HTTP booking slot did not reopen" >&2
+  exit 1
+}
+
+kill "$web_pid" 2>/dev/null || true
+wait "$web_pid" 2>/dev/null || true
+web_pid=""
 
 echo "accept: ok"

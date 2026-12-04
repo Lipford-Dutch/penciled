@@ -1,0 +1,179 @@
+{{define "content"}}
+<main class="booking-sheet">
+  <aside class="booking-rail">
+    <a class="back-link" href="/">{{iconSm "arrow-left"}} All services</a>
+    <div class="booking-rail__business">{{.BusinessName}}</div>
+
+    <header class="event-head">
+      <h1>{{.EventType.Name}}</h1>
+      <div class="event-head__facts">
+        {{if .IsWindow}}
+        <span>{{icon "calendar-clock"}}{{.WindowLabel}}</span>
+        <span>{{icon "clock"}}{{.LengthLabel}} on site</span>
+        {{else}}
+        <span>{{icon "clock"}}{{.LengthLabel}}</span>
+        {{end}}
+      </div>
+      {{if .IsWindow}}
+      <p class="event-head__about">Pick a day and arrival window. We will arrive between the start and end of your chosen window.</p>
+      {{end}}
+    </header>
+
+    {{if .Picker.SelectedDayLabel}}
+    <div class="booking-summary" aria-label="Selected date and time zone">
+      <div class="booking-summary__when">{{.Picker.SelectedDayLabel}}</div>
+      {{if .Picker.SelectedSlotText}}
+      <div class="booking-summary__row">
+        {{if .IsWindow}}{{icon "calendar-clock"}}{{else}}{{icon "clock"}}{{end}}
+        <span>{{.Picker.SelectedSlotText}}</span>
+      </div>
+      {{end}}
+      <div class="booking-summary__row">
+        {{icon "globe"}}
+        <span>{{.Picker.TimeZone}}</span>
+      </div>
+    </div>
+    {{end}}
+  </aside>
+
+  <div class="booking-stage">
+    {{if .BannerError}}
+    <div class="notice notice--danger" role="alert">
+      {{icon "circle-alert"}}
+      <span>{{.BannerError}}</span>
+    </div>
+    {{end}}
+
+    <section class="month" aria-label="Choose a date">
+      <div class="month__head">
+        <h2>{{.Picker.MonthLabel}}</h2>
+        <div class="month__nav">
+          {{if .Picker.PrevMonthHref}}
+          <a class="button button--small button--quiet" href="{{.Picker.PrevMonthHref}}" aria-label="Previous month">{{icon "chevron-left"}}</a>
+          {{else}}
+          <button class="button button--small button--quiet" type="button" disabled aria-label="Previous month">{{icon "chevron-left"}}</button>
+          {{end}}
+          {{if .Picker.NextMonthHref}}
+          <a class="button button--small button--quiet" href="{{.Picker.NextMonthHref}}" aria-label="Next month">{{icon "chevron-right"}}</a>
+          {{else}}
+          <button class="button button--small button--quiet" type="button" disabled aria-label="Next month">{{icon "chevron-right"}}</button>
+          {{end}}
+        </div>
+      </div>
+
+      <div class="month__grid" role="grid" aria-label="{{.Picker.MonthLabel}}">
+        <span class="month__weekday" aria-hidden="true">Mon</span>
+        <span class="month__weekday" aria-hidden="true">Tue</span>
+        <span class="month__weekday" aria-hidden="true">Wed</span>
+        <span class="month__weekday" aria-hidden="true">Thu</span>
+        <span class="month__weekday" aria-hidden="true">Fri</span>
+        <span class="month__weekday" aria-hidden="true">Sat</span>
+        <span class="month__weekday" aria-hidden="true">Sun</span>
+
+        {{range .Picker.Days}}
+          {{if .Blank}}
+          <span aria-hidden="true"></span>
+          {{else if .HasOpen}}
+          <a class="day day--open{{if .IsToday}} day--today{{end}}" href="{{.Href}}"{{if .Selected}} aria-current="date"{{end}} aria-label="{{.AriaLabel}}">{{.Number}}</a>
+          {{else}}
+          <span class="day{{if .IsToday}} day--today{{end}}" aria-label="{{.AriaLabel}}">{{.Number}}</span>
+          {{end}}
+        {{end}}
+      </div>
+
+      {{if not .Picker.MonthHasOpen}}
+      <div class="month-empty">
+        <span>No openings in {{.Picker.MonthLabel}}.</span>
+        {{if .Picker.NextAvailableHref}}
+        <a class="month-empty__next" href="{{.Picker.NextAvailableHref}}">Next available: {{.Picker.NextAvailableText}}</a>
+        {{end}}
+      </div>
+      {{end}}
+    </section>
+
+    <form class="form" method="post" action="/{{.EventType.Slug}}" novalidate>
+      <input type="hidden" name="tz" value="{{.Picker.TimeZone}}">
+      <input type="hidden" name="day" value="{{.Picker.SelectedDay}}">
+
+      <div id="slots">
+        {{if .Picker.SelectedDayLabel}}
+        <div class="slots__head">{{.Picker.SelectedDayLabel}}</div>
+        {{end}}
+
+        {{if .Picker.Slots}}
+        <fieldset class="slots{{if .IsWindow}} windows{{end}}"{{if index .FieldErrors "start"}} aria-describedby="err-start"{{end}}>
+          <legend>{{if .IsWindow}}Arrival windows{{else}}Open times{{end}}</legend>
+          {{range .Picker.Slots}}
+          <label class="slot{{if $.IsWindow}} window{{end}}">
+            <input type="radio" name="start" value="{{.Value}}"{{if .Checked}} checked{{end}}>
+            {{if $.IsWindow}}
+            <span>{{.Label}} <em>{{.CapacityNote}}</em></span>
+            {{else}}
+            <span>{{.Label}}</span>
+            {{end}}
+          </label>
+          {{end}}
+        </fieldset>
+        {{else}}
+        <p class="small muted">No open times on this day. Pick another day above.</p>
+        {{end}}
+
+        {{with index .FieldErrors "start"}}
+        <p class="hint" id="err-start" role="alert">{{.}}</p>
+        {{end}}
+
+        <div class="zone-note">
+          {{icon "globe"}}
+          <span>Times are shown in {{.Picker.TimeZone}}.</span>
+          <a href="#change-zone">Change</a>
+        </div>
+      </div>
+
+      <h3>Your details</h3>
+
+      <div class="field{{if index .FieldErrors "name"}} field--error{{end}}">
+        <label for="visitor-name">Name</label>
+        <input class="input" id="visitor-name" name="name" type="text" autocomplete="name" maxlength="200" required value="{{.Form.Name}}"{{if index .FieldErrors "name"}} aria-invalid="true" aria-describedby="err-name"{{end}}>
+        {{with index .FieldErrors "name"}}
+        <p class="hint" id="err-name" role="alert">{{.}}</p>
+        {{end}}
+      </div>
+
+      <div class="field{{if index .FieldErrors "email"}} field--error{{end}}">
+        <label for="visitor-email">Email</label>
+        <input class="input" id="visitor-email" name="email" type="email" autocomplete="email" maxlength="254" required value="{{.Form.Email}}"{{if index .FieldErrors "email"}} aria-invalid="true" aria-describedby="err-email"{{end}}>
+        {{with index .FieldErrors "email"}}
+        <p class="hint" id="err-email" role="alert">{{.}}</p>
+        {{end}}
+      </div>
+
+      <div class="field{{if index .FieldErrors "note"}} field--error{{end}}">
+        <label for="visitor-note">Note (optional)</label>
+        <textarea class="input" id="visitor-note" name="note" maxlength="2000"{{if index .FieldErrors "note"}} aria-invalid="true" aria-describedby="err-note"{{end}}>{{.Form.Note}}</textarea>
+        {{with index .FieldErrors "note"}}
+        <p class="hint" id="err-note" role="alert">{{.}}</p>
+        {{end}}
+      </div>
+
+      <button class="button button--primary button--wide" type="submit">Confirm booking</button>
+    </form>
+
+    <form id="change-zone" class="zone-form" method="get" action="/{{.EventType.Slug}}">
+      {{if .Picker.SelectedDay}}
+      <input type="hidden" name="day" value="{{.Picker.SelectedDay}}">
+      {{else if .Picker.MonthParam}}
+      <input type="hidden" name="month" value="{{.Picker.MonthParam}}">
+      {{end}}
+      <div class="field">
+        <label for="tz-select">Time zone</label>
+        <select class="input" id="tz-select" name="tz">
+          {{range .Picker.ZoneOptions}}
+          <option value="{{.}}"{{if eq . $.Picker.TimeZone}} selected{{end}}>{{.}}</option>
+          {{end}}
+        </select>
+      </div>
+      <button class="button" type="submit">Change time zone</button>
+    </form>
+  </div>
+</main>
+{{end}}
