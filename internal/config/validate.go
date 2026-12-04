@@ -96,6 +96,8 @@ func loadEventTypeFile(path, rel, slug, defaultTZ string, defaultLoc *time.Locat
 	var errs []FieldError
 	if !validSlug(slug) {
 		errs = append(errs, FieldError{File: rel, Key: "slug", Msg: "must match [a-z0-9][a-z0-9-]*"})
+	} else if isReservedSlug(slug) {
+		errs = append(errs, FieldError{File: rel, Key: "slug", Msg: "is reserved"})
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {

@@ -37,6 +37,17 @@ func undecodedErrors(rel string, md toml.MetaData) []FieldError {
 	return errs
 }
 
+var reservedSlugs = map[string]bool{
+	"b":       true,
+	"static":  true,
+	"healthz": true,
+	"admin":   true,
+}
+
+func isReservedSlug(s string) bool {
+	return reservedSlugs[s]
+}
+
 func validSlug(s string) bool {
 	if s == "" {
 		return false
