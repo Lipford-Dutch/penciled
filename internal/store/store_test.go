@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"testing"
 	"time"
 )
@@ -30,8 +31,12 @@ func TestMigrateFromEmpty(t *testing.T) {
 	if want := []string{"0002_bookings.sql"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("migrations = %v, want %v", got, want)
 	}
-	if _, err := os.Stat(filepath.Join(dir, FileName)); err != nil {
+	info, err := os.Stat(filepath.Join(dir, FileName))
+	if err != nil {
 		t.Fatalf("database file: %v", err)
+	}
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
+		t.Errorf("database mode = %v, want 0600", info.Mode().Perm())
 	}
 }
 

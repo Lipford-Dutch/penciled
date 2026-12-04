@@ -39,6 +39,13 @@ func Open(ctx context.Context, dataDir string) (*Store, error) {
 }
 
 func openPath(ctx context.Context, path string) (*Store, error) {
+	// The database holds visitors' details and booking tokens: create it
+	// readable by the owner only. SQLite gives the WAL files the same mode.
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	f.Close()
 	q := url.Values{}
 	q.Add("_pragma", fmt.Sprintf("busy_timeout(%d)", busyTimeoutMS))
 	q.Add("_pragma", "journal_mode(WAL)")

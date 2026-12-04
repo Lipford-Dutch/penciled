@@ -8,6 +8,7 @@ import (
 	"net/mail"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/Lipford-Dutch/penciled/internal/store"
 )
@@ -22,7 +23,10 @@ type Request struct {
 	Note     string
 }
 
-const maxNote = 2000
+const (
+	maxName = 200
+	maxNote = 2000
+)
 
 // Book books req.Start if it is still offered at now. One write transaction
 // decides, so concurrent requests for the last place get ErrSlotTaken.
@@ -175,6 +179,13 @@ func validate(req Request) (Booking, error) {
 	}
 	if b.Name == "" {
 		return b, &ValidationError{Field: "name", Msg: "must not be empty"}
+	}
+	if len(b.Name) > maxName {
+		return b, &ValidationError{Field: "name", Msg: "is too long"}
+	}
+	// A name ends up in mail headers and calendar events: one line only.
+	if strings.IndexFunc(b.Name, unicode.IsControl) >= 0 {
+		return b, &ValidationError{Field: "name", Msg: "must be a single line of text"}
 	}
 	if a, err := mail.ParseAddress(b.Email); err != nil || a.Address != b.Email {
 		return b, &ValidationError{Field: "email", Msg: "must be a plain address like name@example.com"}

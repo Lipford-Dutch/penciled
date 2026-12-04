@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 )
@@ -54,6 +55,8 @@ func TestBookRefusesNearMatchAndBadInput(t *testing.T) {
 	}
 	bad := []Request{
 		{Type: "intro-call", Start: call9, Name: " ", Email: "a@example.com"},
+		{Type: "intro-call", Start: call9, Name: "A\r\nBcc: x@example.com", Email: "a@example.com"},
+		{Type: "intro-call", Start: call9, Name: strings.Repeat("a", 201), Email: "a@example.com"},
 		{Type: "intro-call", Start: call9, Name: "A", Email: "not an address"},
 		{Type: "intro-call", Start: call9, Name: "A", Email: "A <a@example.com>"},
 		{Type: "intro-call", Start: call9, Name: "A", Email: "a@example.com", TimeZone: "Mars/Base"},
