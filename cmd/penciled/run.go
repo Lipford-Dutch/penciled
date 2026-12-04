@@ -33,7 +33,9 @@ commands:
   cancel <id>                 cancel a booking
   reschedule <id> <start> [--json]
                               move a booking to another open slot
-  connect google              one-time browser sign-in; stores the refresh token
+  connect google [--disconnect]
+                              one-time browser sign-in; stores the refresh token
+  sync                        read busy time from every calendar once; retry calendar writes
   day [<date>] [--json]       the day sheet: jobs in order with windows and addresses
   check                       validate config, event types, calendar and SMTP settings
   version                     print the version
@@ -43,12 +45,12 @@ global flags:
   --data <dir>                data folder (env PENCILED_DATA)
   --json                      machine-readable output on read commands
   --now <RFC3339>             pin the clock (testing aid; slots, book, bookings,
-                              cancel, reschedule)
+                              cancel, reschedule, sync, check)
 `
 
 // planned lists the commands that later milestones implement.
 var planned = map[string]bool{
-	"connect": true, "day": true,
+	"day": true,
 }
 
 type globalFlags struct {
@@ -105,6 +107,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return cmdCancel(gf, rest, stdout, stderr)
 	case cmd == "reschedule":
 		return cmdReschedule(gf, rest, stdout, stderr)
+	case cmd == "sync":
+		return cmdSync(gf, rest, stdout, stderr)
+	case cmd == "connect":
+		return cmdConnect(gf, rest, stdout, stderr)
 	case planned[cmd]:
 		fmt.Fprintf(stderr, "penciled: %s: not implemented yet\n", cmd)
 		return exitError

@@ -46,9 +46,7 @@ func cmdInit(args []string, stdout, stderr io.Writer) int {
 }
 
 func cmdCheck(gf globalFlags, args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("check", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	fs.StringVar(&gf.dataDir, "data", gf.dataDir, "data folder")
+	fs := newFlagSet("check", &gf, stderr)
 	pos, err := parseInterspersed(fs, args)
 	if err != nil {
 		return exitUsage
@@ -57,12 +55,27 @@ func cmdCheck(gf globalFlags, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "usage: penciled check [--data <dir>]")
 		return exitUsage
 	}
-	_, types, err := config.Load(config.DataDir(gf.dataDir))
+	now, err := gf.clock()
+	if err != nil {
+		fmt.Fprintf(stderr, "penciled: check: %v\n", err)
+		return exitUsage
+	}
+	dir := config.DataDir(gf.dataDir)
+	cfg, types, err := config.Load(dir)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return exitError
 	}
 	fmt.Fprintf(stdout, "ok (%d event types)\n", len(types))
+	healthy, err := checkCalendars(dir, cfg, now, stdout)
+	if err != nil {
+		fmt.Fprintf(stderr, "penciled: check: %v\n", err)
+		return exitError
+	}
+	if !healthy {
+		fmt.Fprintln(stderr, "penciled: check: calendar problems (see above)")
+		return exitError
+	}
 	return exitOK
 }
 

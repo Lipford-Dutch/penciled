@@ -7,7 +7,11 @@ set -eu
 cd "$(dirname "$0")/.."
 scratch="$(mktemp -d)"
 web_pid=""
+fake_pid=""
 cleanup() {
+  if [ -n "$fake_pid" ]; then
+    kill "$fake_pid" 2>/dev/null || true
+  fi
   if [ -n "$web_pid" ]; then
     kill "$web_pid" 2>/dev/null || true
     wait "$web_pid" 2>/dev/null || true
@@ -313,5 +317,68 @@ curl -sf "$web_url$loc" | grep -q 'Booking cancelled' || {
 kill "$web_pid" 2>/dev/null || true
 wait "$web_pid" 2>/dev/null || true
 web_pid=""
+
+# Calendar: a local ICS feed server on a scratch port (testdata/feeds). The
+# feed has a weekly 09:00-09:20 New York event from Wednesday 2027-03-17.
+echo "== calendar"
+go build -o "$scratch/fakeics" ./internal/testutil/fakeics/server
+feeds="$scratch/feeds"
+cp -R testdata/feeds "$feeds"
+"$scratch/fakeics" -dir "$feeds" >"$scratch/fakeics.url" 2>"$scratch/fakeics.log" &
+fake_pid=$!
+i=0
+while [ ! -s "$scratch/fakeics.url" ] && [ "$i" -lt 100 ]; do
+  sleep 0.1
+  i=$((i + 1))
+done
+ics_url="$(head -1 "$scratch/fakeics.url")"
+case "$ics_url" in
+  http://127.0.0.1:*) ;;
+  *)
+    echo "accept: fake ICS server did not start" >&2
+    cat "$scratch/fakeics.log" >&2
+    exit 1
+    ;;
+esac
+export PENCILED_DATA="$scratch/cal-data"
+cp -R testdata/data "$PENCILED_DATA"
+printf '\n[[calendar.ics]]\nname = "work"\nurl = "%s/work.ics"\n' "$ics_url" >>"$PENCILED_DATA/config.toml"
+C1=2027-03-17T13:00:00Z # intro-call Wednesday 09:00 EDT, under the feed event
+C2=2027-03-17T14:00:00Z # intro-call Wednesday 10:00 EDT, free
+C3=2027-03-24T13:00:00Z # the next week's 09:00, under the recurrence
+
+# A source that has never synced offers nothing, and check says why.
+expect_exit 1 "slots before the first sync" "$bin" slots intro-call --from 2027-03-17 --to 2027-03-17 "$now"
+grep -q "never synced" "$scratch/out" || {
+  echo "accept: slots before the first sync did not say the calendar never synced" >&2
+  cat "$scratch/out" >&2
+  exit 1
+}
+expect_exit 1 "book before the first sync" "$bin" book intro-call "$C2" --name N --email n@example.com "$now"
+expect_exit 1 "check before the first sync" "$bin" check "$now"
+grep -q "calendar ics:work: never synced" "$scratch/out" || {
+  echo "accept: check before the first sync:" >&2
+  cat "$scratch/out" >&2
+  exit 1
+}
+
+# After a sync the feed's events close the slots they overlap.
+expect_exit 0 "sync" "$bin" sync "$now"
+slots_has no intro-call 2027-03-17 "$C1"
+slots_has yes intro-call 2027-03-17 "$C2"
+slots_has no intro-call 2027-03-24 "$C3"
+expect_exit 0 "check after sync" "$bin" check "$now"
+
+# With the feed failing, the last busy time is kept and check reports it.
+touch "$feeds/work.ics.fail"
+expect_exit 1 "sync with a failing feed" "$bin" sync "$now"
+slots_has no intro-call 2027-03-17 "$C1"
+slots_has yes intro-call 2027-03-17 "$C2"
+expect_exit 1 "check with a failing feed" "$bin" check "$now"
+grep -q "calendar ics:work: failing: feed answered 503" "$scratch/out" || {
+  echo "accept: check did not report the failing feed:" >&2
+  cat "$scratch/out" >&2
+  exit 1
+}
 
 echo "accept: ok"
