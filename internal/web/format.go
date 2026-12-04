@@ -100,6 +100,9 @@ var commonZones = []string{
 	"Pacific/Auckland",
 }
 
+// ZoneOptions returns a sorted list of common IANA zones including extra zones.
+func ZoneOptions(extra ...string) []string { return zoneOptions(extra...) }
+
 // zoneOptions returns a sorted list of common IANA zones including extra zones.
 func zoneOptions(extra ...string) []string {
 	seen := make(map[string]bool, len(commonZones)+len(extra))

@@ -42,6 +42,7 @@ commands:
   day [<date>] [--json] [--link]
                               the day sheet: jobs in order with windows, addresses
                               and travel (--link: the page's address)
+  admin password              set or reset the owner password and sign out all sessions
   check                       validate config, event types, calendar and SMTP settings
   version                     print the version
   help                        show this help
@@ -118,6 +119,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return cmdMail(gf, rest, stdout, stderr)
 	case cmd == "day":
 		return cmdDay(gf, rest, stdout, stderr)
+	case cmd == "admin":
+		return cmdAdmin(gf, rest, stdout, stderr)
 	case planned[cmd]:
 		fmt.Fprintf(stderr, "penciled: %s: not implemented yet\n", cmd)
 		return exitError

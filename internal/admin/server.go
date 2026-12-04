@@ -1,0 +1,306 @@
+package admin
+
+import (
+	"bytes"
+	"context"
+	"embed"
+	"fmt"
+	"html/template"
+	"log"
+	"net/http"
+	"net/url"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/Lipford-Dutch/penciled/internal/booking"
+	"github.com/Lipford-Dutch/penciled/internal/calendar"
+	"github.com/Lipford-Dutch/penciled/internal/config"
+)
+
+//go:embed templates/*.html
+var templateFS embed.FS
+
+// Assets provides hashed static asset URLs and inline icons from internal/web.
+type Assets interface {
+	AssetPath(p string) string
+	Icon(name string) template.HTML
+	IconSm(name string) template.HTML
+}
+
+// Options configures the admin HTTP handler.
+type Options struct {
+	Now             func() time.Time
+	Logf            func(format string, args ...any)
+	Assets          Assets
+	GoogleEndpoints calendar.Endpoints
+	SetupCode       func() string // defaults to os.Getenv("PENCILED_SETUP_CODE")
+}
+
+// RouteInfo describes one registered admin route for testing.
+type RouteInfo struct {
+	Method string
+	Path   string
+	Public bool // true only for sign-in and setup
+}
+
+// Handler serves /admin and /admin/*.
+type Handler struct {
+	svc       *booking.Service
+	nowFn     func() time.Time
+	logf      func(format string, args ...any)
+	assets    Assets
+	googleEP  calendar.Endpoints
+	setupCode func() string
+	limiter   *rateLimiter
+	templates map[string]*template.Template
+	mux       *http.ServeMux
+	protected http.Handler
+	routes    []RouteInfo
+}
+
+type ctxKey int
+
+const sessionTokenKey ctxKey = 1
+
+func sessionFromContext(ctx context.Context) string {
+	v, _ := ctx.Value(sessionTokenKey).(string)
+	return v
+}
+
+// New constructs an admin Handler backed by svc.
+func New(svc *booking.Service, opts Options) (*Handler, error) {
+	nowFn := opts.Now
+	if nowFn == nil {
+		nowFn = time.Now
+	}
+	logf := opts.Logf
+	if logf == nil {
+		logf = log.Printf
+	}
+	setupCode := opts.SetupCode
+	if setupCode == nil {
+		setupCode = func() string { return os.Getenv("PENCILED_SETUP_CODE") }
+	}
+	h := &Handler{
+		svc:       svc,
+		nowFn:     nowFn,
+		logf:      logf,
+		assets:    opts.Assets,
+		googleEP:  opts.GoogleEndpoints,
+		setupCode: setupCode,
+		limiter:   newRateLimiter(),
+		templates: make(map[string]*template.Template),
+		mux:       http.NewServeMux(),
+	}
+	if err := h.loadTemplates(); err != nil {
+		return nil, err
+	}
+	h.registerRoutes()
+	cop := http.NewCrossOriginProtection()
+	h.protected = cop.Handler(http.HandlerFunc(h.dispatch))
+	return h, nil
+}
+
+func (h *Handler) now() time.Time { return h.nowFn().UTC() }
+
+func (h *Handler) loadTemplates() error {
+	assetPath := func(p string) string {
+		if h.assets != nil {
+			return h.assets.AssetPath(p)
+		}
+		return "/static/" + strings.TrimPrefix(p, "/")
+	}
+	iconFn := func(name string) template.HTML {
+		if h.assets != nil {
+			return h.assets.Icon(name)
+		}
+		return ""
+	}
+	iconSmFn := func(name string) template.HTML {
+		if h.assets != nil {
+			return h.assets.IconSm(name)
+		}
+		return ""
+	}
+	funcs := template.FuncMap{
+		"asset":  assetPath,
+		"icon":   iconFn,
+		"iconSm": iconSmFn,
+	}
+
+	authPages := []string{"setup.html", "signin.html", "error.html"}
+	for _, p := range authPages {
+		t, err := template.New("auth_layout.html").Funcs(funcs).ParseFS(templateFS, "templates/auth_layout.html", "templates/"+p)
+		if err != nil {
+			return fmt.Errorf("parse admin template %s: %w", p, err)
+		}
+		h.templates[p] = t
+	}
+	shellPages := []string{"dashboard.html", "password.html"}
+	for _, p := range shellPages {
+		t, err := template.New("layout.html").Funcs(funcs).ParseFS(templateFS, "templates/layout.html", "templates/"+p)
+		if err != nil {
+			return fmt.Errorf("parse admin template %s: %w", p, err)
+		}
+		h.templates[p] = t
+	}
+	return nil
+}
+
+func (h *Handler) addRoute(method, pattern string, public bool, fn http.HandlerFunc) {
+	h.routes = append(h.routes, RouteInfo{Method: method, Path: pattern, Public: public})
+	h.mux.HandleFunc(method+" "+pattern, fn)
+}
+
+func (h *Handler) registerRoutes() {
+	h.addRoute("GET", "/admin/setup", true, h.handleSetupGet)
+	h.addRoute("POST", "/admin/setup", true, h.handleSetupPost)
+	h.addRoute("GET", "/admin/sign-in", true, h.handleSignInGet)
+	h.addRoute("POST", "/admin/sign-in", true, h.handleSignInPost)
+
+	h.addRoute("GET", "/admin", false, h.handleDashboard)
+	h.addRoute("GET", "/admin/{$}", false, h.handleDashboard)
+	h.addRoute("POST", "/admin/sign-out", false, h.handleSignOut)
+	h.addRoute("GET", "/admin/password", false, h.handlePasswordGet)
+	h.addRoute("POST", "/admin/password", false, h.handlePasswordPost)
+}
+
+// RegisteredRoutes returns every route registered on the admin handler.
+func (h *Handler) RegisteredRoutes() []RouteInfo {
+	out := make([]RouteInfo, len(h.routes))
+	copy(out, h.routes)
+	return out
+}
+
+// ServeHTTP enforces headers, cross-origin protection, setup/auth gates and CSRF.
+func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Robots-Tag", "noindex, nofollow")
+	h.protected.ServeHTTP(w, r)
+}
+
+func (h *Handler) dispatch(w http.ResponseWriter, r *http.Request) {
+	path := r.URL.Path
+	hasPw := HasPassword(h.svc.DataDir)
+
+	if !hasPw {
+		if path != "/admin/setup" {
+			http.Redirect(w, r, "/admin/setup", http.StatusSeeOther)
+			return
+		}
+		h.mux.ServeHTTP(w, r)
+		return
+	}
+
+	// Password exists: /admin/setup is permanently gone.
+	if path == "/admin/setup" {
+		h.renderAuthError(w, http.StatusNotFound, "Page not found", "That page is not available.")
+		return
+	}
+
+	// Sign-in page is reachable without a session.
+	if path == "/admin/sign-in" {
+		h.mux.ServeHTTP(w, r)
+		return
+	}
+
+	secure := h.secureCookies()
+	sessToken, ok := h.authenticate(w, r, secure)
+	if !ok {
+		target := "/admin/sign-in"
+		if r.Method == http.MethodGet || r.Method == http.MethodHead {
+			if next := safeNextPath(r.URL.RequestURI()); next != "" && next != "/admin" && next != "/admin/" {
+				target += "?next=" + url.QueryEscape(next)
+			}
+		}
+		http.Redirect(w, r, target, http.StatusSeeOther)
+		return
+	}
+
+	// Every authenticated POST must carry a valid session-bound CSRF token.
+	if r.Method == http.MethodPost {
+		if err := r.ParseForm(); err != nil {
+			h.renderAuthError(w, http.StatusBadRequest, "Invalid form submission", "Please reload the page and try again.")
+			return
+		}
+		if !verifySessionCSRF(sessToken, r.FormValue("csrf_token")) {
+			h.renderAuthError(w, http.StatusForbidden, "Form token expired", "Please go back, reload the page and try again.")
+			return
+		}
+	}
+
+	ctx := context.WithValue(r.Context(), sessionTokenKey, sessToken)
+	h.mux.ServeHTTP(w, r.WithContext(ctx))
+}
+
+func (h *Handler) secureCookies() bool {
+	cfg, err := config.LoadConfig(h.svc.DataDir)
+	if err != nil {
+		return false
+	}
+	return isHTTPS(cfg.Server.BaseURL)
+}
+
+// safeNextPath allows only same-site /admin paths and rejects absolute or protocol-relative URLs.
+func safeNextPath(p string) string {
+	if p == "" || !strings.HasPrefix(p, "/admin") || strings.HasPrefix(p, "//") {
+		return ""
+	}
+	if strings.ContainsAny(p, "\r\n\\") {
+		return ""
+	}
+	u, err := url.Parse(p)
+	if err != nil || u.Scheme != "" || u.Host != "" {
+		return ""
+	}
+	return p
+}
+
+func (h *Handler) render(w http.ResponseWriter, status int, name string, data any) {
+	tmpl, ok := h.templates[name]
+	if !ok {
+		http.Error(w, "template not found", http.StatusInternalServerError)
+		return
+	}
+	var buf bytes.Buffer
+	if err := tmpl.Execute(&buf, data); err != nil {
+		h.logf("admin: render %s: %v", name, err)
+		http.Error(w, "Something went wrong.", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
+	_, _ = buf.WriteTo(w)
+}
+
+func (h *Handler) renderAuthError(w http.ResponseWriter, status int, heading, message string) {
+	h.render(w, status, "error.html", map[string]any{
+		"Title":   heading + " — penciled",
+		"Heading": heading,
+		"Message": message,
+	})
+}
+
+// shellData holds common fields for all authenticated admin pages.
+type shellData struct {
+	Title        string
+	BusinessName string
+	Section      string // "dashboard", "day", "bookings", "types", "calendars", "settings"
+	CSRFToken    string
+	Flash        string
+	Error        string
+}
+
+func (h *Handler) newShell(r *http.Request, title, section string) shellData {
+	biz := "penciled"
+	if cfg, err := config.LoadConfig(h.svc.DataDir); err == nil && cfg.Business.Name != "" {
+		biz = cfg.Business.Name
+	}
+	return shellData{
+		Title:        title + " — " + biz,
+		BusinessName: biz,
+		Section:      section,
+		CSRFToken:    sessionCSRFToken(sessionFromContext(r.Context())),
+	}
+}

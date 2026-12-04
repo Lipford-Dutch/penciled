@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Lipford-Dutch/penciled/internal/admin"
 	"github.com/Lipford-Dutch/penciled/internal/config"
 	"github.com/Lipford-Dutch/penciled/internal/web"
 )
@@ -98,6 +99,9 @@ func serve(ctx context.Context, addrFlag, dataDir string, nowFn func() time.Time
 	}
 
 	fmt.Fprintf(stderr, "penciled: listening on http://%s\n", ln.Addr().String())
+	if !admin.HasPassword(dir) {
+		fmt.Fprintf(stderr, "penciled: admin setup is open at /admin/setup (set PENCILED_SETUP_CODE or run 'penciled admin password' to lock it)\n")
+	}
 	if onReady != nil {
 		onReady(ln.Addr().String())
 	}
