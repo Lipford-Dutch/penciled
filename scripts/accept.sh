@@ -369,6 +369,65 @@ slots_has yes intro-call 2027-03-17 "$C2"
 slots_has no intro-call 2027-03-24 "$C3"
 expect_exit 0 "check after sync" "$bin" check "$now"
 
+# serve_on <data> <name>: start serve on a free port, set web_pid and web_url.
+serve_on() {
+  "$bin" serve --data "$1" --addr 127.0.0.1:0 "$now" >"$scratch/$2.out" 2>"$scratch/$2.err" &
+  web_pid=$!
+  web_url=""
+  i=0
+  while [ -z "$web_url" ] && [ "$i" -lt 400 ]; do
+    web_url="$(sed -n 's/.*listening on \(http:\/\/[^ ]*\).*/\1/p' "$scratch/$2.err" | head -1)"
+    if [ -z "$web_url" ]; then
+      sleep 0.1
+      i=$((i + 1))
+    fi
+  done
+  if [ -z "$web_url" ]; then
+    echo "accept: serve ($2) did not report its address" >&2
+    cat "$scratch/$2.err" >&2
+    exit 1
+  fi
+}
+stop_serve() {
+  kill "$web_pid" 2>/dev/null || true
+  wait "$web_pid" 2>/dev/null || true
+  web_pid=""
+}
+
+# serve syncs on its own: the feed's slot is gone from the type page and
+# /healthz names the source as ok.
+serve_on "$PENCILED_DATA" cal-serve
+curl -s "$web_url/intro-call?day=2027-03-17" >"$scratch/cal-page.html"
+if grep -q "$C1" "$scratch/cal-page.html" || ! grep -q "$C2" "$scratch/cal-page.html"; then
+  echo "accept: serve type page lists the busy slot or misses the free one" >&2
+  exit 1
+fi
+curl -s "$web_url/healthz" >"$scratch/cal-health.json"
+grep -q '"calendar ics:work":{"ok":true' "$scratch/cal-health.json" || {
+  echo "accept: /healthz does not report ics:work as ok:" >&2
+  cat "$scratch/cal-health.json" >&2
+  exit 1
+}
+stop_serve
+
+# A feed that cannot be reached and has never synced pauses booking.
+dead_data="$scratch/dead-data"
+cp -R testdata/data "$dead_data"
+printf '\n[[calendar.ics]]\nname = "work"\nurl = "http://127.0.0.1:1/work.ics"\n' >>"$dead_data/config.toml"
+serve_on "$dead_data" dead-serve
+code="$(curl -s -o "$scratch/dead-page.html" -w '%{http_code}' "$web_url/intro-call")"
+if [ "$code" != "503" ] || ! grep -q "Online booking is paused" "$scratch/dead-page.html"; then
+  echo "accept: never-synced type page: status $code, want 503 with the paused page" >&2
+  exit 1
+fi
+code="$(curl -s -o "$scratch/dead-health.json" -w '%{http_code}' "$web_url/healthz")"
+if [ "$code" != "503" ] || ! grep -q '"status":"unavailable"' "$scratch/dead-health.json"; then
+  echo "accept: never-synced /healthz: status $code" >&2
+  cat "$scratch/dead-health.json" >&2
+  exit 1
+fi
+stop_serve
+
 # With the feed failing, the last busy time is kept and check reports it.
 touch "$feeds/work.ics.fail"
 expect_exit 1 "sync with a failing feed" "$bin" sync "$now"

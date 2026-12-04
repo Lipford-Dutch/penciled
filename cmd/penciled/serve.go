@@ -72,9 +72,14 @@ func serve(ctx context.Context, addrFlag, dataDir string, nowFn func() time.Time
 	}
 	defer closeSvc()
 
+	logf := func(format string, args ...any) { fmt.Fprintf(stderr, format+"\n", args...) }
+	// The first calendar sync runs before the listener accepts requests.
+	stopCalendars := startCalendars(ctx, svc, nowFn, logf)
+	defer stopCalendars()
+
 	handler, err := newWebServer(svc, web.Options{
 		Now:  nowFn,
-		Logf: func(format string, args ...any) { fmt.Fprintf(stderr, format+"\n", args...) },
+		Logf: logf,
 	})
 	if err != nil {
 		return err

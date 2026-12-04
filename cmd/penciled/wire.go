@@ -39,6 +39,6 @@ func newWebServer(svc *booking.Service, opts web.Options) (*web.Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	// srv.RegisterHealthCheck(...) // calendar sync, etc.
+	registerCalendarChecks(srv, svc, opts.Now) // calendar sources and write-back
 	return srv, nil
 }

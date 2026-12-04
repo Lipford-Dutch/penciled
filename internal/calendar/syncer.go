@@ -30,14 +30,18 @@ type Syncer struct {
 // Run syncs at once and then every [calendar] refresh until ctx is done.
 // A failed sync is logged and tried again on the next tick.
 func (s *Syncer) Run(ctx context.Context) error {
+	s.syncLogged(ctx)
+	return s.Loop(ctx)
+}
+
+// Loop waits one [calendar] refresh, syncs, and repeats until ctx is done.
+// Use it after a first SyncOnce of your own.
+func (s *Syncer) Loop(ctx context.Context) error {
 	after := s.After
 	if after == nil {
 		after = time.After
 	}
 	for {
-		if err := s.SyncOnce(ctx); err != nil && ctx.Err() == nil {
-			s.logf("penciled: calendar sync: %v", err)
-		}
 		refresh := config.DefaultRefresh
 		if cfg, err := config.LoadConfig(s.DataDir); err == nil {
 			refresh = cfg.Calendar.Refresh
@@ -47,6 +51,13 @@ func (s *Syncer) Run(ctx context.Context) error {
 			return nil
 		case <-after(refresh):
 		}
+		s.syncLogged(ctx)
+	}
+}
+
+func (s *Syncer) syncLogged(ctx context.Context) {
+	if err := s.SyncOnce(ctx); err != nil && ctx.Err() == nil {
+		s.logf("penciled: calendar sync: %v", err)
 	}
 }
 

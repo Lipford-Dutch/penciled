@@ -90,8 +90,7 @@ func reportCalendars(ctx context.Context, cfg *config.Config, st *store.Store, n
 		return false, err
 	}
 	if len(pending) > 0 {
-		fmt.Fprintf(out, "calendar write-back: %d booking(s) waiting to be written; last error: %s\n",
-			len(pending), pending[len(pending)-1].LastError)
+		fmt.Fprintf(out, "calendar write-back: %s\n", pendingSentence(pending))
 		healthy = false
 	}
 	return healthy, nil

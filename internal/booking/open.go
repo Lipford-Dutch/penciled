@@ -2,6 +2,7 @@ package booking
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/Lipford-Dutch/penciled/internal/config"
@@ -38,13 +39,14 @@ func lookRange(et *config.EventType, from, to time.Time) (time.Time, time.Time) 
 	return from.Add(-pad), to.Add(pad)
 }
 
-// externalBusy collects busy time from every registered BusySource.
+// externalBusy collects busy time from every registered BusySource. A
+// source that cannot answer makes the result ErrUnavailable, wrapping why.
 func (s *Service) externalBusy(ctx context.Context, from, to time.Time) ([]slots.Interval, error) {
 	var out []slots.Interval
 	for _, src := range s.Busy {
 		iv, err := src.Busy(ctx, from, to)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
 		}
 		out = append(out, iv...)
 	}

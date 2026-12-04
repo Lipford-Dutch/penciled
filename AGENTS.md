@@ -15,9 +15,10 @@ JavaScript, embedded CSS/font/icons, security headers, `/healthz`) and
 and M1's config/slot engine. M4 (#5, calendars) is in review: `[calendar]`
 config, busy time from ICS feeds and Google Calendar cached in the store
 (`internal/calendar`, migration `0004_calendar.sql`), Google write-back as a
-notifier, `connect google` and `sync`, calendar states in `check`;
-`calendar.Syncer.Run` and `calendar.States` are not yet wired into `serve` and
-`/healthz`. `day` answers "not implemented yet" (exit 1). Last touched
+notifier, `connect google` and `sync`, calendar states in `check`; `serve`
+syncs before listening and in the background, `/healthz` reports each calendar
+(ok/degraded 200, unavailable 503), and pages show "Online booking is paused"
+(503) while a calendar has never synced (`booking.ErrUnavailable`). `day` answers "not implemented yet" (exit 1). Last touched
 2026-12-03. Next are M5 (#6, mail) and M6 (#7, service-business mode).
 Issues #1 to #9 are M0 to M8.
 
@@ -44,6 +45,7 @@ go install honnef.co/go/tools/cmd/staticcheck@2026.2.2   # the version CI pins
 ## Pointers
 - `docs/PLAN.md` — goal, feature matrix, architecture, contract, milestones, open decisions.
 - `docs/config.md` — reference for `config.toml` and `types/<slug>.toml`.
+- `docs/operations.md` — what `serve` does with calendars, and the `/healthz` contract.
 - `docs/google-calendar.md` — owner's guide to the Google OAuth client and sign-in, with sources.
 - `docs/DESIGN.md` — visual design system, layouts, tokens, and component patterns (`docs/design/` holds the staged CSS, fonts, icons, and logos).
 - `docs/RESEARCH.md` — background, with a list of what was and was not checked.

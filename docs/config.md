@@ -96,7 +96,8 @@ records the error. **It never opens times because a calendar failed.** A
 calendar that has never been read successfully blocks everything: no slots
 are offered and no bookings taken until `penciled sync` (or `serve`) reads it.
 `penciled check` prints the state of each calendar and exits 1 while one is
-failing or has never synced.
+failing or has never synced. `penciled serve` reads the calendars itself and
+reports them on `/healthz`; see [operations.md](operations.md).
 
 The Google sign-in made by `penciled connect google` is stored in
 `secrets/google-token.json` (mode 600, folder 700). It never appears in this

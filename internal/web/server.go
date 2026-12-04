@@ -11,7 +11,9 @@ import (
 	"github.com/Lipford-Dutch/penciled/internal/booking"
 )
 
-// HealthCheck reports whether one named subsystem is healthy.
+// HealthCheck reports whether one named subsystem is healthy. A failing
+// one makes /healthz "degraded"; see StatusCheck for one that can say
+// nothing can be booked.
 type HealthCheck func() (name string, ok bool, detail string)
 
 // Options configures a Server. Zero values pick sensible defaults.
@@ -29,7 +31,7 @@ type Server struct {
 	mux    *http.ServeMux
 
 	healthMu     sync.RWMutex
-	healthChecks []HealthCheck
+	healthChecks []StatusCheck
 }
 
 // New builds a Server backed by svc.
@@ -55,16 +57,6 @@ func New(svc *booking.Service, opts Options) (*Server, error) {
 	}
 	s.registerRoutes()
 	return s, nil
-}
-
-// RegisterHealthCheck adds a named check that /healthz runs.
-func (s *Server) RegisterHealthCheck(fn HealthCheck) {
-	if fn == nil {
-		return
-	}
-	s.healthMu.Lock()
-	s.healthChecks = append(s.healthChecks, fn)
-	s.healthMu.Unlock()
 }
 
 func (s *Server) now() time.Time {

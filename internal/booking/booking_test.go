@@ -251,14 +251,15 @@ func TestBusySourceErrorBlocks(t *testing.T) {
 	}
 	s.Busy = []BusySource{fakeBusy{}, failingBusy{}}
 	from := mustTime("2027-03-12T05:00:00Z")
-	if open, err := s.Open(ctx, "intro-call", from, from.Add(24*time.Hour), now); err == nil || len(open) != 0 {
-		t.Errorf("Open = %v, %v; want no slots and the error", open, err)
+	if open, err := s.Open(ctx, "intro-call", from, from.Add(24*time.Hour), now); !errors.Is(err, ErrUnavailable) || len(open) != 0 ||
+		!strings.Contains(err.Error(), "never synced") {
+		t.Errorf("Open = %v, %v; want no slots and ErrUnavailable with the cause", open, err)
 	}
-	if _, err := s.Book(ctx, req("intro-call", call10, "b"), now); err == nil || errors.Is(err, ErrSlotTaken) {
-		t.Errorf("Book err = %v, want the busy-source error", err)
+	if _, err := s.Book(ctx, req("intro-call", call10, "b"), now); !errors.Is(err, ErrUnavailable) || errors.Is(err, ErrSlotTaken) {
+		t.Errorf("Book err = %v, want ErrUnavailable", err)
 	}
-	if _, err := s.Reschedule(ctx, ByID(b.ID), call10, now); err == nil {
-		t.Error("Reschedule succeeded without busy time")
+	if _, err := s.Reschedule(ctx, ByID(b.ID), call10, now); !errors.Is(err, ErrUnavailable) {
+		t.Errorf("Reschedule err = %v, want ErrUnavailable", err)
 	}
 	if list, _ := s.List(ctx, Filter{}); len(list) != 1 || !list[0].Start.Equal(call9) {
 		t.Errorf("bookings = %v", list)

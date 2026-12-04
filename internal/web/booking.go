@@ -102,6 +102,9 @@ func (s *Server) handleBookingReschedule(w http.ResponseWriter, r *http.Request)
 
 	_, err = s.svc.Reschedule(r.Context(), booking.ByToken(b.RescheduleToken), newStart.UTC(), s.now())
 	if err != nil {
+		if s.paused(w, "", "reschedule booking", err) {
+			return
+		}
 		if errors.Is(err, booking.ErrSlotTaken) {
 			s.renderBookingPage(w, r, http.StatusConflict, token, b, "reschedule", reqTZ, dayParam, "", startRaw, takenMessage(b.Kind))
 			return
@@ -159,6 +162,9 @@ func (s *Server) renderBookingPage(
 		pickTZ, pickLoc := resolveZone(reqTZ, tz)
 		to := now.Add(time.Duration(et.HowFarAhead+2) * 24 * time.Hour)
 		open, err := s.svc.Open(r.Context(), et.Slug, now, to, now)
+		if s.paused(w, bizName, "open slots for reschedule "+et.Slug, err) {
+			return
+		}
 		if err != nil {
 			s.logf("web: open slots for reschedule %q: %v", et.Slug, err)
 			s.renderError(w, http.StatusInternalServerError, bizName, "Something went wrong", "Please try again in a moment.")

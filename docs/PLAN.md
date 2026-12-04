@@ -3,8 +3,8 @@
 Status: **M3 done** (2026-12-03): public booking pages (`internal/web`),
 embedded stylesheet/font/icons, `/healthz` and `penciled serve [--addr]`. **M4
 in review** (2026-12-03): busy time from ICS feeds and Google Calendar, Google
-write-back, `connect google`, `sync` and calendar states in `check`; the sync
-loop and calendar state still have to be wired into `serve` and `/healthz`. M2
+write-back, `connect google`, `sync` and calendar states in `check`; `serve` syncs
+before listening and every `refresh`, and `/healthz` reports each calendar. M2
 (2026-12-03) gave the SQLite store, booking lifecycle, CLI (`book`, `bookings`,
 `cancel`, `reschedule`), `[server]` settings and secret references. M1
 (2026-12-03) gave the config and event-type loader, the slot engine and
@@ -109,8 +109,9 @@ Rules:
 - `internal/calendar` reads busy time from ICS feeds and Google (`Syncer`)
   into the store; its `BusySource` reads only that cache, so slot lookups never
   wait on the network. A source that has never synced makes `Busy` return an
-  error, so no slot is offered and no booking taken; a source that fails later
-  keeps its last busy time. Google write-back is a `Notifier` that marks the
+  error, which `booking` returns as `ErrUnavailable`: no slot is offered and no
+  booking taken, and the pages answer 503 "Online booking is paused". A source
+  that fails later keeps its last busy time. Google write-back is a `Notifier` that marks the
   booking's event pending, tries once, and is retried on each sync; event ids
   are chosen by penciled so a retry never duplicates an event.
 - Event-type files and the config file are the source of truth for settings; the
@@ -190,7 +191,7 @@ POST /<type>                        create a booking
 GET  /b/<token>                     booking page (cancel or reschedule)
 POST /b/<token>/cancel
 POST /b/<token>/reschedule
-GET  /healthz
+GET  /healthz                        JSON; 200 ok or degraded, 503 unavailable (docs/operations.md)
 GET  /static/<hash>/…               embedded stylesheet, font and icons
 ```
 

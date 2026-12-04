@@ -34,6 +34,9 @@ var (
 	// ErrAlreadyCancelled is returned by Cancel, with the booking, when it
 	// was cancelled before. Callers may treat it as success.
 	ErrAlreadyCancelled = errors.New("booking was already cancelled")
+	// ErrUnavailable means a busy source (a calendar that has never synced)
+	// could not answer, so no slot can be offered or taken. It wraps the cause.
+	ErrUnavailable = errors.New("booking is unavailable")
 )
 
 // ValidationError is a bad field in a request.
