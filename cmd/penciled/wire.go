@@ -7,6 +7,7 @@ import (
 
 	"github.com/Lipford-Dutch/penciled/internal/booking"
 	"github.com/Lipford-Dutch/penciled/internal/config"
+	"github.com/Lipford-Dutch/penciled/internal/mail"
 	"github.com/Lipford-Dutch/penciled/internal/store"
 	"github.com/Lipford-Dutch/penciled/internal/web"
 )
@@ -27,7 +28,7 @@ func openService(ctx context.Context, dataDir string, stderr io.Writer) (*bookin
 		Logf:    func(format string, args ...any) { fmt.Fprintf(stderr, format+"\n", args...) },
 	}
 	// svc.Busy = append(svc.Busy, ...)           // calendar busy time
-	// svc.Notifiers = append(svc.Notifiers, ...) // calendar write-back, mail
+	svc.Notifiers = append(svc.Notifiers, mail.NewNotifier(dir, st))
 	return svc, func() { st.Close() }, nil
 }
 

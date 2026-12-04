@@ -7,12 +7,17 @@ set -eu
 cd "$(dirname "$0")/.."
 scratch="$(mktemp -d)"
 web_pid=""
+smtp_pid=""
 cleanup() {
   if [ -n "$web_pid" ]; then
     kill "$web_pid" 2>/dev/null || true
     wait "$web_pid" 2>/dev/null || true
   fi
-  rm -r "$scratch"
+  if [ -n "$smtp_pid" ]; then
+    kill "$smtp_pid" 2>/dev/null || true
+    wait "$smtp_pid" 2>/dev/null || true
+  fi
+  rm -rf "$scratch"
 }
 trap cleanup EXIT
 bin="$scratch/penciled"
@@ -314,4 +319,108 @@ kill "$web_pid" 2>/dev/null || true
 wait "$web_pid" 2>/dev/null || true
 web_pid=""
 
+echo "== mail live checks"
+fakesmtp="$scratch/fakesmtp"
+go build -trimpath -o "$fakesmtp" ./internal/testutil/fakesmtp/cmd/fakesmtp
+mail_out="$scratch/mail-out"
+mkdir -p "$mail_out"
+"$fakesmtp" -addr 127.0.0.1:0 -dir "$mail_out" -user shop -pass test-pass -addr-file "$scratch/smtp.addr" &
+smtp_pid=$!
+i=0
+while [ ! -s "$scratch/smtp.addr" ] && [ "$i" -lt 50 ]; do
+  sleep 0.1
+  i=$((i + 1))
+done
+if [ ! -s "$scratch/smtp.addr" ]; then
+  echo "accept: fakesmtp did not write its listen address" >&2
+  exit 1
+fi
+smtp_addr="$(tr -d '\r\n' < "$scratch/smtp.addr")"
+smtp_port="${smtp_addr##*:}"
+
+mail_data="$scratch/mail-data"
+cp -R testdata/data "$mail_data"
+mkdir -p "$mail_data/secrets"
+printf '%s\n' "test-pass" > "$mail_data/secrets/smtp_password"
+chmod 600 "$mail_data/secrets/smtp_password"
+cat > "$mail_data/config.toml" <<EOF
+[business]
+name = "Fixture Plumbing & Heating"
+time_zone = "America/New_York"
+
+[server]
+base_url = "https://book.example.com"
+
+[mail]
+host = "127.0.0.1"
+port = $smtp_port
+security = "none"
+username = "shop"
+password_file = "secrets/smtp_password"
+from = "Fixture Plumbing <bookings@example.com>"
+owner_to = "owner@example.com"
+EOF
+
+check_out="$("$bin" check --data "$mail_data")"
+case "$check_out" in
+  *"mail: ok"*) ;;
+  *)
+    echo "accept: check with mail configured did not say mail: ok:" >&2
+    echo "$check_out" >&2
+    exit 1
+    ;;
+esac
+
+expect_exit 0 "mail test" "$bin" mail test --data "$mail_data"
+if [ ! -f "$mail_out/0001.eml" ]; then
+  echo "accept: mail test did not write 0001.eml" >&2
+  exit 1
+fi
+
+# Book: writes visitor (0002.eml) and owner (0003.eml).
+expect_exit 0 "mail book" "$bin" book --data "$mail_data" "$now" \
+  estimate-visit 2027-03-12T13:00:00Z --name "Cal Cole" --email cal@example.com
+if [ ! -f "$mail_out/0002.eml" ] || [ ! -f "$mail_out/0003.eml" ]; then
+  echo "accept: book did not write two messages" >&2
+  exit 1
+fi
+link_count="$(grep -c 'https://book.example.com/b/' "$mail_out/0002.eml" || true)"
+if [ "$link_count" -lt 2 ]; then
+  echo "accept: visitor mail missing cancel and reschedule links (found $link_count)" >&2
+  exit 1
+fi
+grep -q 'METHOD:REQUEST' "$mail_out/0002.eml" || { echo "accept: visitor mail missing METHOD:REQUEST" >&2; exit 1; }
+grep -q 'UID:booking-1@book.example.com' "$mail_out/0002.eml" || { echo "accept: visitor mail missing UID" >&2; exit 1; }
+grep -q 'SEQUENCE:0' "$mail_out/0002.eml" || { echo "accept: visitor mail missing SEQUENCE:0" >&2; exit 1; }
+if grep -q 'https://book.example.com/b/' "$mail_out/0003.eml"; then
+  echo "accept: owner mail must not include cancel/reschedule links" >&2
+  exit 1
+fi
+
+# Reschedule: same UID, SEQUENCE:1.
+expect_exit 0 "mail reschedule" "$bin" reschedule --data "$mail_data" "$now" 1 2027-03-12T15:00:00Z
+grep -q 'UID:booking-1@book.example.com' "$mail_out/0004.eml" || { echo "accept: reschedule mail missing UID" >&2; exit 1; }
+grep -q 'SEQUENCE:1' "$mail_out/0004.eml" || { echo "accept: reschedule mail missing SEQUENCE:1" >&2; exit 1; }
+grep -q 'METHOD:REQUEST' "$mail_out/0004.eml" || { echo "accept: reschedule mail missing METHOD:REQUEST" >&2; exit 1; }
+
+# Cancel: same UID, SEQUENCE:2, METHOD:CANCEL.
+expect_exit 0 "mail cancel" "$bin" cancel --data "$mail_data" "$now" 1
+grep -q 'UID:booking-1@book.example.com' "$mail_out/0006.eml" || { echo "accept: cancel mail missing UID" >&2; exit 1; }
+grep -q 'SEQUENCE:2' "$mail_out/0006.eml" || { echo "accept: cancel mail missing SEQUENCE:2" >&2; exit 1; }
+grep -q 'METHOD:CANCEL' "$mail_out/0006.eml" || { echo "accept: cancel mail missing METHOD:CANCEL" >&2; exit 1; }
+
+# With fakesmtp stopped, book still exits 0 and bookings flags mail as failed.
+kill "$smtp_pid" 2>/dev/null || true
+wait "$smtp_pid" 2>/dev/null || true
+smtp_pid=""
+expect_exit 0 "book with smtp down" "$bin" book --data "$mail_data" "$now" \
+  intro-call 2027-03-12T14:00:00Z --name "Ann Avery" --email ann@example.com
+"$bin" bookings --data "$mail_data" "$now" --json | grep -q '"mail": "failed"' || {
+  echo "accept: bookings --json did not flag failed mail" >&2
+  exit 1
+}
+"$bin" bookings --data "$mail_data" "$now" | grep -q 'failed (' || {
+  echo "accept: bookings text did not show failed mail error" >&2
+  exit 1
+}
 echo "accept: ok"

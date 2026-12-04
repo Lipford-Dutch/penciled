@@ -34,6 +34,7 @@ commands:
   reschedule <id> <start> [--json]
                               move a booking to another open slot
   connect google              one-time browser sign-in; stores the refresh token
+  mail test [<address>]       send a test message over SMTP
   day [<date>] [--json]       the day sheet: jobs in order with windows and addresses
   check                       validate config, event types, calendar and SMTP settings
   version                     print the version
@@ -105,6 +106,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return cmdCancel(gf, rest, stdout, stderr)
 	case cmd == "reschedule":
 		return cmdReschedule(gf, rest, stdout, stderr)
+	case cmd == "mail":
+		return cmdMail(gf, rest, stdout, stderr)
 	case planned[cmd]:
 		fmt.Fprintf(stderr, "penciled: %s: not implemented yet\n", cmd)
 		return exitError
