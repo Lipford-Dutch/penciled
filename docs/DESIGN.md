@@ -1,10 +1,9 @@
 # penciled: Design
 
 How penciled looks and talks, on the public booking pages, in the owner's
-admin, on the day sheet and in the CLI. Status: **spec**, updated 2026-12-03
-before code lands. Once `internal/web/static/penciled.css` exists, its `:root`
-block is the source of truth for values; keep this doc for the names, tokens
-and rules.
+admin, on the day sheet and in the CLI. Status: **active** (2026-12-03);
+`internal/web/static/penciled.css` now exists and its `:root` block is the
+source of truth for values. Keep this doc for the names, tokens and rules.
 
 Visual direction: **Architectural Ledger / Shop Dispatch**. Cool architectural
 paper and graphite surfaces, crisp hairline rules, layered elevation, aligned

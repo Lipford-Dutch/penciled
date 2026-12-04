@@ -1,9 +1,10 @@
 # penciled — Build Plan
 
-Status: **M2 done** (2026-12-03): SQLite store, booking lifecycle (book, cancel,
-reschedule, one transaction decides), CLI (`book`, `bookings`, `cancel`,
-`reschedule`), `[server]` settings and secret references; M3, M4 and M5 are
-next. M1 (2026-12-03) gave the config and event-type loader, the slot engine and
+Status: **M3 done** (2026-12-03): public booking pages (`internal/web`),
+embedded stylesheet/font/icons, `/healthz` and `penciled serve [--addr]`. M2
+(2026-12-03) gave the SQLite store, booking lifecycle, CLI (`book`, `bookings`,
+`cancel`, `reschedule`), `[server]` settings and secret references. M1
+(2026-12-03) gave the config and event-type loader, the slot engine and
 `init`, `check`, `types`, `slots`. Written from
 the original idea brief,
 the decisions made the same day (§9) and the research in `docs/RESEARCH.md`, which
@@ -141,7 +142,7 @@ Times are stored in UTC. Zone names are IANA (`America/New_York`).
 ## 6. CLI and HTTP contract
 
 ```
-penciled serve                      run the web server and calendar sync
+penciled serve [--addr <host:port>] run the web server and calendar sync
 penciled init <dir>                 create a data folder with a sample config and event type
 penciled types [--json]             list event types
 penciled slots <type> [--from --to] [--json]   show open slots
@@ -164,6 +165,7 @@ GET  /b/<token>                     booking page (cancel or reschedule)
 POST /b/<token>/cancel
 POST /b/<token>/reschedule
 GET  /healthz
+GET  /static/<hash>/…               embedded stylesheet, font and icons
 ```
 
 Exit codes: 0 ok, 1 error, 2 usage, 3 not found, 4 slot no longer open.
