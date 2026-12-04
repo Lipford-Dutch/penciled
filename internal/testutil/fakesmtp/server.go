@@ -43,11 +43,12 @@ type Server struct {
 	opts Options
 	ln   net.Listener
 
-	mu     sync.Mutex
-	msgs   []Message
-	conns  map[net.Conn]struct{}
-	closed bool
-	wg     sync.WaitGroup
+	mu        sync.Mutex
+	msgs      []Message
+	dialCount int
+	conns     map[net.Conn]struct{}
+	closed    bool
+	wg        sync.WaitGroup
 }
 
 // Start binds and starts a fake SMTP server.
@@ -79,6 +80,13 @@ func (s *Server) Addr() string { return s.ln.Addr().String() }
 
 // Port returns the bound TCP port.
 func (s *Server) Port() int { return s.ln.Addr().(*net.TCPAddr).Port }
+
+// DialCount returns the number of TCP connections accepted so far.
+func (s *Server) DialCount() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.dialCount
+}
 
 // Messages returns a copy of all messages received so far.
 func (s *Server) Messages() []Message {
@@ -115,6 +123,7 @@ func (s *Server) acceptLoop() {
 			_ = c.Close()
 			return
 		}
+		s.dialCount++
 		s.conns[c] = struct{}{}
 		s.mu.Unlock()
 

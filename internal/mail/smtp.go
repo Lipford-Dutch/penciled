@@ -107,45 +107,43 @@ func (s *Sender) dialAndAuth(ctx context.Context) (*smtp.Client, error) {
 		}
 	}
 
-	auth := smtp.PlainAuth("", s.Config.Username, s.Password, s.Config.Host)
-	if err := client.Auth(auth); err != nil {
-		client.Close()
-		return nil, fmt.Errorf("auth: %w", scrubSecret(err, s.Password))
+	if s.Config.Username != "" {
+		auth := smtp.PlainAuth("", s.Config.Username, s.Password, s.Config.Host)
+		if err := client.Auth(auth); err != nil {
+			client.Close()
+			return nil, fmt.Errorf("auth: %w", scrubSecret(err, s.Password))
+		}
 	}
 	return client, nil
 }
 
-// Check verifies the SMTP connection: connect, negotiate TLS, authenticate, and quit.
-func (s *Sender) Check(ctx context.Context) error {
-	client, err := s.dialAndAuth(ctx)
-	if err != nil {
-		return err
-	}
-	if err := client.Quit(); err != nil {
-		client.Close()
-		return fmt.Errorf("quit: %w", err)
-	}
-	return nil
+// Session is an open SMTP connection that can transmit multiple messages
+// without reconnecting.
+type Session struct {
+	client *smtp.Client
 }
 
-// Send transmits one raw RFC 5322 message from envelope sender from to recipient to.
-func (s *Sender) Send(ctx context.Context, from, to string, raw []byte) error {
+// Open connects, negotiates TLS, and authenticates (if Username is set).
+func (s *Sender) Open(ctx context.Context) (*Session, error) {
+	client, err := s.dialAndAuth(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &Session{client: client}, nil
+}
+
+// Send transmits one raw RFC 5322 message over the open session.
+func (sess *Session) Send(from, to string, raw []byte) error {
 	if strings.ContainsAny(from, "\r\n\x00") || strings.ContainsAny(to, "\r\n\x00") {
 		return fmt.Errorf("invalid envelope address")
 	}
-	client, err := s.dialAndAuth(ctx)
-	if err != nil {
-		return err
-	}
-	defer client.Close()
-
-	if err := client.Mail(from); err != nil {
+	if err := sess.client.Mail(from); err != nil {
 		return fmt.Errorf("mail from: %w", err)
 	}
-	if err := client.Rcpt(to); err != nil {
+	if err := sess.client.Rcpt(to); err != nil {
 		return fmt.Errorf("rcpt to: %w", err)
 	}
-	wc, err := client.Data()
+	wc, err := sess.client.Data()
 	if err != nil {
 		return fmt.Errorf("data: %w", err)
 	}
@@ -156,10 +154,44 @@ func (s *Sender) Send(ctx context.Context, from, to string, raw []byte) error {
 	if err := wc.Close(); err != nil {
 		return fmt.Errorf("finish data: %w", err)
 	}
-	if err := client.Quit(); err != nil {
+	return nil
+}
+
+// Close sends QUIT and closes the underlying connection.
+func (sess *Session) Close() error {
+	if sess == nil || sess.client == nil {
+		return nil
+	}
+	err := sess.client.Quit()
+	_ = sess.client.Close()
+	sess.client = nil
+	if err != nil {
 		return fmt.Errorf("quit: %w", err)
 	}
 	return nil
+}
+
+// Check verifies the SMTP connection: connect, negotiate TLS, authenticate (when
+// configured), and quit.
+func (s *Sender) Check(ctx context.Context) error {
+	sess, err := s.Open(ctx)
+	if err != nil {
+		return err
+	}
+	return sess.Close()
+}
+
+// Send transmits one raw RFC 5322 message from envelope sender from to recipient to.
+func (s *Sender) Send(ctx context.Context, from, to string, raw []byte) error {
+	sess, err := s.Open(ctx)
+	if err != nil {
+		return err
+	}
+	if err := sess.Send(from, to, raw); err != nil {
+		_ = sess.client.Close()
+		return err
+	}
+	return sess.Close()
 }
 
 // scrubSecret replaces any accidental occurrence of secret in err's text.

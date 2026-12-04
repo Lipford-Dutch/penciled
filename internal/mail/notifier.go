@@ -95,6 +95,15 @@ func (n *Notifier) sendEvent(ctx context.Context, kind Kind, b booking.Booking, 
 		RootCAs:        n.RootCAs,
 	}
 
+	// Open one SMTP session for both messages. If dial, TLS, or auth fails,
+	// fail fast and record both recipients as failed without a second dial.
+	sess, err := sender.Open(ctx)
+	if err != nil {
+		n.recordBothFailed(ctx, b.ID, kind, err, at)
+		return err
+	}
+	defer func() { _ = sess.Close() }()
+
 	var errs []error
 	roles := []struct {
 		role Role
@@ -105,7 +114,7 @@ func (n *Notifier) sendEvent(ctx context.Context, kind Kind, b booking.Booking, 
 	}
 
 	for _, r := range roles {
-		sendErr := n.sendOne(ctx, sender, cfg, eventName, kind, r.role, r.to, b, old, seq, at)
+		sendErr := n.sendOne(sess, cfg, eventName, kind, r.role, r.to, b, old, seq, at)
 		status := store.MailStatusSent
 		errText := ""
 		if sendErr != nil {
@@ -126,8 +135,7 @@ func (n *Notifier) sendEvent(ctx context.Context, kind Kind, b booking.Booking, 
 }
 
 func (n *Notifier) sendOne(
-	ctx context.Context,
-	sender *Sender,
+	sess *Session,
 	cfg *config.Config,
 	eventName string,
 	kind Kind,
@@ -186,7 +194,7 @@ func (n *Notifier) sendOne(
 	if err != nil {
 		return err
 	}
-	return sender.Send(ctx, cfg.Mail.From.Address, to.Address, raw)
+	return sess.Send(cfg.Mail.From.Address, to.Address, raw)
 }
 
 func (n *Notifier) recordBothFailed(ctx context.Context, bookingID int64, kind Kind, err error, at time.Time) {

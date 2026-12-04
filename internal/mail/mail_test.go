@@ -442,3 +442,57 @@ func TestServerDownRecordsFailureAndBookingStands(t *testing.T) {
 		t.Errorf("LatestMailStatus = %+v, want failed with error", status[b.ID])
 	}
 }
+
+func TestSingleConnectionAndFailFast(t *testing.T) {
+	// Success path: two messages (visitor + owner) go over one TCP connection.
+	srv, err := fakesmtp.Start(fakesmtp.Options{Username: "shop", Password: "secret-pass"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+
+	_, _, svc := setupMailFixture(t, srv.Port(), "Fixture Plumbing")
+	now := time.Date(2027, 3, 1, 12, 0, 0, 0, time.UTC)
+	if _, err := svc.Book(context.Background(), booking.Request{
+		Type:  "intro-call",
+		Start: time.Date(2027, 3, 12, 14, 0, 0, 0, time.UTC),
+		Name:  "Ann",
+		Email: "ann@example.com",
+	}, now); err != nil {
+		t.Fatal(err)
+	}
+	if len(srv.Messages()) != 2 {
+		t.Fatalf("got %d messages, want 2", len(srv.Messages()))
+	}
+	if srv.DialCount() != 1 {
+		t.Fatalf("DialCount = %d, want 1 (both messages should reuse one connection)", srv.DialCount())
+	}
+
+	// Failure path: server refuses auth -> Booked dials once and records both rows failed.
+	badSrv, err := fakesmtp.Start(fakesmtp.Options{RefuseAuth: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer badSrv.Close()
+
+	_, st2, svc2 := setupMailFixture(t, badSrv.Port(), "Fixture Plumbing")
+	b2, err := svc2.Book(context.Background(), booking.Request{
+		Type:  "intro-call",
+		Start: time.Date(2027, 3, 12, 14, 0, 0, 0, time.UTC),
+		Name:  "Ben",
+		Email: "ben@example.com",
+	}, now)
+	if err != nil {
+		t.Fatalf("Book should succeed on auth failure: %v", err)
+	}
+	if badSrv.DialCount() != 1 {
+		t.Fatalf("DialCount on auth failure = %d, want 1 (must fail fast without a second dial)", badSrv.DialCount())
+	}
+	logs, err := st2.MailLogs(context.Background(), b2.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(logs) != 2 || logs[0].Status != store.MailStatusFailed || logs[1].Status != store.MailStatusFailed {
+		t.Fatalf("mail_log = %+v, want 2 failed rows", logs)
+	}
+}

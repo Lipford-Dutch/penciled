@@ -67,9 +67,9 @@ mailbox. Omit the `[mail]` table to turn mail off: bookings still work and
 | `mail.host` | yes | — | SMTP server hostname or IP address. |
 | `mail.port` | yes | — | SMTP server port (`1` to `65535`; typically `587` for STARTTLS or `465` for implicit TLS). |
 | `mail.security` | no | `"starttls"` | `"starttls"`, `"tls"` (implicit TLS), or `"none"`. `"none"` is only allowed for a loopback host (`localhost`, `127.0.0.1`, `::1`). Certificate verification is always on. |
-| `mail.username` | yes | — | SMTP login username. |
-| `mail.password_file` | one of | — | Relative path to a `chmod 600` file holding the SMTP password. |
-| `mail.password_env` | one of | — | Environment variable name holding the SMTP password. |
+| `mail.username` | no | — | SMTP login username. Omit together with `password_file`/`password_env` for an unauthenticated local relay. |
+| `mail.password_file` | if `username` | — | Relative path to a `chmod 600` file holding the SMTP password. Required (or `password_env`) when `username` is set; forbidden when `username` is empty. |
+| `mail.password_env` | if `username` | — | Environment variable name holding the SMTP password. |
 | `mail.from` | yes | — | Sender address, optionally with a display name (for example `"Fixture Plumbing <bookings@example.com>"`). |
 | `mail.owner_to` | no | `mail.from` | Address where the owner's copy of each booking email is sent. |
 

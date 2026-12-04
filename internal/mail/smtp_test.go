@@ -170,3 +170,40 @@ func TestSMTPTimeout(t *testing.T) {
 		t.Fatal("expected timeout error, got nil")
 	}
 }
+
+func TestSMTPNoAuthWhenUsernameEmpty(t *testing.T) {
+	// RefuseAuth: true proves the sender never issues AUTH when Username is empty.
+	srv, err := fakesmtp.Start(fakesmtp.Options{RefuseAuth: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+
+	cfg := &config.Mail{
+		Host:     "127.0.0.1",
+		Port:     srv.Port(),
+		Security: "none",
+		From:     netmail.Address{Address: "shop@example.com"},
+		OwnerTo:  netmail.Address{Address: "owner@example.com"},
+	}
+	sender := &mail.Sender{Config: cfg}
+	if err := sender.Check(context.Background()); err != nil {
+		t.Fatalf("Check without auth: %v", err)
+	}
+	raw, err := mail.BuildMIME(mail.Message{
+		From:    cfg.From,
+		To:      cfg.OwnerTo,
+		Subject: "No-auth relay test",
+		Date:    time.Now(),
+		Text:    "hello without auth",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := sender.Send(context.Background(), cfg.From.Address, cfg.OwnerTo.Address, raw); err != nil {
+		t.Fatalf("Send without auth: %v", err)
+	}
+	if len(srv.Messages()) != 1 {
+		t.Fatalf("got %d messages, want 1", len(srv.Messages()))
+	}
+}

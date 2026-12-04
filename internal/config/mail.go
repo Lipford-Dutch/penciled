@@ -21,8 +21,15 @@ type Mail struct {
 	OwnerTo      mail.Address
 }
 
+// HasAuth reports whether SMTP authentication is configured.
+func (m *Mail) HasAuth() bool { return m.Username != "" }
+
 // Password resolves the SMTP password from password_file or password_env.
+// Returns "", nil when authentication is not configured (username is empty).
 func (m *Mail) Password(dataDir string) (string, error) {
+	if !m.HasAuth() {
+		return "", nil
+	}
 	return Secret(dataDir, "password", m.PasswordFile, m.PasswordEnv)
 }
 
@@ -73,9 +80,7 @@ func parseMail(rel string, raw *rawMail) (*Mail, []FieldError) {
 	}
 
 	user := strings.TrimSpace(raw.Username)
-	if user == "" {
-		addErr("username", "must not be empty")
-	} else if hasControl(user) {
+	if hasControl(user) {
 		addErr("username", "must be a single line of text")
 	}
 
@@ -84,8 +89,10 @@ func parseMail(rel string, raw *rawMail) (*Mail, []FieldError) {
 	switch {
 	case pFile != "" && pEnv != "":
 		addErr("password_file", "set only one of password_file and password_env")
-	case pFile == "" && pEnv == "":
-		addErr("password_file", "one of password_file or password_env must be set")
+	case user != "" && pFile == "" && pEnv == "":
+		addErr("password_file", "one of password_file or password_env must be set when username is set")
+	case user == "" && (pFile != "" || pEnv != ""):
+		addErr("username", "must be set when password_file or password_env is set")
 	case pFile != "" && filepath.IsAbs(pFile):
 		addErr("password_file", `must be relative to the data folder, like "secrets/smtp_password"`)
 	}

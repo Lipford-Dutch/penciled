@@ -68,6 +68,22 @@ from = "Shop <bookings@example.com>"
 		}
 	}
 
+	// Unauthenticated loopback relay (no username and no password reference) is valid.
+	noAuth := base + "[mail]\nhost = \"127.0.0.1\"\nport = 1025\nsecurity = \"none\"\nfrom = \"a@example.com\"\n"
+	if err := os.WriteFile(filepath.Join(dir, "config.toml"), []byte(noAuth), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, _, err = Load(dir)
+	if err != nil {
+		t.Fatalf("Load unauthenticated loopback mail: %v", err)
+	}
+	if cfg.Mail.HasAuth() {
+		t.Errorf("expected HasAuth() == false")
+	}
+	if pw, err := cfg.Mail.Password(dir); err != nil || pw != "" {
+		t.Errorf("Password() without auth = %q, %v; want empty, nil", pw, err)
+	}
+
 	// Validation error cases.
 	bad := []struct {
 		toml string
@@ -77,9 +93,9 @@ from = "Shop <bookings@example.com>"
 		{"[mail]\nhost = \"smtp.example.com\"\nport = 0\nusername = \"u\"\npassword_env = \"P\"\nfrom = \"a@example.com\"\n", "mail.port"},
 		{"[mail]\nhost = \"smtp.example.com\"\nport = 587\nsecurity = \"none\"\nusername = \"u\"\npassword_env = \"P\"\nfrom = \"a@example.com\"\n", "mail.security"},
 		{"[mail]\nhost = \"smtp.example.com\"\nport = 587\nsecurity = \"bogus\"\nusername = \"u\"\npassword_env = \"P\"\nfrom = \"a@example.com\"\n", "mail.security"},
-		{"[mail]\nhost = \"smtp.example.com\"\nport = 587\nusername = \"\"\npassword_env = \"P\"\nfrom = \"a@example.com\"\n", "mail.username"},
+		{"[mail]\nhost = \"smtp.example.com\"\nport = 587\nusername = \"\"\npassword_env = \"P\"\nfrom = \"a@example.com\"\n", "mail.username: must be set when password_file or password_env is set"},
 		{"[mail]\nhost = \"smtp.example.com\"\nport = 587\nusername = \"u\"\npassword_file = \"a\"\npassword_env = \"P\"\nfrom = \"a@example.com\"\n", "set only one"},
-		{"[mail]\nhost = \"smtp.example.com\"\nport = 587\nusername = \"u\"\nfrom = \"a@example.com\"\n", "one of password_file or password_env"},
+		{"[mail]\nhost = \"smtp.example.com\"\nport = 587\nusername = \"u\"\nfrom = \"a@example.com\"\n", "one of password_file or password_env must be set when username is set"},
 		{"[mail]\nhost = \"smtp.example.com\"\nport = 587\nusername = \"u\"\npassword_file = \"/etc/passwd\"\nfrom = \"a@example.com\"\n", "must be relative"},
 		{"[mail]\nhost = \"smtp.example.com\"\nport = 587\nusername = \"u\"\npassword_env = \"P\"\nfrom = \"not-an-email\"\n", "mail.from"},
 		{"[mail]\nhost = \"smtp.example.com\"\nport = 587\nusername = \"u\"\npassword_env = \"P\"\nfrom = \"a@example.com\"\nowner_to = \"nope\"\n", "mail.owner_to"},

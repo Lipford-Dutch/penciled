@@ -79,6 +79,10 @@ func cmdCheck(gf globalFlags, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "mail: %v\n", err)
 		return exitError
 	}
+	if !cfg.Mail.HasAuth() {
+		fmt.Fprintf(stdout, "ok (%d event types)\nmail: ok (no authentication)\n", len(types))
+		return exitOK
+	}
 	fmt.Fprintf(stdout, "ok (%d event types)\nmail: ok\n", len(types))
 	return exitOK
 }
