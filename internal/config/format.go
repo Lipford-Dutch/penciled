@@ -1,0 +1,271 @@
+package config
+
+import (
+	"fmt"
+	"net"
+	"net/mail"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// FormatConfig renders cfg in the canonical config.toml layout.
+func FormatConfig(cfg *Config) []byte {
+	var b strings.Builder
+	b.WriteString("# Managed by penciled. Edits made by hand are kept; comments in this file are not.\n\n")
+	b.WriteString("[business]\n")
+	fmt.Fprintf(&b, "name = %s\n", tomlString(cfg.Business.Name))
+	fmt.Fprintf(&b, "time_zone = %s\n", tomlString(cfg.Business.TimeZone))
+	if cfg.Business.TimeFormat != "" && cfg.Business.TimeFormat != TimeFormat24h {
+		fmt.Fprintf(&b, "time_format = %s\n", tomlString(cfg.Business.TimeFormat))
+	}
+
+	writeServerTOML(&b, cfg.Server)
+	writeCalendarTOML(&b, cfg.Calendar)
+	writeMailTOML(&b, cfg.Mail)
+	writeServiceAreaTOML(&b, cfg.Service)
+	return []byte(b.String())
+}
+
+func defaultBaseURLFor(addr string) string {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil || port == "" {
+		return ""
+	}
+	if host == "" || host == "0.0.0.0" || host == "::" {
+		host = "localhost"
+	}
+	return "http://" + net.JoinHostPort(host, port)
+}
+
+func writeServerTOML(b *strings.Builder, s Server) {
+	addr := s.Addr
+	if addr == "" {
+		addr = DefaultAddr
+	}
+	hasAddr := addr != DefaultAddr
+	hasBase := s.BaseURL != "" && s.BaseURL != defaultBaseURLFor(addr)
+	hasDay := s.DaySheetSecretFile != "" || s.DaySheetSecretEnv != ""
+	if !hasAddr && !hasBase && !hasDay {
+		return
+	}
+	b.WriteString("\n[server]\n")
+	if hasAddr {
+		fmt.Fprintf(b, "addr = %s\n", tomlString(addr))
+	}
+	if hasBase {
+		fmt.Fprintf(b, "base_url = %s\n", tomlString(s.BaseURL))
+	}
+	if s.DaySheetSecretFile != "" {
+		fmt.Fprintf(b, "day_sheet_secret_file = %s\n", tomlString(s.DaySheetSecretFile))
+	}
+	if s.DaySheetSecretEnv != "" {
+		fmt.Fprintf(b, "day_sheet_secret_env = %s\n", tomlString(s.DaySheetSecretEnv))
+	}
+}
+
+func writeCalendarTOML(b *strings.Builder, c Calendar) {
+	hasRefresh := c.Refresh != 0 && c.Refresh != DefaultRefresh
+	if !hasRefresh && len(c.ICS) == 0 && c.Google == nil {
+		return
+	}
+	if hasRefresh {
+		b.WriteString("\n[calendar]\n")
+		fmt.Fprintf(b, "refresh = %s\n", tomlString(formatDuration(c.Refresh)))
+	}
+	for _, f := range c.ICS {
+		b.WriteString("\n[[calendar.ics]]\n")
+		fmt.Fprintf(b, "name = %s\n", tomlString(f.Name))
+		fmt.Fprintf(b, "url = %s\n", tomlString(f.URL))
+	}
+	if g := c.Google; g != nil {
+		b.WriteString("\n[calendar.google]\n")
+		fmt.Fprintf(b, "client_id = %s\n", tomlString(g.ClientID))
+		if g.ClientSecretFile != "" {
+			fmt.Fprintf(b, "client_secret_file = %s\n", tomlString(g.ClientSecretFile))
+		}
+		if g.ClientSecretEnv != "" {
+			fmt.Fprintf(b, "client_secret_env = %s\n", tomlString(g.ClientSecretEnv))
+		}
+		fmt.Fprintf(b, "busy = %s\n", tomlStringSlice(g.Busy))
+		fmt.Fprintf(b, "write = %s\n", tomlString(g.Write))
+	}
+}
+
+func writeMailTOML(b *strings.Builder, m *Mail) {
+	if m == nil {
+		return
+	}
+	b.WriteString("\n[mail]\n")
+	fmt.Fprintf(b, "host = %s\n", tomlString(m.Host))
+	fmt.Fprintf(b, "port = %d\n", m.Port)
+	if m.Security != "" {
+		fmt.Fprintf(b, "security = %s\n", tomlString(m.Security))
+	}
+	if m.Username != "" {
+		fmt.Fprintf(b, "username = %s\n", tomlString(m.Username))
+	}
+	if m.PasswordFile != "" {
+		fmt.Fprintf(b, "password_file = %s\n", tomlString(m.PasswordFile))
+	}
+	if m.PasswordEnv != "" {
+		fmt.Fprintf(b, "password_env = %s\n", tomlString(m.PasswordEnv))
+	}
+	fmt.Fprintf(b, "from = %s\n", tomlString(formatMailAddress(m.From)))
+	if m.OwnerTo.Address != "" && (m.OwnerTo.Address != m.From.Address || m.OwnerTo.Name != m.From.Name) {
+		fmt.Fprintf(b, "owner_to = %s\n", tomlString(formatMailAddress(m.OwnerTo)))
+	}
+}
+
+func writeServiceAreaTOML(b *strings.Builder, a ServiceArea) {
+	hasOutside := a.OutsideMessage != "" && a.OutsideMessage != DefaultOutsideMessage
+	if len(a.PostalCodes) == 0 && !hasOutside && len(a.Zones) == 0 && len(a.Travel) == 0 {
+		return
+	}
+	b.WriteString("\n[service_area]\n")
+	if len(a.PostalCodes) > 0 {
+		fmt.Fprintf(b, "postal_codes = %s\n", tomlStringSlice(a.PostalCodes))
+	}
+	if hasOutside {
+		fmt.Fprintf(b, "outside_message = %s\n", tomlString(a.OutsideMessage))
+	}
+	for _, z := range a.Zones {
+		b.WriteString("\n[[service_area.zones]]\n")
+		fmt.Fprintf(b, "name = %s\n", tomlString(z.Name))
+		fmt.Fprintf(b, "postal_codes = %s\n", tomlStringSlice(z.PostalCodes))
+	}
+	for _, tr := range a.Travel {
+		b.WriteString("\n[[service_area.travel]]\n")
+		fmt.Fprintf(b, "from = %s\n", tomlString(tr.From))
+		fmt.Fprintf(b, "to = %s\n", tomlString(tr.To))
+		fmt.Fprintf(b, "minutes = %d\n", tr.Minutes)
+	}
+}
+
+// FormatEventType renders et in the canonical types/<slug>.toml layout.
+// defaultTZ is the business time zone; time_zone is omitted when equal to it.
+func FormatEventType(et *EventType, defaultTZ string) []byte {
+	var b strings.Builder
+	b.WriteString("# Managed by penciled. Edits made by hand are kept; comments in this file are not.\n\n")
+	fmt.Fprintf(&b, "name = %s\n", tomlString(et.Name))
+	fmt.Fprintf(&b, "kind = %s\n", tomlString(et.Kind))
+	fmt.Fprintf(&b, "length = %s\n", tomlString(formatDuration(et.Length)))
+	if et.Step != 0 && (et.Kind != "exact" || et.Step != et.Length) {
+		fmt.Fprintf(&b, "step = %s\n", tomlString(formatDuration(et.Step)))
+	}
+	fmt.Fprintf(&b, "buffer_before = %s\n", tomlString(formatDuration(et.BufferBefore)))
+	fmt.Fprintf(&b, "buffer_after = %s\n", tomlString(formatDuration(et.BufferAfter)))
+	fmt.Fprintf(&b, "minimum_notice = %s\n", tomlString(formatDuration(et.MinimumNotice)))
+	fmt.Fprintf(&b, "how_far_ahead = %s\n", tomlString(fmt.Sprintf("%dd", et.HowFarAhead)))
+	if et.DailyCap != 0 {
+		fmt.Fprintf(&b, "daily_cap = %d\n", et.DailyCap)
+	}
+	if et.TimeZone != "" && et.TimeZone != defaultTZ {
+		fmt.Fprintf(&b, "time_zone = %s\n", tomlString(et.TimeZone))
+	}
+	if !et.Enabled {
+		b.WriteString("enabled = false\n")
+	}
+	if et.NeedsAddress {
+		b.WriteString("needs_address = true\n")
+	}
+	if et.TravelBuffer != 0 {
+		fmt.Fprintf(&b, "travel_buffer = %s\n", tomlString(formatDuration(et.TravelBuffer)))
+	}
+
+	for _, w := range et.Windows {
+		b.WriteString("\n[[windows]]\n")
+		fmt.Fprintf(&b, "start = %s\n", tomlString(formatTimeOfDay(w.Start)))
+		fmt.Fprintf(&b, "end = %s\n", tomlString(formatTimeOfDay(w.End)))
+		fmt.Fprintf(&b, "capacity = %d\n", w.Capacity)
+		if len(w.Days) > 0 {
+			ds := make([]string, len(w.Days))
+			for i, wd := range w.Days {
+				ds[i] = weekdayKey(wd)
+			}
+			fmt.Fprintf(&b, "days = %s\n", tomlStringSlice(ds))
+		}
+	}
+
+	b.WriteString("\n[hours]\n")
+	for _, wd := range weekdayOrder {
+		ranges := et.Hours[wd]
+		if len(ranges) == 0 {
+			continue
+		}
+		vals := make([]string, len(ranges))
+		for i, r := range ranges {
+			vals[i] = formatTimeOfDay(r.Start) + "-" + formatTimeOfDay(r.End)
+		}
+		fmt.Fprintf(&b, "%s = %s\n", weekdayKey(wd), tomlStringSlice(vals))
+	}
+	return []byte(b.String())
+}
+
+var weekdayOrder = []time.Weekday{
+	time.Monday, time.Tuesday, time.Wednesday, time.Thursday,
+	time.Friday, time.Saturday, time.Sunday,
+}
+
+func weekdayKey(wd time.Weekday) string {
+	switch wd {
+	case time.Monday:
+		return "mon"
+	case time.Tuesday:
+		return "tue"
+	case time.Wednesday:
+		return "wed"
+	case time.Thursday:
+		return "thu"
+	case time.Friday:
+		return "fri"
+	case time.Saturday:
+		return "sat"
+	case time.Sunday:
+		return "sun"
+	default:
+		return ""
+	}
+}
+
+func formatTimeOfDay(t TimeOfDay) string {
+	return fmt.Sprintf("%02d:%02d", int(t)/60, int(t)%60)
+}
+
+func formatDuration(d time.Duration) string {
+	if d == 0 {
+		return "0m"
+	}
+	if d < 0 || d%time.Minute != 0 {
+		return d.String()
+	}
+	if d%time.Hour == 0 {
+		return fmt.Sprintf("%dh", d/time.Hour)
+	}
+	return fmt.Sprintf("%dm", d/time.Minute)
+}
+
+func formatMailAddress(a mail.Address) string {
+	if a.Address == "" {
+		return ""
+	}
+	if a.Name == "" {
+		return a.Address
+	}
+	return a.String()
+}
+
+func tomlString(s string) string {
+	return strconv.Quote(s)
+}
+
+func tomlStringSlice(xs []string) string {
+	if len(xs) == 0 {
+		return "[]"
+	}
+	parts := make([]string, len(xs))
+	for i, s := range xs {
+		parts[i] = tomlString(s)
+	}
+	return "[" + strings.Join(parts, ", ") + "]"
+}

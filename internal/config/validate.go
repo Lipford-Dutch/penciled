@@ -24,8 +24,9 @@ type rawServer struct {
 }
 
 type rawBusiness struct {
-	Name     string `toml:"name"`
-	TimeZone string `toml:"time_zone"`
+	Name       string `toml:"name"`
+	TimeZone   string `toml:"time_zone"`
+	TimeFormat string `toml:"time_format"`
 }
 
 type rawEventType struct {
@@ -68,6 +69,10 @@ func loadConfigFile(path, rel string) (*Config, []FieldError) {
 	if err != nil {
 		return nil, []FieldError{{File: rel, Key: "file", Msg: err.Error()}}
 	}
+	return parseConfigBytes(data, rel)
+}
+
+func parseConfigBytes(data []byte, rel string) (*Config, []FieldError) {
 	var raw rawConfig
 	md, err := toml.Decode(string(data), &raw)
 	if err != nil {
@@ -84,6 +89,12 @@ func loadConfigFile(path, rel string) (*Config, []FieldError) {
 	if msg != "" {
 		errs = append(errs, FieldError{File: rel, Key: "business.time_zone", Msg: msg})
 	}
+	tf := strings.TrimSpace(raw.Business.TimeFormat)
+	if tf == "" {
+		tf = TimeFormat24h
+	} else if tf != TimeFormat24h && tf != TimeFormat12h {
+		errs = append(errs, FieldError{File: rel, Key: "business.time_format", Msg: `must be "12h" or "24h"`})
+	}
 	server, serverErrs := parseServer(rel, raw.Server)
 	errs = append(errs, serverErrs...)
 	cal, calErrs := parseCalendar(rel, raw.Calendar)
@@ -97,9 +108,10 @@ func loadConfigFile(path, rel string) (*Config, []FieldError) {
 	}
 	return &Config{
 		Business: Business{
-			Name:     name,
-			TimeZone: raw.Business.TimeZone,
-			Location: loc,
+			Name:       name,
+			TimeZone:   raw.Business.TimeZone,
+			TimeFormat: tf,
+			Location:   loc,
 		},
 		Server:   server,
 		Calendar: cal,
@@ -109,15 +121,25 @@ func loadConfigFile(path, rel string) (*Config, []FieldError) {
 }
 
 func loadEventTypeFile(path, rel, slug, defaultTZ string, defaultLoc *time.Location) (*EventType, []FieldError) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		var errs []FieldError
+		if !validSlug(slug) {
+			errs = append(errs, FieldError{File: rel, Key: "slug", Msg: "must match [a-z0-9][a-z0-9-]*"})
+		} else if isReservedSlug(slug) {
+			errs = append(errs, FieldError{File: rel, Key: "slug", Msg: "is reserved"})
+		}
+		return nil, append(errs, FieldError{File: rel, Key: "file", Msg: err.Error()})
+	}
+	return parseEventTypeBytes(data, rel, slug, defaultTZ, defaultLoc)
+}
+
+func parseEventTypeBytes(data []byte, rel, slug, defaultTZ string, defaultLoc *time.Location) (*EventType, []FieldError) {
 	var errs []FieldError
 	if !validSlug(slug) {
 		errs = append(errs, FieldError{File: rel, Key: "slug", Msg: "must match [a-z0-9][a-z0-9-]*"})
 	} else if isReservedSlug(slug) {
 		errs = append(errs, FieldError{File: rel, Key: "slug", Msg: "is reserved"})
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, append(errs, FieldError{File: rel, Key: "file", Msg: err.Error()})
 	}
 	var raw rawEventType
 	md, err := toml.Decode(string(data), &raw)
