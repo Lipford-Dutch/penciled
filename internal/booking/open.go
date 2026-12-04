@@ -33,6 +33,21 @@ func (s *Service) OpenFor(ctx context.Context, slug, postal string, from, to, no
 			return nil, err
 		}
 	}
+	return s.open(ctx, cfg, et, zone, 0, from, to, now)
+}
+
+// OpenForMove returns the slots booking b could be moved to: its own place
+// is freed and travel is counted from its address's zone, as Reschedule does.
+func (s *Service) OpenForMove(ctx context.Context, b Booking, from, to, now time.Time) ([]slots.Slot, error) {
+	cfg, et, err := s.eventType(b.EventType)
+	if err != nil {
+		return nil, err
+	}
+	return s.open(ctx, cfg, et, b.Zone, b.ID, from, to, now)
+}
+
+func (s *Service) open(ctx context.Context, cfg *config.Config, et *config.EventType, zone string, skip int64,
+	from, to, now time.Time) ([]slots.Slot, error) {
 	lo, hi := lookRange(et, from, to)
 	external, err := s.externalBusy(ctx, lo, hi)
 	if err != nil {
@@ -42,7 +57,7 @@ func (s *Service) OpenFor(ctx context.Context, slug, postal string, from, to, no
 	if err != nil {
 		return nil, err
 	}
-	busy, booked := s.split(et, existing, 0)
+	busy, booked := s.split(et, existing, skip)
 	return slots.Open(rulesFor(cfg, et, zone), append(busy, external...), booked, now, from, to), nil
 }
 

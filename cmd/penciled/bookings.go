@@ -25,6 +25,10 @@ type jsonBooking struct {
 	TimeZone        string `json:"time_zone"`
 	Note            string `json:"note"`
 	Status          string `json:"status"`
+	Street          string `json:"street,omitempty"`
+	City            string `json:"city,omitempty"`
+	PostalCode      string `json:"postal_code,omitempty"`
+	Zone            string `json:"zone,omitempty"`
 	Mail            string `json:"mail,omitempty"`
 	CreatedAt       string `json:"created_at"`
 	UpdatedAt       string `json:"updated_at"`
@@ -38,6 +42,7 @@ func toJSON(b booking.Booking) jsonBooking {
 		ID: b.ID, EventType: b.EventType, Kind: b.Kind, Start: f(b.Start), End: f(b.End),
 		Name: b.Name, Email: b.Email, TimeZone: b.TimeZone, Note: b.Note, Status: b.Status,
 		CreatedAt: f(b.CreatedAt), UpdatedAt: f(b.UpdatedAt),
+		Street: b.Street, City: b.City, PostalCode: b.PostalCode, Zone: b.Zone,
 	}
 }
 
@@ -49,12 +54,16 @@ func cmdBook(gf globalFlags, args []string, stdout, stderr io.Writer) int {
 	fs.StringVar(&r.Email, "email", "", "visitor email")
 	fs.StringVar(&r.TimeZone, "zone", "", "visitor IANA time zone (default: the event type's)")
 	fs.StringVar(&r.Note, "note", "", "note")
+	fs.StringVar(&r.Street, "street", "", "street address (visit types)")
+	fs.StringVar(&r.City, "city", "", "city or town (visit types)")
+	fs.StringVar(&r.PostalCode, "postal", "", "postal code (visit types)")
 	pos, err := parseInterspersed(fs, args)
 	if err != nil {
 		return exitUsage
 	}
 	if len(pos) != 2 {
-		fmt.Fprintln(stderr, "usage: penciled book <type> <start> --name <n> --email <e> [--zone <iana>] [--note <t>] [--json]")
+		fmt.Fprintln(stderr, "usage: penciled book <type> <start> --name <n> --email <e> [--zone <iana>] [--note <t>]\n" +
+			"                     [--street <s> --city <c> --postal <code>] [--json]")
 		return exitUsage
 	}
 	r.Type = pos[0]
@@ -135,8 +144,12 @@ func cmdBookings(gf globalFlags, args []string, stdout, stderr io.Writer) int {
 			if ms.Status == store.MailStatusFailed && ms.Error != "" {
 				mailCol = fmt.Sprintf("failed (%s)", ms.Error)
 			}
-			fmt.Fprintf(tw, "%d\t%s\t%s\t%s\t%s <%s>\t%s\n", b.ID, b.Status, b.EventType,
+			line := fmt.Sprintf("%d\t%s\t%s\t%s\t%s <%s>\t%s", b.ID, b.Status, b.EventType,
 				localSpan(b.Start, b.End, z(b.EventType)), b.Name, b.Email, mailCol)
+			if b.HasAddress() {
+				line += "\t" + b.Address()
+			}
+			fmt.Fprintln(tw, line)
 		}
 		_ = tw.Flush()
 		return exitOK

@@ -20,8 +20,9 @@ type jsonSlot struct {
 }
 
 func cmdSlots(gf globalFlags, args []string, stdout, stderr io.Writer) int {
-	var fromFlag, toFlag string
+	var fromFlag, toFlag, postal string
 	fs := newFlagSet("slots", &gf, stderr)
+	fs.StringVar(&postal, "postal", "", "the visitor's postal code (visit types: area and travel)")
 	fs.BoolVar(&gf.asJSON, "json", gf.asJSON, "JSON output")
 	fs.StringVar(&fromFlag, "from", "", "start date (YYYY-MM-DD)")
 	fs.StringVar(&toFlag, "to", "", "end date (YYYY-MM-DD)")
@@ -30,7 +31,7 @@ func cmdSlots(gf globalFlags, args []string, stdout, stderr io.Writer) int {
 		return exitUsage
 	}
 	if len(pos) != 1 {
-		fmt.Fprintln(stderr, "usage: penciled slots <type> [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--json]")
+		fmt.Fprintln(stderr, "usage: penciled slots <type> [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--postal <code>] [--json]")
 		return exitUsage
 	}
 	now, err := gf.clock()
@@ -64,9 +65,12 @@ func cmdSlots(gf globalFlags, args []string, stdout, stderr io.Writer) int {
 		return exitError
 	}
 	defer done()
-	open, err := svc.Open(ctx, et.Slug, fromUTC, toUTC, now)
+	open, err := svc.OpenFor(ctx, et.Slug, postal, fromUTC, toUTC, now)
 	if err != nil {
 		return fail(stderr, "slots", err)
+	}
+	if et.NeedsAddress && postal == "" {
+		fmt.Fprintf(stderr, "penciled: slots: no --postal given, so travel uses the flat buffer (%d min)\n", int(et.TravelBuffer/time.Minute))
 	}
 	if gf.asJSON {
 		out := make([]jsonSlot, len(open))

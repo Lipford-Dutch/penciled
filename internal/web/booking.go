@@ -161,7 +161,7 @@ func (s *Server) renderBookingPage(
 		now := s.now()
 		pickTZ, pickLoc := resolveZone(reqTZ, tz)
 		to := now.Add(time.Duration(et.HowFarAhead+2) * 24 * time.Hour)
-		open, err := s.svc.Open(r.Context(), et.Slug, now, to, now)
+		open, err := s.svc.OpenForMove(r.Context(), b, now, to, now)
 		if s.paused(w, bizName, "open slots for reschedule "+et.Slug, err) {
 			return
 		}

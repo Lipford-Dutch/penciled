@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -75,10 +76,11 @@ func cmdCheck(gf globalFlags, args []string, stdout, stderr io.Writer) int {
 		return exitError
 	}
 	mailOK := checkMail(dir, cfg, stdout, stderr)
+	dayOK := checkDaySheet(dir, cfg, stdout, stderr)
 	if !calendarsOK {
 		fmt.Fprintln(stderr, "penciled: check: calendar problems (see above)")
 	}
-	if !calendarsOK || !mailOK {
+	if !calendarsOK || !mailOK || !dayOK {
 		return exitError
 	}
 	return exitOK
@@ -172,5 +174,20 @@ func checkMail(dir string, cfg *config.Config, stdout, stderr io.Writer) bool {
 		return true
 	}
 	fmt.Fprintln(stdout, "mail: ok")
+	return true
+}
+
+// checkDaySheet is the day sheet part of `penciled check`: nothing when the
+// page is off, "day sheet: ok", or the problem on stderr and false.
+func checkDaySheet(dir string, cfg *config.Config, stdout, stderr io.Writer) bool {
+	_, err := cfg.Server.DaySheetSecret(dir)
+	switch {
+	case errors.Is(err, config.ErrNoDaySheet):
+		return true
+	case err != nil:
+		fmt.Fprintf(stderr, "day sheet: %v\n", err)
+		return false
+	}
+	fmt.Fprintln(stdout, "day sheet: ok")
 	return true
 }

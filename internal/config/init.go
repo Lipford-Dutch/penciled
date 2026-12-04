@@ -30,9 +30,36 @@ time_zone = "America/New_York"
 # client_secret_file = "secrets/google_client_secret"
 # busy = ["primary"]
 # write = "primary"
+
+# Service area for visits (event types with needs_address = true). Visitors
+# give their postal code first; one outside these codes is told
+# outside_message and books nothing. Codes may be whole codes or prefixes.
+# Replace these sample codes with your own. See docs/service-business.md.
+[service_area]
+postal_codes = ["321"]
+outside_message = "We do not travel to your area yet. Call us and we will see what we can do."
+
+# Zones group postal codes so travel time can differ by area. A code belongs
+# to one zone; the longest matching prefix wins.
+[[service_area.zones]]
+name = "north"
+postal_codes = ["3210"]
+
+[[service_area.zones]]
+name = "south"
+postal_codes = ["3211"]
+
+# Minutes of travel between two zones; one row covers both directions. A
+# zone to itself is 0 minutes. Without a row, a visit type's travel_buffer
+# is used.
+[[service_area.travel]]
+from = "north"
+to = "south"
+minutes = 45
 `
 
-const sampleWindowTypeTOML = `# Service style: arrival windows, each taking a number of jobs.
+const sampleWindowTypeTOML = `# Service style: a visit to the customer's address in a two-hour arrival
+# window, each window taking a number of jobs.
 name = "Estimate visit"
 kind = "window"
 length = "1h"
@@ -41,6 +68,8 @@ buffer_after = "0m"
 minimum_notice = "24h"
 how_far_ahead = "21d"
 daily_cap = 5
+needs_address = true   # ask for the address and check [service_area]
+travel_buffer = "30m"  # travel kept between jobs when the zone table has no answer
 
 [[windows]]
 start = "08:00"

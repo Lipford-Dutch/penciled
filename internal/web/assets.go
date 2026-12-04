@@ -54,13 +54,17 @@ func loadAssets() (*assets, error) {
 			return "/static/" + a.hash + "/" + strings.TrimPrefix(p, "/")
 		},
 	}
-	pages := []string{"index.html", "picker.html", "booking.html", "error.html"}
-	for _, page := range pages {
-		tmpl, err := template.New("layout.html").Funcs(funcs).ParseFS(
-			embeddedFS,
-			"templates/layout.html",
-			"templates/"+page,
-		)
+	// Public pages share layout.html; the owner's day sheet is a page of its
+	// own that defines "layout.html" itself.
+	pages := map[string][]string{
+		"index.html":   {"templates/layout.html", "templates/index.html"},
+		"picker.html":  {"templates/layout.html", "templates/picker.html"},
+		"booking.html": {"templates/layout.html", "templates/booking.html"},
+		"error.html":   {"templates/layout.html", "templates/error.html"},
+		"day.html":     {"templates/day.html"},
+	}
+	for page, files := range pages {
+		tmpl, err := template.New("layout.html").Funcs(funcs).ParseFS(embeddedFS, files...)
 		if err != nil {
 			return nil, fmt.Errorf("parse template %s: %w", page, err)
 		}

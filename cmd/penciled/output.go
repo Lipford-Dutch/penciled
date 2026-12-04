@@ -70,5 +70,9 @@ func zones(gf globalFlags) func(string) *time.Location {
 
 // describe is the one-line text form of a booking.
 func describe(b booking.Booking, zone func(string) *time.Location) string {
-	return fmt.Sprintf("%d: %s %s, %s <%s>", b.ID, b.EventType, localSpan(b.Start, b.End, zone(b.EventType)), b.Name, b.Email)
+	s := fmt.Sprintf("%d: %s %s, %s <%s>", b.ID, b.EventType, localSpan(b.Start, b.End, zone(b.EventType)), b.Name, b.Email)
+	if b.HasAddress() {
+		s += ", " + b.Address()
+	}
+	return s
 }

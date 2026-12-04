@@ -32,6 +32,12 @@
         {{icon "globe"}}
         <span>{{.Picker.TimeZone}}</span>
       </div>
+      {{if and .NeedsAddress .Postal}}
+      <div class="booking-summary__row">
+        {{icon "map-pin"}}
+        <span>{{.Postal}}</span>
+      </div>
+      {{end}}
     </div>
     {{end}}
   </aside>
@@ -44,6 +50,35 @@
     </div>
     {{end}}
 
+    {{if .NeedsAddress}}
+    <div class="area-check" id="area-check">
+      <form class="area-check__form" method="get" action="/{{.EventType.Slug}}">
+        <div class="field{{if .PostalError}} field--error{{end}}">
+          <label for="check-postal">Your postal code</label>
+          <input class="input" id="check-postal" name="postal" type="text" autocomplete="postal-code" maxlength="20" required value="{{.Postal}}"{{if .PostalError}} aria-invalid="true" aria-describedby="err-postal"{{end}}>
+        </div>
+        <button class="button" type="submit">Check</button>
+      </form>
+      {{with .PostalError}}
+      <p class="hint" id="err-postal" role="alert">{{.}}</p>
+      {{end}}
+      {{if .Outside}}
+      <div class="notice notice--attention" role="status">
+        {{icon "ban"}}
+        <span>{{.Outside}}</span>
+      </div>
+      {{else if .ShowPicker}}
+      <div class="notice notice--confirmed" role="status">
+        {{icon "calendar-check"}}
+        <span>We serve {{.Postal}}. Pick a day and arrival window below.</span>
+      </div>
+      {{else if not .PostalError}}
+      <p class="small muted">We visit you at your address. Enter your postal code to see the times we can come.</p>
+      {{end}}
+    </div>
+    {{end}}
+
+    {{if .ShowPicker}}
     <section class="month" aria-label="Choose a date">
       <div class="month__head">
         <h2>{{.Picker.MonthLabel}}</h2>
@@ -147,6 +182,32 @@
         {{end}}
       </div>
 
+      {{if .NeedsAddress}}
+      <div class="field{{if index .FieldErrors "street"}} field--error{{end}}">
+        <label for="visitor-street">Street address</label>
+        <input class="input" id="visitor-street" name="street" type="text" autocomplete="street-address" maxlength="200" required value="{{.Form.Street}}"{{if index .FieldErrors "street"}} aria-invalid="true" aria-describedby="err-street"{{end}}>
+        {{with index .FieldErrors "street"}}
+        <p class="hint" id="err-street" role="alert">{{.}}</p>
+        {{end}}
+      </div>
+
+      <div class="field{{if index .FieldErrors "city"}} field--error{{end}}">
+        <label for="visitor-city">City or town</label>
+        <input class="input" id="visitor-city" name="city" type="text" autocomplete="address-level2" maxlength="100" required value="{{.Form.City}}"{{if index .FieldErrors "city"}} aria-invalid="true" aria-describedby="err-city"{{end}}>
+        {{with index .FieldErrors "city"}}
+        <p class="hint" id="err-city" role="alert">{{.}}</p>
+        {{end}}
+      </div>
+
+      <div class="field{{if index .FieldErrors "postal_code"}} field--error{{end}}">
+        <label for="visitor-postal">Postal code</label>
+        <input class="input" id="visitor-postal" name="postal_code" type="text" autocomplete="postal-code" maxlength="20" required value="{{.Form.PostalCode}}"{{if index .FieldErrors "postal_code"}} aria-invalid="true" aria-describedby="err-postal-code"{{end}}>
+        {{with index .FieldErrors "postal_code"}}
+        <p class="hint" id="err-postal-code" role="alert">{{.}}</p>
+        {{end}}
+      </div>
+      {{end}}
+
       <div class="field{{if index .FieldErrors "note"}} field--error{{end}}">
         <label for="visitor-note">Note (optional)</label>
         <textarea class="input" id="visitor-note" name="note" maxlength="2000"{{if index .FieldErrors "note"}} aria-invalid="true" aria-describedby="err-note"{{end}}>{{.Form.Note}}</textarea>
@@ -159,6 +220,9 @@
     </form>
 
     <form id="change-zone" class="zone-form" method="get" action="/{{.EventType.Slug}}">
+      {{if and .NeedsAddress .Postal}}
+      <input type="hidden" name="postal" value="{{.Postal}}">
+      {{end}}
       {{if .Picker.SelectedDay}}
       <input type="hidden" name="day" value="{{.Picker.SelectedDay}}">
       {{else if .Picker.MonthParam}}
@@ -174,6 +238,7 @@
       </div>
       <button class="button" type="submit">Change time zone</button>
     </form>
+    {{end}}
   </div>
 </main>
 {{end}}

@@ -169,3 +169,24 @@ func TestDaySheetSecret(t *testing.T) {
 		t.Errorf("ok: %q %v", v, err)
 	}
 }
+
+func TestInitSampleServiceSetup(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "fresh")
+	if err := Init(dir); err != nil {
+		t.Fatal(err)
+	}
+	cfg, et, err := LoadType(dir, "estimate-visit")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !et.NeedsAddress || et.Kind != "window" || et.Windows[0].End-et.Windows[0].Start != 120 {
+		t.Errorf("sample visit = %+v", et)
+	}
+	a := cfg.Service
+	if len(a.Zones) != 2 || !a.Covers("32101") || a.Covers("90210") {
+		t.Errorf("sample area = %+v", a)
+	}
+	if d, ok := a.TravelTime(a.ZoneOf("32101"), a.ZoneOf("32110")); !ok || d != 45*time.Minute {
+		t.Errorf("sample travel = %v %v", d, ok)
+	}
+}
