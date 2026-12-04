@@ -10,6 +10,12 @@ import (
 
 type rawConfig struct {
 	Business rawBusiness `toml:"business"`
+	Server   rawServer   `toml:"server"`
+}
+
+type rawServer struct {
+	Addr    string `toml:"addr"`
+	BaseURL string `toml:"base_url"`
 }
 
 type rawBusiness struct {
@@ -71,6 +77,8 @@ func loadConfigFile(path, rel string) (*Config, []FieldError) {
 	if msg != "" {
 		errs = append(errs, FieldError{File: rel, Key: "business.time_zone", Msg: msg})
 	}
+	server, serverErrs := parseServer(rel, raw.Server)
+	errs = append(errs, serverErrs...)
 	if len(errs) > 0 {
 		return nil, errs
 	}
@@ -80,6 +88,7 @@ func loadConfigFile(path, rel string) (*Config, []FieldError) {
 			TimeZone: raw.Business.TimeZone,
 			Location: loc,
 		},
+		Server: server,
 	}, nil
 }
 

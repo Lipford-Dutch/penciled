@@ -27,6 +27,14 @@ func DataDir(flagVal string) string {
 // Config holds the parsed business configuration from config.toml.
 type Config struct {
 	Business Business
+	Server   Server
+}
+
+// Server holds the [server] table from config.toml. Both fields always hold
+// a value after Load: the file's or the default.
+type Server struct {
+	Addr    string // listen address, host:port
+	BaseURL string // absolute http(s) URL without a trailing slash
 }
 
 // Business holds the [business] table from config.toml.
