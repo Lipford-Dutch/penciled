@@ -1,0 +1,205 @@
+{{define "content"}}
+<main class="confirmation{{if not .IsConfirmed}} confirmation--cancelled{{end}}">
+  {{if .BusinessName}}
+  <div class="booking__business">{{.BusinessName}}</div>
+  {{end}}
+
+  {{if .IsConfirmed}}
+    {{if .ShowResched}}
+    <h1>{{icon "calendar-clock"}} Reschedule booking</h1>
+    {{else}}
+    <h1>{{icon "calendar-check"}} You are booked</h1>
+    {{end}}
+    <div>
+      <span class="status status--confirmed">{{icon "calendar-check"}} Confirmed</span>
+    </div>
+    <p>{{.Promise}}</p>
+  {{else}}
+    <h1>{{icon "calendar-x"}} Booking cancelled</h1>
+    <div>
+      <span class="status status--cancelled">{{icon "calendar-x"}} Cancelled</span>
+    </div>
+    <p>This booking has been cancelled and the time has been released.</p>
+  {{end}}
+
+  {{if .BannerError}}
+  <div class="notice notice--danger" role="alert">
+    {{icon "circle-alert"}}
+    <span>{{.BannerError}}</span>
+  </div>
+  {{end}}
+
+  {{if not .ShowResched}}
+  <div class="summary">
+    <div class="summary__when">{{.DateLabel}} · {{.TimeLabel}}</div>
+    <div class="summary__row">
+      {{if .IsWindow}}{{icon "calendar-clock"}}{{else}}{{icon "clock"}}{{end}}
+      <span>{{.EventName}}{{if .LengthLabel}} · {{.LengthLabel}}{{if .IsWindow}} on site{{end}}{{end}}</span>
+    </div>
+    <div class="summary__row">
+      {{icon "globe"}}
+      <span>Times are shown in {{.TimeZone}}.</span>
+    </div>
+    <div class="summary__row">
+      <span>{{.Booking.Name}} ({{.Booking.Email}})</span>
+    </div>
+    {{if .Booking.Note}}
+    <div class="summary__row">
+      <span>Note: {{.Booking.Note}}</span>
+    </div>
+    {{end}}
+  </div>
+  {{end}}
+
+  {{if .IsConfirmed}}
+    {{if .ShowCancel}}
+    <div class="cancel-confirm" role="region" aria-label="Cancel booking confirmation">
+      <h3>Cancel this booking</h3>
+      <p class="small">You are cancelling {{.EventName}} on {{.DateLabel}} ({{.TimeLabel}}). We will release this time.</p>
+      <div class="cancel-confirm__actions">
+        <form method="post" action="/b/{{.Token}}/cancel">
+          <button class="button button--danger" type="submit">Confirm cancellation</button>
+        </form>
+        <a class="button button--quiet" href="/b/{{.Token}}">Keep booking</a>
+      </div>
+    </div>
+    {{else if .ShowResched}}
+    <div class="reschedule-compare" aria-label="Current booking time">
+      <div class="reschedule-compare__item reschedule-compare__item--old">
+        <span class="reschedule-compare__label">Current time</span>
+        <span>{{.DateLabel}}</span>
+        <span class="time">{{.TimeLabel}}</span>
+        <span class="small">{{.TimeZone}}</span>
+      </div>
+      <div class="reschedule-compare__item reschedule-compare__item--new">
+        <span class="reschedule-compare__label">New time</span>
+        {{if .Picker.SelectedDayLabel}}
+        <span>{{.Picker.SelectedDayLabel}}</span>
+        {{else}}
+        <span>Pick a day below</span>
+        {{end}}
+        <span class="small">{{.Picker.TimeZone}}</span>
+      </div>
+    </div>
+
+    <section class="month" aria-label="Choose a new date">
+      <div class="month__head">
+        <h2>{{.Picker.MonthLabel}}</h2>
+        <div class="month__nav">
+          {{if .Picker.PrevMonthHref}}
+          <a class="button button--small button--quiet" href="{{.Picker.PrevMonthHref}}" aria-label="Previous month">{{icon "chevron-left"}}</a>
+          {{else}}
+          <button class="button button--small button--quiet" type="button" disabled aria-label="Previous month">{{icon "chevron-left"}}</button>
+          {{end}}
+          {{if .Picker.NextMonthHref}}
+          <a class="button button--small button--quiet" href="{{.Picker.NextMonthHref}}" aria-label="Next month">{{icon "chevron-right"}}</a>
+          {{else}}
+          <button class="button button--small button--quiet" type="button" disabled aria-label="Next month">{{icon "chevron-right"}}</button>
+          {{end}}
+        </div>
+      </div>
+
+      <div class="month__grid" role="grid" aria-label="{{.Picker.MonthLabel}}">
+        <span class="month__weekday" aria-hidden="true">Mon</span>
+        <span class="month__weekday" aria-hidden="true">Tue</span>
+        <span class="month__weekday" aria-hidden="true">Wed</span>
+        <span class="month__weekday" aria-hidden="true">Thu</span>
+        <span class="month__weekday" aria-hidden="true">Fri</span>
+        <span class="month__weekday" aria-hidden="true">Sat</span>
+        <span class="month__weekday" aria-hidden="true">Sun</span>
+
+        {{range .Picker.Days}}
+          {{if .Blank}}
+          <span aria-hidden="true"></span>
+          {{else if .HasOpen}}
+          <a class="day day--open{{if .IsToday}} day--today{{end}}" href="{{.Href}}"{{if .Selected}} aria-current="date"{{end}} aria-label="{{.AriaLabel}}">{{.Number}}</a>
+          {{else}}
+          <span class="day{{if .IsToday}} day--today{{end}}" aria-label="{{.AriaLabel}}">{{.Number}}</span>
+          {{end}}
+        {{end}}
+      </div>
+
+      {{if not .Picker.MonthHasOpen}}
+      <div class="month-empty">
+        <span>No openings in {{.Picker.MonthLabel}}.</span>
+        {{if .Picker.NextAvailableHref}}
+        <a class="month-empty__next" href="{{.Picker.NextAvailableHref}}">Next available: {{.Picker.NextAvailableText}}</a>
+        {{end}}
+      </div>
+      {{end}}
+    </section>
+
+    <form class="form" method="post" action="/b/{{.Token}}/reschedule">
+      <input type="hidden" name="tz" value="{{.Picker.TimeZone}}">
+      <input type="hidden" name="day" value="{{.Picker.SelectedDay}}">
+
+      <div id="slots">
+        {{if .Picker.SelectedDayLabel}}
+        <div class="slots__head">{{.Picker.SelectedDayLabel}}</div>
+        {{end}}
+
+        {{if .Picker.Slots}}
+        <fieldset class="slots{{if .IsWindow}} windows{{end}}">
+          <legend>{{if .IsWindow}}New arrival window{{else}}New time{{end}}</legend>
+          {{range .Picker.Slots}}
+          <label class="slot{{if $.IsWindow}} window{{end}}">
+            <input type="radio" name="start" value="{{.Value}}"{{if .Checked}} checked{{end}}>
+            {{if $.IsWindow}}
+            <span>{{.Label}} <em>{{.CapacityNote}}</em></span>
+            {{else}}
+            <span>{{.Label}}</span>
+            {{end}}
+          </label>
+          {{end}}
+        </fieldset>
+        {{else}}
+        <p class="small muted">No open times on this day. Pick another day above.</p>
+        {{end}}
+
+        <div class="zone-note">
+          {{icon "globe"}}
+          <span>Times are shown in {{.Picker.TimeZone}}.</span>
+          <a href="#change-zone">Change</a>
+        </div>
+      </div>
+
+      <div class="confirmation__actions">
+        <button class="button button--primary" type="submit">Confirm new time</button>
+        <a class="button button--quiet" href="/b/{{.Token}}">Keep current time</a>
+      </div>
+    </form>
+
+    <form id="change-zone" class="zone-form" method="get" action="/b/{{.Token}}">
+      <input type="hidden" name="action" value="reschedule">
+      {{if .Picker.SelectedDay}}
+      <input type="hidden" name="day" value="{{.Picker.SelectedDay}}">
+      {{end}}
+      <div class="field">
+        <label for="tz-select">Time zone</label>
+        <select class="input" id="tz-select" name="tz">
+          {{range .Picker.ZoneOptions}}
+          <option value="{{.}}"{{if eq . $.Picker.TimeZone}} selected{{end}}>{{.}}</option>
+          {{end}}
+        </select>
+      </div>
+      <button class="button" type="submit">Change time zone</button>
+    </form>
+    {{else}}
+    <div class="confirmation__actions">
+      {{if .CanReschedule}}
+      <a class="button" href="/b/{{.Token}}?action=reschedule">Reschedule</a>
+      {{end}}
+      <a class="button button--quiet" href="/b/{{.Token}}?action=cancel">Cancel booking</a>
+    </div>
+    {{end}}
+  {{else}}
+    <div class="confirmation__actions">
+      {{if .CanRebook}}
+      <a class="button button--primary" href="/{{.Booking.EventType}}">Book another time</a>
+      {{else}}
+      <a class="button button--primary" href="/">See all services</a>
+      {{end}}
+    </div>
+  {{end}}
+</main>
+{{end}}

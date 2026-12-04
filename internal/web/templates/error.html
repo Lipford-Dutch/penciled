@@ -1,0 +1,12 @@
+{{define "content"}}
+<main class="confirmation confirmation--error">
+  {{if .BusinessName}}
+  <div class="booking__business">{{.BusinessName}}</div>
+  {{end}}
+  <h1>{{icon "circle-alert"}} {{.Heading}}</h1>
+  <p>{{.Message}}</p>
+  <div class="confirmation__actions">
+    <a class="button" href="/">See all services</a>
+  </div>
+</main>
+{{end}}
