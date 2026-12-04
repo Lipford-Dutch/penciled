@@ -38,6 +38,7 @@ base_url = "https://book.example.com"
 |---|---|---|---|
 | `server.addr` | no | `"127.0.0.1:8080"` | Listen address, `host:port`. |
 | `server.base_url` | no | `http://<addr>` | The public address of the booking pages: an absolute `http` or `https` URL with no trailing slash, query or fragment. A path is allowed (`https://example.com/book`). When `addr` has no host or `0.0.0.0`, the default uses `localhost`. |
+| `server.day_sheet_secret_file` / `day_sheet_secret_env` | no | — | The secret in the address of the owner's day sheet page, `<base_url>/day/<secret>`, as a [secret reference](#secrets) of at least 24 characters. Unset, the page is off and answers 404 like any unknown page. `penciled day --link` prints the address; `penciled check` reports `day sheet: ok` or the problem. |
 
 ### `[calendar]` (optional)
 
@@ -102,6 +103,47 @@ reports them on `/healthz`; see [operations.md](operations.md).
 The Google sign-in made by `penciled connect google` is stored in
 `secrets/google-token.json` (mode 600, folder 700). It never appears in this
 file or in the database.
+
+### `[service_area]` (optional)
+
+Where the business goes for visits: event types with `needs_address = true`.
+A visitor gives their postal code before any time is shown; a code outside
+the area is told `outside_message` and nothing can be booked. Zones and a
+travel table set the travel time kept between jobs. Nothing is looked up from
+a map or geocoding service: the codes and minutes are the ones you write.
+See [service-business.md](service-business.md) for a walk-through.
+
+```toml
+[service_area]
+postal_codes = ["321", "32204"]
+outside_message = "We do not travel to that area yet. Call us on 555 0142."
+
+[[service_area.zones]]
+name = "north"
+postal_codes = ["3210"]
+
+[[service_area.zones]]
+name = "south"
+postal_codes = ["3211", "32204"]
+
+[[service_area.travel]]
+from = "north"
+to = "south"
+minutes = 45
+```
+
+| Key | Required | Default | Description |
+|---|---|---|---|
+| `service_area.postal_codes` | no | `[]` | Codes or prefixes served. `"321"` covers every code starting `321`. Empty or absent means no limit. |
+| `service_area.outside_message` | no | "We do not travel to your area yet. Please get in touch with us directly." | What a visitor outside the area is told, on the page and by `penciled book`. One line, at most 500 characters. |
+| `service_area.zones[].name` | yes | — | A short unique name matching `[a-z0-9][a-z0-9-]*`. |
+| `service_area.zones[].postal_codes` | yes | — | Codes or prefixes in the zone. A code or prefix belongs to one zone only; when prefixes of different zones match, the longest wins. A code in no zone is still served if `postal_codes` covers it; travel to it uses the flat `travel_buffer`. |
+| `service_area.travel[].from`, `to` | yes | — | Two zone names. One row covers both directions. |
+| `service_area.travel[].minutes` | yes | — | Travel minutes between them, `0` to `1440`. A zone to itself is `0` unless a row says otherwise. |
+
+Postal codes are compared after upper-casing and removing spaces and hyphens,
+so `sw1a 1aa` matches `SW1A1AA`, and `32159-1234` matches the prefix `32159`.
+A code is letters and digits only, at most 12 after that.
 
 ### Secrets
 
@@ -182,6 +224,24 @@ The file name without `.toml` is the event type's slug and URL path. It must mat
 | `daily_cap` | no | `0` | Maximum bookings per local day (`0` = no cap). |
 | `time_zone` | no | `business.time_zone` | Optional IANA time zone override for this event type. |
 | `enabled` | no | `true` | Set to `false` to pause an event type without deleting its file. |
+| `needs_address` | no | `false` | A visit to the customer's address: the page asks for the postal code first and checks it against `[service_area]`, the booking takes street, city and postal code, and travel time is kept around the job. |
+| `travel_buffer` | no | `"0m"` | `needs_address` only. Travel kept between this visit and another when the zone table has no answer (either zone unknown, or no row), in whole minutes. |
+
+#### Travel time
+
+For a visit, the travel between two jobs is the zone table's minutes when
+both postal codes are in zones with a row (or the same zone), otherwise the
+`travel_buffer` of the event type being booked. Meetings (no address) take no
+travel. Visits of every event type count, each with its own length.
+
+- **Exact times:** the gap between two jobs is at least the buffers plus the
+  travel between them, in both directions.
+- **Arrival windows**, worst case: a job in an earlier window may arrive at
+  the very end of its window, so it is clear at its window end plus its
+  length. Add the travel; the later window is offered only if that moment
+  is before the later window's end. The same holds the other way round for
+  a job already booked in a later window. Jobs in the same window do not add
+  travel to each other: the window's capacity governs them.
 
 ### `[hours]`
 
@@ -216,10 +276,11 @@ capacity = 2
 Bookings are not settings: they live in `<data>/penciled.db` (SQLite, with
 `penciled.db-wal` and `penciled.db-shm` beside it while in use). It is created on
 first use; deleting it removes every booking and the next command starts empty.
-The database also caches calendar busy time and records which calendar event
-belongs to which booking. After deleting it, run `penciled sync` before
+The database also caches calendar busy time, records which calendar event
+belongs to which booking, and keeps a visit's address with the zone its postal
+code was in when it was booked (moving the booking keeps both). After deleting it, run `penciled sync` before
 bookings are taken again.
 
 ## Testing Aid
 
-`slots`, `book`, `bookings`, `cancel`, `reschedule`, `serve`, `sync` and `check` accept `--now <RFC3339>` (for example `--now 2027-03-01T12:00:00Z`) to pin the clock for deterministic testing and goldens. It sets the minimum-notice and horizon reference, what counts as upcoming, the stored created and updated times, the calendar sync window and the ages `check` reports.
+`slots`, `book`, `bookings`, `cancel`, `reschedule`, `serve`, `sync`, `check` and `day` accept `--now <RFC3339>` (for example `--now 2027-03-01T12:00:00Z`) to pin the clock for deterministic testing and goldens. It sets the minimum-notice and horizon reference, what counts as upcoming, the stored created and updated times, the calendar sync window and the ages `check` reports.
