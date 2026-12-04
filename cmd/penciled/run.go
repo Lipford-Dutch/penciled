@@ -43,6 +43,7 @@ commands:
                               and travel
   admin password              set or reset the owner password and sign out all sessions
   check                       validate config, event types, calendar and SMTP settings
+  healthcheck [--url <url>]   GET /healthz of the running server; exit 0 when it answers 200
   version                     print the version
   help                        show this help
 
@@ -120,6 +121,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return cmdDay(gf, rest, stdout, stderr)
 	case cmd == "admin":
 		return cmdAdmin(gf, rest, stdout, stderr)
+	case cmd == "healthcheck":
+		return cmdHealthcheck(gf, rest, stdout, stderr)
 	case planned[cmd]:
 		fmt.Fprintf(stderr, "penciled: %s: not implemented yet\n", cmd)
 		return exitError

@@ -59,6 +59,9 @@ func cmdServe(gf globalFlags, args []string, stdout, stderr io.Writer) int {
 // shuts down gracefully when ctx is cancelled.
 func serve(ctx context.Context, addrFlag, dataDir string, nowFn func() time.Time, stderr io.Writer, onReady func(addr string)) error {
 	dir := config.DataDir(dataDir)
+	if err := ensureStarterConfig(dir, stderr); err != nil {
+		return err
+	}
 	cfg, _, err := config.Load(dir)
 	if err != nil {
 		return err
