@@ -193,6 +193,7 @@ func (s *Server) renderPicker(
 			Postal:        postal,
 			Zone:          tz,
 			Loc:           loc,
+			TimeFormat:    cfg.Business.TimeFormat,
 			Now:           now,
 		})
 	}

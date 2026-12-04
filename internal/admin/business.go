@@ -1,0 +1,230 @@
+package admin
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/Lipford-Dutch/penciled/internal/config"
+	"github.com/Lipford-Dutch/penciled/internal/web"
+)
+
+type zoneFormRow struct {
+	Name  string
+	Codes string
+}
+
+type travelRow struct {
+	From    string
+	To      string
+	Minutes string
+}
+
+type businessFormData struct {
+	shellData
+	FileHash       string
+	BusinessName   string
+	TimeZone       string
+	TimeFormat     string
+	ZonesList      []string
+	PostalCodes    string
+	OutsideMessage string
+	ServiceZones   []zoneFormRow
+	TravelRows     []travelRow
+	StaleConflict  bool
+	CurrentOnDisk  string
+}
+
+func (h *Handler) handleBusinessGet(w http.ResponseWriter, r *http.Request) {
+	cfg, err := config.LoadConfig(h.svc.DataDir)
+	if err != nil {
+		h.renderAuthError(w, http.StatusInternalServerError, "Could not load config", err.Error())
+		return
+	}
+	fh, _ := config.ConfigHash(h.svc.DataDir)
+	d := configToBusinessForm(h.newShell(r, "Business settings", "settings"), cfg, fh)
+	if r.URL.Query().Get("saved") == "1" {
+		d.Flash = "Business settings saved to config.toml."
+	}
+	h.render(w, http.StatusOK, "business.html", d)
+}
+
+func (h *Handler) handleBusinessPost(w http.ResponseWriter, r *http.Request) {
+	cfg, err := config.LoadConfig(h.svc.DataDir)
+	if err != nil {
+		h.renderAuthError(w, http.StatusInternalServerError, "Could not load config", err.Error())
+		return
+	}
+	d := parseBusinessForm(r, h.newShell(r, "Business settings", "settings"))
+
+	switch r.FormValue("action") {
+	case "add_zone":
+		d.ServiceZones = append(d.ServiceZones, zoneFormRow{})
+		h.render(w, http.StatusOK, "business.html", d)
+		return
+	case "add_travel":
+		d.TravelRows = append(d.TravelRows, travelRow{})
+		h.render(w, http.StatusOK, "business.html", d)
+		return
+	}
+
+	nextCfg := *cfg
+	nextCfg.Business.Name = d.BusinessName
+	nextCfg.Business.TimeZone = d.TimeZone
+	nextCfg.Business.TimeFormat = d.TimeFormat
+
+	area := config.ServiceArea{
+		PostalCodes:    splitCodes(d.PostalCodes),
+		OutsideMessage: d.OutsideMessage,
+	}
+	for _, zr := range d.ServiceZones {
+		if zr.Name == "" && zr.Codes == "" {
+			continue
+		}
+		area.Zones = append(area.Zones, config.Zone{
+			Name:        zr.Name,
+			PostalCodes: splitCodes(zr.Codes),
+		})
+	}
+	for i, tr := range d.TravelRows {
+		if tr.From == "" && tr.To == "" && tr.Minutes == "" {
+			continue
+		}
+		mins, err := strconv.Atoi(tr.Minutes)
+		if err != nil {
+			d.Error = fmt.Sprintf("service_area.travel[%d].minutes: must be a whole number of minutes", i)
+			h.render(w, http.StatusBadRequest, "business.html", d)
+			return
+		}
+		area.Travel = append(area.Travel, config.TravelEntry{
+			From:    tr.From,
+			To:      tr.To,
+			Minutes: mins,
+		})
+	}
+	nextCfg.Service = area
+
+	_, err = config.SaveConfig(h.svc.DataDir, &nextCfg, d.FileHash)
+	if errors.Is(err, config.ErrStale) {
+		freshHash, _ := config.ConfigHash(h.svc.DataDir)
+		d.FileHash = freshHash
+		d.StaleConflict = true
+		if cur, lerr := config.LoadConfig(h.svc.DataDir); lerr == nil {
+			d.CurrentOnDisk = string(config.FormatConfig(cur))
+		}
+		d.Error = "config.toml changed on disk since you opened this page. Review the current file below and save again to overwrite it."
+		h.render(w, http.StatusConflict, "business.html", d)
+		return
+	}
+	if err != nil {
+		d.Error = err.Error()
+		h.render(w, http.StatusBadRequest, "business.html", d)
+		return
+	}
+	http.Redirect(w, r, "/admin/business?saved=1", http.StatusSeeOther)
+}
+
+func configToBusinessForm(sh shellData, cfg *config.Config, hash string) businessFormData {
+	sz := make([]zoneFormRow, 0, len(cfg.Service.Zones))
+	for _, z := range cfg.Service.Zones {
+		sz = append(sz, zoneFormRow{
+			Name:  z.Name,
+			Codes: strings.Join(z.PostalCodes, ", "),
+		})
+	}
+	tr := make([]travelRow, 0, len(cfg.Service.Travel))
+	for _, t := range cfg.Service.Travel {
+		tr = append(tr, travelRow{
+			From:    t.From,
+			To:      t.To,
+			Minutes: strconv.Itoa(t.Minutes),
+		})
+	}
+	return businessFormData{
+		shellData:      sh,
+		FileHash:       hash,
+		BusinessName:   cfg.Business.Name,
+		TimeZone:       cfg.Business.TimeZone,
+		TimeFormat:     cfg.Business.TimeFormat,
+		ZonesList:      web.ZoneOptions(cfg.Business.TimeZone),
+		PostalCodes:    strings.Join(cfg.Service.PostalCodes, ", "),
+		OutsideMessage: cfg.Service.OutsideMessage,
+		ServiceZones:   sz,
+		TravelRows:     tr,
+	}
+}
+
+func parseBusinessForm(r *http.Request, sh shellData) businessFormData {
+	tz := strings.TrimSpace(r.FormValue("time_zone"))
+	tf := strings.TrimSpace(r.FormValue("time_format"))
+	if tf == "" {
+		tf = config.TimeFormat24h
+	}
+
+	zNames := r.Form["zone_name"]
+	zCodes := r.Form["zone_codes"]
+	zn := len(zNames)
+	if len(zCodes) > zn {
+		zn = len(zCodes)
+	}
+	var sz []zoneFormRow
+	for i := 0; i < zn; i++ {
+		row := zoneFormRow{
+			Name:  strings.TrimSpace(sliceAt(zNames, i)),
+			Codes: strings.TrimSpace(sliceAt(zCodes, i)),
+		}
+		if row.Name != "" || row.Codes != "" {
+			sz = append(sz, row)
+		}
+	}
+
+	tFrom := r.Form["travel_from"]
+	tTo := r.Form["travel_to"]
+	tMin := r.Form["travel_minutes"]
+	tn := len(tFrom)
+	if len(tTo) > tn {
+		tn = len(tTo)
+	}
+	if len(tMin) > tn {
+		tn = len(tMin)
+	}
+	var tr []travelRow
+	for i := 0; i < tn; i++ {
+		row := travelRow{
+			From:    strings.TrimSpace(sliceAt(tFrom, i)),
+			To:      strings.TrimSpace(sliceAt(tTo, i)),
+			Minutes: strings.TrimSpace(sliceAt(tMin, i)),
+		}
+		if row.From != "" || row.To != "" || row.Minutes != "" {
+			tr = append(tr, row)
+		}
+	}
+
+	return businessFormData{
+		shellData:      sh,
+		FileHash:       r.FormValue("file_hash"),
+		BusinessName:   strings.TrimSpace(r.FormValue("business_name")),
+		TimeZone:       tz,
+		TimeFormat:     tf,
+		ZonesList:      web.ZoneOptions(tz),
+		PostalCodes:    strings.TrimSpace(r.FormValue("postal_codes")),
+		OutsideMessage: strings.TrimSpace(r.FormValue("outside_message")),
+		ServiceZones:   sz,
+		TravelRows:     tr,
+	}
+}
+
+func splitCodes(s string) []string {
+	var out []string
+	for _, part := range strings.FieldsFunc(s, func(r rune) bool {
+		return r == ',' || r == '\n' || r == '\r' || r == ';'
+	}) {
+		p := strings.TrimSpace(part)
+		if p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}

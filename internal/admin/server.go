@@ -137,7 +137,7 @@ func (h *Handler) loadTemplates() error {
 		}
 		h.templates[p] = t
 	}
-	shellPages := []string{"dashboard.html", "password.html"}
+	shellPages := []string{"dashboard.html", "password.html", "types.html", "type_form.html", "business.html"}
 	for _, p := range shellPages {
 		t, err := template.New("layout.html").Funcs(funcs).ParseFS(templateFS, "templates/layout.html", "templates/"+p)
 		if err != nil {
@@ -164,6 +164,14 @@ func (h *Handler) registerRoutes() {
 	h.addRoute("POST", "/admin/sign-out", false, h.handleSignOut)
 	h.addRoute("GET", "/admin/password", false, h.handlePasswordGet)
 	h.addRoute("POST", "/admin/password", false, h.handlePasswordPost)
+	h.addRoute("GET", "/admin/event-types", false, h.handleTypesList)
+	h.addRoute("GET", "/admin/event-types/new", false, h.handleTypeNewGet)
+	h.addRoute("POST", "/admin/event-types", false, h.handleTypeCreatePost)
+	h.addRoute("GET", "/admin/event-types/{slug}", false, h.handleTypeEditGet)
+	h.addRoute("POST", "/admin/event-types/{slug}", false, h.handleTypeEditPost)
+	h.addRoute("POST", "/admin/event-types/{slug}/toggle", false, h.handleTypeTogglePost)
+	h.addRoute("GET", "/admin/business", false, h.handleBusinessGet)
+	h.addRoute("POST", "/admin/business", false, h.handleBusinessPost)
 }
 
 // RegisteredRoutes returns every route registered on the admin handler.

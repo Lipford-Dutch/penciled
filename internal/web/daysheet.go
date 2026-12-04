@@ -88,7 +88,7 @@ func (s *Server) renderDaySheet(w http.ResponseWriter, r *http.Request, base str
 		Title:        "Day sheet " + sheet.Date.Format("2006-01-02") + " — " + cfg.Business.Name,
 		BusinessName: cfg.Business.Name,
 		DateLabel:    formatDateLong(sheet.Date),
-		Summary:      daySummary(sheet),
+		Summary:      daySummary(sheet, cfg.Business.TimeFormat),
 		TimeZone:     sheet.Location.String(),
 		PrevHref:     link(sheet.Date.AddDate(0, 0, -1)),
 		TodayHref:    base,
@@ -99,9 +99,9 @@ func (s *Server) renderDaySheet(w http.ResponseWriter, r *http.Request, base str
 			data.Items = append(data.Items, dayItem{IsTravel: true, TravelText: travelText(j)})
 		}
 		st, en := j.Start.In(sheet.Location), j.End.In(sheet.Location)
-		when := formatClock(st) + " to " + formatClock(en)
+		when := formatClock(st, cfg.Business.TimeFormat) + " to " + formatClock(en, cfg.Business.TimeFormat)
 		if j.Kind != "window" {
-			when = formatClock(st)
+			when = formatClock(st, cfg.Business.TimeFormat)
 		}
 		data.Items = append(data.Items, dayItem{When: when, Name: j.Name, EventName: j.EventName,
 			Email: j.Email, Address: j.Address(), Note: j.Note})
@@ -121,23 +121,23 @@ func travelText(j booking.DayJob) string {
 }
 
 // daySummary is "3 jobs · 8:00 to 15:00", from the first start to the last end.
-func daySummary(sheet booking.DaySheet) string {
+func daySummary(sheet booking.DaySheet, timeFormat string) string {
 	n := len(sheet.Jobs)
 	switch n {
 	case 0:
 		return "No jobs"
 	case 1:
-		return "1 job · " + span(sheet)
+		return "1 job · " + span(sheet, timeFormat)
 	}
-	return fmt.Sprintf("%d jobs · %s", n, span(sheet))
+	return fmt.Sprintf("%d jobs · %s", n, span(sheet, timeFormat))
 }
 
-func span(sheet booking.DaySheet) string {
+func span(sheet booking.DaySheet, timeFormat string) string {
 	first, last := sheet.Jobs[0].Start, sheet.Jobs[0].End
 	for _, j := range sheet.Jobs {
 		if j.End.After(last) {
 			last = j.End
 		}
 	}
-	return formatClock(first.In(sheet.Location)) + " to " + formatClock(last.In(sheet.Location))
+	return formatClock(first.In(sheet.Location), timeFormat) + " to " + formatClock(last.In(sheet.Location), timeFormat)
 }

@@ -59,6 +59,7 @@ type pickerParams struct {
 	Postal        string // the visitor's checked postal code, carried in links
 	Zone          string
 	Loc           *time.Location
+	TimeFormat    string
 	Now           time.Time
 }
 
@@ -212,14 +213,14 @@ func buildPicker(et *config.EventType, open []slots.Slot, p pickerParams) picker
 				Checked: val == p.SelectedStart,
 			}
 			if et.Kind == "window" {
-				opt.Label = formatWindow(st, en)
+				opt.Label = formatWindow(st, en, p.TimeFormat)
 				if sl.CapacityLeft == 1 {
 					opt.CapacityNote = "1 spot left"
 				} else {
 					opt.CapacityNote = fmt.Sprintf("%d spots left", sl.CapacityLeft)
 				}
 			} else {
-				opt.Label = formatClock(st)
+				opt.Label = formatClock(st, p.TimeFormat)
 			}
 			if opt.Checked {
 				pv.SelectedSlotText = opt.Label

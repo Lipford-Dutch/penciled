@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Lipford-Dutch/penciled/internal/booking"
+	"github.com/Lipford-Dutch/penciled/internal/config"
 )
 
 // Kind identifies the booking lifecycle email.
@@ -37,6 +38,7 @@ type RenderInput struct {
 	EventName    string
 	BusinessName string
 	BusinessZone string
+	TimeFormat   string // "24h" (default) or "12h"
 	BaseURL      string
 }
 
@@ -72,18 +74,21 @@ func FormatDate(t time.Time, loc *time.Location) string {
 	return t.In(loc).Format("Monday, January 2, 2006")
 }
 
-// formatClock formats t in loc as "8:00" or "14:30" (no leading zero on single-digit hours).
-func formatClock(t time.Time, loc *time.Location) string {
-	lt := t.In(loc)
-	return fmt.Sprintf("%d:%02d", lt.Hour(), lt.Minute())
+// formatClock formats t in loc according to timeFormat ("12h" or "24h").
+func formatClock(t time.Time, loc *time.Location, timeFormat string) string {
+	return config.FormatClock(t.In(loc), timeFormat)
 }
 
 // FormatBookingTime formats the booking's time or arrival window in zoneName.
 // Windows always say the full window ("between 8:00 and 10:00 on ..."); exact
 // slots say "8:00 to 8:30 on ...". The zone is always named.
 func FormatBookingTime(b booking.Booking, zoneName string, loc *time.Location) string {
-	startStr := formatClock(b.Start, loc)
-	endStr := formatClock(b.End, loc)
+	return formatBookingTime(b, zoneName, loc, config.TimeFormat24h)
+}
+
+func formatBookingTime(b booking.Booking, zoneName string, loc *time.Location, timeFormat string) string {
+	startStr := formatClock(b.Start, loc, timeFormat)
+	endStr := formatClock(b.End, loc, timeFormat)
 	dateStr := FormatDate(b.Start, loc)
 	if b.Kind == "window" {
 		return fmt.Sprintf("between %s and %s on %s (%s)", startStr, endStr, dateStr, zoneName)
@@ -114,7 +119,7 @@ func Render(in RenderInput) (Rendered, error) {
 	zoneName, loc := resolveZone(zoneName, in.BusinessZone)
 
 	dateStr := FormatDate(in.Booking.Start, loc)
-	span := FormatBookingTime(in.Booking, zoneName, loc)
+	span := formatBookingTime(in.Booking, zoneName, loc, in.TimeFormat)
 
 	var timeLine string
 	if in.Booking.Kind == "window" {
@@ -129,7 +134,7 @@ func Render(in RenderInput) (Rendered, error) {
 
 	var oldTimeLine string
 	if in.Kind == KindReschedule && in.OldBooking != nil {
-		oldTimeLine = FormatBookingTime(*in.OldBooking, zoneName, loc)
+		oldTimeLine = formatBookingTime(*in.OldBooking, zoneName, loc, in.TimeFormat)
 	}
 
 	d := tmplData{

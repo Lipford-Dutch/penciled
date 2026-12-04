@@ -154,6 +154,7 @@ func (n *Notifier) sendOne(
 		EventName:    eventName,
 		BusinessName: cfg.Business.Name,
 		BusinessZone: cfg.Business.TimeZone,
+		TimeFormat:   cfg.Business.TimeFormat,
 		BaseURL:      cfg.Server.BaseURL,
 	})
 	if err != nil {
