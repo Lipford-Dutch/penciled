@@ -45,6 +45,7 @@ type Rules struct {
 	Enabled       bool
 	Hours         [7][]TimeRange // indexed by time.Weekday (Sunday=0..Saturday=6)
 	Windows       []WindowRule
+	Travel        *Travel // nil: not a visit to an address, no travel time
 }
 
 // Interval is a half-open UTC time interval [Start, End).
@@ -53,10 +54,17 @@ type Interval struct {
 	End   time.Time
 }
 
-// Booked is an existing booking for the same event type.
+// Booked is an existing booking. Without Other it is one of this event
+// type's own bookings; the travel fields matter only when Rules.Travel is set.
 type Booked struct {
 	Start time.Time
 	End   time.Time
+
+	Visit  bool          // a job at the customer's address, so travel applies
+	Zone   string        // the visit's zone; "" when its postal code is in none
+	Window bool          // Start and End are the edges of an arrival window
+	Length time.Duration // time on site of a window booking
+	Other  bool          // another event type's visit: counted for travel only
 }
 
 // Slot is an open bookable slot returned by Open.
@@ -95,13 +103,21 @@ func Open(rules Rules, busy []Interval, booked []Booked, now, from, to time.Time
 		horizon = nowUTC.Add(time.Duration(rules.HowFarAhead) * 24 * time.Hour)
 	}
 
-	// Count existing bookings per local calendar date for daily_cap.
+	// Count this type's bookings per local calendar date for daily_cap.
+	// Other types' visits only take part in travel time.
 	bookedPerDay := make(map[localDate]int, len(booked))
-	bookedUTC := make([]Booked, len(booked))
-	for i, b := range booked {
-		bs, be := b.Start.UTC(), b.End.UTC()
-		bookedUTC[i] = Booked{Start: bs, End: be}
-		lt := bs.In(rules.Location)
+	bookedUTC := make([]Booked, 0, len(booked))
+	var visits []Booked
+	for _, b := range booked {
+		b.Start, b.End = b.Start.UTC(), b.End.UTC()
+		if rules.Travel != nil && b.Visit {
+			visits = append(visits, b)
+		}
+		if b.Other {
+			continue
+		}
+		bookedUTC = append(bookedUTC, Booked{Start: b.Start, End: b.End})
+		lt := b.Start.In(rules.Location)
 		bookedPerDay[localDate{lt.Year(), lt.Month(), lt.Day()}]++
 	}
 
@@ -115,9 +131,9 @@ func Open(rules Rules, busy []Interval, booked []Booked, now, from, to time.Time
 	var out []Slot
 	switch rules.Kind {
 	case KindExact:
-		out = openExact(rules, busy, bookedUTC, bookedPerDay, startDay, endDay, fromUTC, toUTC, earliest, horizon, hasHorizon)
+		out = openExact(rules, busy, bookedUTC, visits, bookedPerDay, startDay, endDay, fromUTC, toUTC, earliest, horizon, hasHorizon)
 	case KindWindow:
-		out = openWindow(rules, busy, bookedUTC, bookedPerDay, startDay, endDay, fromUTC, toUTC, earliest, horizon, hasHorizon)
+		out = openWindow(rules, busy, bookedUTC, visits, bookedPerDay, startDay, endDay, fromUTC, toUTC, earliest, horizon, hasHorizon)
 	default:
 		return []Slot{}
 	}
@@ -129,6 +145,7 @@ func openExact(
 	rules Rules,
 	busy []Interval,
 	booked []Booked,
+	visits []Booked,
 	bookedPerDay map[localDate]int,
 	startDay, endDay time.Time,
 	fromUTC, toUTC, earliest, horizon time.Time,
@@ -148,6 +165,7 @@ func openExact(
 			End:   b.End.Add(rules.BufferAfter),
 		})
 	}
+	blocked = append(blocked, travelBlocks(rules, visits)...)
 	merged := mergeIntervals(blocked)
 
 	var out []Slot
@@ -190,6 +208,7 @@ func openWindow(
 	rules Rules,
 	busy []Interval,
 	booked []Booked,
+	visits []Booked,
 	bookedPerDay map[localDate]int,
 	startDay, endDay time.Time,
 	fromUTC, toUTC, earliest, horizon time.Time,
@@ -230,6 +249,9 @@ func openWindow(
 			}
 			capLeft := w.Capacity - used
 			if capLeft <= 0 {
+				continue
+			}
+			if !travelFits(rules, visits, wStart, wEnd) {
 				continue
 			}
 			if !hasFreeStretch(mergedBusy, wStart, wEnd, rules.Length, rules.BufferBefore, rules.BufferAfter) {

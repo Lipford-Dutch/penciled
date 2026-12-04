@@ -82,13 +82,14 @@ func ByID(id int64) Ref { return Ref{ID: id} }
 // ByToken refers to a booking by a secret token (visitor use).
 func ByToken(token string) Ref { return Ref{Token: token} }
 
-// eventType loads one event type, mapping a missing one to ErrNotFound.
-func (s *Service) eventType(slug string) (*config.EventType, error) {
-	_, et, err := config.LoadType(s.DataDir, slug)
+// eventType loads the config and one event type, mapping a missing one to
+// ErrNotFound.
+func (s *Service) eventType(slug string) (*config.Config, *config.EventType, error) {
+	cfg, et, err := config.LoadType(s.DataDir, slug)
 	if errors.Is(err, config.ErrNotFound) {
-		return nil, fmt.Errorf("event type %q: %w", slug, ErrNotFound)
+		return nil, nil, fmt.Errorf("event type %q: %w", slug, ErrNotFound)
 	}
-	return et, err
+	return cfg, et, err
 }
 
 // Get returns the booking for a cancel or reschedule token, or by id.

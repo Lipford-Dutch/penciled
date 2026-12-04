@@ -30,6 +30,7 @@ type Config struct {
 	Server   Server
 	Calendar Calendar
 	Mail     *Mail // nil when [mail] is not configured
+	Service  ServiceArea
 }
 
 // Server holds the [server] table from config.toml. Both fields always hold
@@ -37,6 +38,11 @@ type Config struct {
 type Server struct {
 	Addr    string // listen address, host:port
 	BaseURL string // absolute http(s) URL without a trailing slash
+
+	// The day sheet page's secret, as a secret reference (see Secret).
+	// Neither set means the page is off.
+	DaySheetSecretFile string
+	DaySheetSecretEnv  string
 }
 
 // Business holds the [business] table from config.toml.
@@ -81,6 +87,8 @@ type EventType struct {
 	Enabled       bool
 	Hours         [7][]TimeRange // indexed by time.Weekday (Sunday=0..Saturday=6)
 	Windows       []Window
+	NeedsAddress  bool          // a visit to the customer's address
+	TravelBuffer  time.Duration // travel kept around a visit when the zone table has no answer
 }
 
 // FieldError records one validation or parse fault with its file and key.
