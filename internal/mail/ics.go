@@ -1,0 +1,120 @@
+package mail
+
+import (
+	"bytes"
+	"fmt"
+	"net/mail"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/emersion/go-ical"
+
+	"github.com/Lipford-Dutch/penciled/internal/booking"
+)
+
+// ICSParams holds the inputs needed to build a booking's .ics attachment.
+type ICSParams struct {
+	Booking      booking.Booking
+	EventName    string
+	BusinessName string
+	BaseURL      string
+	Organizer    mail.Address
+	Sequence     int
+	Cancel       bool
+	Now          time.Time
+	Description  string
+}
+
+// EventUID returns the stable iCalendar UID for a booking.
+func EventUID(bookingID int64, baseURL string) string {
+	return fmt.Sprintf("booking-%d@%s", bookingID, baseURLHost(baseURL))
+}
+
+// baseURLHost extracts the host (without port) from baseURL, falling back to "localhost".
+func baseURLHost(baseURL string) string {
+	u, err := url.Parse(baseURL)
+	if err == nil && u.Hostname() != "" {
+		return u.Hostname()
+	}
+	return "localhost"
+}
+
+// BuildICS produces an RFC 5545 iCalendar document (CRLF line endings, 75-octet
+// folding) for a booking confirmation, reschedule, or cancellation.
+func BuildICS(p ICSParams) ([]byte, error) {
+	cal := ical.NewCalendar()
+	cal.Props.SetText(ical.PropProductID, "-//penciled//EN")
+	cal.Props.SetText(ical.PropVersion, "2.0")
+	cal.Props.SetText(ical.PropCalendarScale, "GREGORIAN")
+	if p.Cancel {
+		cal.Props.SetText(ical.PropMethod, "CANCEL")
+	} else {
+		cal.Props.SetText(ical.PropMethod, "REQUEST")
+	}
+
+	ev := ical.NewEvent()
+	ev.Props.SetText(ical.PropUID, EventUID(p.Booking.ID, p.BaseURL))
+	ev.Props.SetDateTime(ical.PropDateTimeStamp, p.Now.UTC())
+	ev.Props.SetDateTime(ical.PropDateTimeStart, p.Booking.Start.UTC())
+	ev.Props.SetDateTime(ical.PropDateTimeEnd, p.Booking.End.UTC())
+
+	seqProp := ical.NewProp(ical.PropSequence)
+	seqProp.Value = strconv.Itoa(p.Sequence)
+	ev.Props.Set(seqProp)
+
+	summary := p.EventName
+	if p.BusinessName != "" {
+		summary = p.EventName + " — " + p.BusinessName
+	}
+	ev.Props.SetText(ical.PropSummary, sanitizeLine(summary))
+	if p.Description != "" {
+		ev.Props.SetText(ical.PropDescription, p.Description)
+	}
+
+	org := ical.NewProp(ical.PropOrganizer)
+	org.Value = "mailto:" + sanitizeLine(p.Organizer.Address)
+	orgName := sanitizeLine(p.Organizer.Name)
+	if orgName == "" {
+		orgName = sanitizeLine(p.BusinessName)
+	}
+	if orgName != "" {
+		org.Params.Set(ical.ParamCommonName, orgName)
+	}
+	ev.Props.Set(org)
+
+	att := ical.NewProp(ical.PropAttendee)
+	att.Value = "mailto:" + sanitizeLine(p.Booking.Email)
+	if name := sanitizeLine(p.Booking.Name); name != "" {
+		att.Params.Set(ical.ParamCommonName, name)
+	}
+	att.Params.Set(ical.ParamRole, "REQ-PARTICIPANT")
+	att.Params.Set(ical.ParamParticipationStatus, "ACCEPTED")
+	ev.Props.Set(att)
+
+	if p.Cancel {
+		ev.SetStatus(ical.EventCancelled)
+	} else {
+		ev.SetStatus(ical.EventConfirmed)
+	}
+
+	cal.Children = append(cal.Children, ev.Component)
+
+	var buf bytes.Buffer
+	if err := ical.NewEncoder(&buf).Encode(cal); err != nil {
+		return nil, fmt.Errorf("encode ics: %w", err)
+	}
+	return buf.Bytes(), nil
+}
+
+// sanitizeLine strips CR, LF, and NUL so untrusted strings cannot break
+// headers or single-line calendar fields.
+func sanitizeLine(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r == '\r' || r == '\n' || r == 0 {
+			return -1
+		}
+		return r
+	}, s)
+}
