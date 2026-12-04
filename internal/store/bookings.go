@@ -1,0 +1,195 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+)
+
+// Booking statuses.
+const (
+	StatusConfirmed = "confirmed"
+	StatusCancelled = "cancelled"
+)
+
+// ErrNoBooking is returned when no booking matches an id or token.
+var ErrNoBooking = errors.New("no such booking")
+
+// Booking is one row of the bookings table. Times are UTC.
+type Booking struct {
+	ID              int64
+	EventType       string // event-type slug
+	Kind            string // "exact" or "window"
+	Start           time.Time
+	End             time.Time // for a window booking, the window's end
+	Name            string
+	Email           string
+	TimeZone        string // the visitor's IANA zone
+	Note            string
+	Status          string
+	CancelToken     string
+	RescheduleToken string
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+}
+
+// ListFilter selects bookings for List. The zero value lists everything.
+type ListFilter struct {
+	EndAfter         time.Time // when set, only bookings ending after this instant
+	IncludeCancelled bool
+}
+
+// Tx is a write transaction opened by Store.WithTx.
+type Tx struct {
+	q *sql.Tx
+}
+
+// querier is what *sql.DB and *sql.Tx share.
+type querier interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+const bookingCols = `id, event_type, kind, start_utc, end_utc, name, email, time_zone, note,
+	status, cancel_token, reschedule_token, created_at, updated_at`
+
+// formatTime is the one time encoding used in the database: RFC 3339 in UTC,
+// whole seconds, so text order equals time order.
+func formatTime(t time.Time) string { return t.UTC().Format(time.RFC3339) }
+
+func parseTime(s string) (time.Time, error) { return time.Parse(time.RFC3339, s) }
+
+// ByID returns the booking with this id, or ErrNoBooking.
+func (s *Store) ByID(ctx context.Context, id int64) (Booking, error) { return byID(ctx, s.db, id) }
+
+// ByToken returns the booking whose cancel or reschedule token is token, or ErrNoBooking.
+func (s *Store) ByToken(ctx context.Context, token string) (Booking, error) {
+	return byToken(ctx, s.db, token)
+}
+
+// List returns bookings matching f, ordered by start then id.
+func (s *Store) List(ctx context.Context, f ListFilter) ([]Booking, error) {
+	var where []string
+	var args []any
+	if !f.EndAfter.IsZero() {
+		where = append(where, "end_utc > ?")
+		args = append(args, formatTime(f.EndAfter))
+	}
+	if !f.IncludeCancelled {
+		where = append(where, "status = ?")
+		args = append(args, StatusConfirmed)
+	}
+	q := "SELECT " + bookingCols + " FROM bookings"
+	if len(where) > 0 {
+		q += " WHERE " + strings.Join(where, " AND ")
+	}
+	return queryBookings(ctx, s.db, q+" ORDER BY start_utc, id", args...)
+}
+
+// ByID returns the booking with this id, or ErrNoBooking.
+func (tx *Tx) ByID(ctx context.Context, id int64) (Booking, error) { return byID(ctx, tx.q, id) }
+
+// ByToken returns the booking whose cancel or reschedule token is token, or ErrNoBooking.
+func (tx *Tx) ByToken(ctx context.Context, token string) (Booking, error) {
+	return byToken(ctx, tx.q, token)
+}
+
+// ConfirmedOverlapping returns confirmed bookings of any event type whose
+// [start, end) overlaps [from, to), ordered by start then id.
+func (tx *Tx) ConfirmedOverlapping(ctx context.Context, from, to time.Time) ([]Booking, error) {
+	return confirmedOverlapping(ctx, tx.q, from, to)
+}
+
+// ConfirmedOverlapping is Tx.ConfirmedOverlapping outside a transaction.
+func (s *Store) ConfirmedOverlapping(ctx context.Context, from, to time.Time) ([]Booking, error) {
+	return confirmedOverlapping(ctx, s.db, from, to)
+}
+
+func confirmedOverlapping(ctx context.Context, q querier, from, to time.Time) ([]Booking, error) {
+	return queryBookings(ctx, q, "SELECT "+bookingCols+` FROM bookings
+		WHERE status = ? AND start_utc < ? AND end_utc > ? ORDER BY start_utc, id`,
+		StatusConfirmed, formatTime(to), formatTime(from))
+}
+
+// Insert adds b and returns it with its new id.
+func (tx *Tx) Insert(ctx context.Context, b Booking) (Booking, error) {
+	res, err := tx.q.ExecContext(ctx, `INSERT INTO bookings (event_type, kind, start_utc, end_utc,
+		name, email, time_zone, note, status, cancel_token, reschedule_token, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		b.EventType, b.Kind, formatTime(b.Start), formatTime(b.End), b.Name, b.Email, b.TimeZone,
+		b.Note, b.Status, b.CancelToken, b.RescheduleToken, formatTime(b.CreatedAt), formatTime(b.UpdatedAt))
+	if err != nil {
+		return Booking{}, err
+	}
+	b.ID, err = res.LastInsertId()
+	return b, err
+}
+
+// Update writes the mutable fields of b (start, end, status, updated_at).
+func (tx *Tx) Update(ctx context.Context, b Booking) error {
+	res, err := tx.q.ExecContext(ctx, `UPDATE bookings SET start_utc = ?, end_utc = ?, status = ?,
+		updated_at = ? WHERE id = ?`,
+		formatTime(b.Start), formatTime(b.End), b.Status, formatTime(b.UpdatedAt), b.ID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNoBooking
+	}
+	return nil
+}
+
+func byID(ctx context.Context, q querier, id int64) (Booking, error) {
+	return oneBooking(ctx, q, "SELECT "+bookingCols+" FROM bookings WHERE id = ?", id)
+}
+
+func byToken(ctx context.Context, q querier, token string) (Booking, error) {
+	if token == "" {
+		return Booking{}, ErrNoBooking
+	}
+	return oneBooking(ctx, q, "SELECT "+bookingCols+
+		" FROM bookings WHERE cancel_token = ? OR reschedule_token = ?", token, token)
+}
+
+func oneBooking(ctx context.Context, q querier, query string, args ...any) (Booking, error) {
+	list, err := queryBookings(ctx, q, query, args...)
+	if err != nil {
+		return Booking{}, err
+	}
+	if len(list) == 0 {
+		return Booking{}, ErrNoBooking
+	}
+	return list[0], nil
+}
+
+func queryBookings(ctx context.Context, q querier, query string, args ...any) ([]Booking, error) {
+	rows, err := q.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Booking{}
+	for rows.Next() {
+		var b Booking
+		var start, end, created, updated string
+		if err := rows.Scan(&b.ID, &b.EventType, &b.Kind, &start, &end, &b.Name, &b.Email,
+			&b.TimeZone, &b.Note, &b.Status, &b.CancelToken, &b.RescheduleToken, &created, &updated); err != nil {
+			return nil, err
+		}
+		for _, p := range []struct {
+			dst *time.Time
+			src string
+		}{{&b.Start, start}, {&b.End, end}, {&b.CreatedAt, created}, {&b.UpdatedAt, updated}} {
+			t, err := parseTime(p.src)
+			if err != nil {
+				return nil, fmt.Errorf("booking %d: %w", b.ID, err)
+			}
+			*p.dst = t
+		}
+		out = append(out, b)
+	}
+	return out, rows.Err()
+}
