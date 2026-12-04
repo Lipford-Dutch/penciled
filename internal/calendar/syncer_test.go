@@ -1,0 +1,188 @@
+package calendar
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Lipford-Dutch/penciled/internal/booking"
+	"github.com/Lipford-Dutch/penciled/internal/config"
+)
+
+// busyAt9 is a feed event over the Friday 09:00 intro-call slot.
+var busyAt9 = feed("UID:dentist\nDTSTART:20270312T140000Z\nDTEND:20270312T142000Z")
+
+func TestNeverSyncedBlocksEverything(t *testing.T) {
+	e := newEnv(t, icsTOML)
+	svc := e.service(t)
+	if _, err := openAt(t, svc, "intro-call"); err == nil || !strings.Contains(err.Error(), "ics:work has never synced") {
+		t.Fatalf("Open before any sync err = %v", err)
+	}
+	if _, err := svc.Book(ctx, req("intro-call", call10, "a"), now); err == nil {
+		t.Fatal("booked while a source has never synced")
+	}
+	if list, _ := svc.List(ctx, booking.Filter{}); len(list) != 0 {
+		t.Errorf("stored %v", list)
+	}
+	// A failed first sync still blocks: there is nothing to go on.
+	if err := e.syncer().SyncOnce(ctx); err == nil {
+		t.Fatal("sync of a missing feed succeeded")
+	}
+	if _, err := openAt(t, svc, "intro-call"); err == nil {
+		t.Fatal("Open after a failed first sync succeeded")
+	}
+	states, _ := States(ctx, loadCfg(t, e.dir), e.st)
+	if len(states) != 1 || states[0].Status != StatusNeverSynced || !strings.Contains(states[0].Describe(now), "404") {
+		t.Errorf("states = %+v", states)
+	}
+}
+
+func TestSyncFeedAndKeepDataOnFailure(t *testing.T) {
+	e := newEnv(t, icsTOML)
+	e.writeFeed(t, "work.ics", busyAt9)
+	s := e.syncer()
+	if err := s.SyncOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	svc := e.service(t)
+	open, err := openAt(t, svc, "intro-call")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := open[call9]; ok {
+		t.Error("09:00 open over a feed event")
+	}
+	if _, ok := open[call10]; !ok {
+		t.Error("10:00 closed")
+	}
+	if _, err := svc.Book(ctx, req("intro-call", call9, "a"), now); !errors.Is(err, booking.ErrSlotTaken) {
+		t.Errorf("book over feed event err = %v", err)
+	}
+
+	// Switch the feed to failing an hour later: the error is recorded and
+	// the old busy time still blocks.
+	if err := os.WriteFile(filepath.Join(e.feeds, "work.ics.fail"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s.Now = func() time.Time { return now.Add(time.Hour) }
+	if err := s.SyncOnce(ctx); err == nil || !strings.Contains(err.Error(), "ics:work: feed answered 503") {
+		t.Fatalf("failing sync err = %v", err)
+	}
+	open, err = openAt(t, svc, "intro-call")
+	if _, ok := open[call9]; err != nil || ok {
+		t.Errorf("after a failed sync: 09:00 open=%v err=%v", ok, err)
+	}
+	states, _ := States(ctx, loadCfg(t, e.dir), e.st)
+	want := "failing: feed answered 503 Service Unavailable; using busy time from 1h ago"
+	if states[0].Status != StatusFailing || states[0].Describe(now.Add(2*time.Hour)) != strings.Replace(want, "1h", "2h", 1) {
+		t.Errorf("state = %+v: %s", states[0], states[0].Describe(now.Add(2*time.Hour)))
+	}
+
+	// Recovery with the event gone reopens the slot.
+	os.Remove(filepath.Join(e.feeds, "work.ics.fail"))
+	e.writeFeed(t, "work.ics", feed())
+	if err := s.SyncOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	open, _ = openAt(t, svc, "intro-call")
+	if _, ok := open[call9]; !ok {
+		t.Error("09:00 still closed after the event left the feed")
+	}
+	if states, _ := States(ctx, loadCfg(t, e.dir), e.st); states[0].Describe(now.Add(time.Hour)) != "ok, synced under a minute ago" {
+		t.Errorf("recovered: %s", states[0].Describe(now.Add(time.Hour)))
+	}
+}
+
+func TestSyncWindow(t *testing.T) {
+	e := newEnv(t, "")
+	_, types, err := config.Load(e.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	from, to := syncWindow(now, types)
+	// intro-call books 30 days ahead, the longest of the fixture types.
+	if !from.Equal(now.Add(-24*time.Hour)) || !to.Equal(now.Add(31*24*time.Hour)) {
+		t.Errorf("window = %v .. %v", from, to)
+	}
+}
+
+func TestRunSyncsOnEachTick(t *testing.T) {
+	e := newEnv(t, icsTOML+"[calendar]\nrefresh = \"2m\"\n")
+	e.writeFeed(t, "work.ics", busyAt9)
+	ticks := make(chan time.Time)
+	asked := make(chan time.Duration, 4)
+	s := e.syncer()
+	s.After = func(d time.Duration) <-chan time.Time { asked <- d; return ticks }
+	c, cancel := context.WithCancel(ctx)
+	done := make(chan error)
+	go func() { done <- s.Run(c) }()
+
+	if d := <-asked; d != 2*time.Minute {
+		t.Errorf("waited %v, want the 2m refresh", d)
+	}
+	states, _ := States(ctx, loadCfg(t, e.dir), e.st)
+	if states[0].Status != StatusOK {
+		t.Fatalf("after first sync: %+v", states[0])
+	}
+	e.writeFeed(t, "work.ics", "garbage")
+	ticks <- now
+	<-asked
+	states, _ = States(ctx, loadCfg(t, e.dir), e.st)
+	if states[0].Status != StatusFailing || !strings.Contains(states[0].Error, "not a valid iCalendar feed") {
+		t.Errorf("after bad tick: %+v", states[0])
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Errorf("Run = %v", err)
+	}
+}
+
+func TestFetchLimits(t *testing.T) {
+	big := strings.Repeat("x", maxFeedBytes+1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/big":
+			_, _ = w.Write([]byte(big))
+		case "/slow":
+			time.Sleep(300 * time.Millisecond)
+		case "/loop":
+			http.Redirect(w, r, "/loop", http.StatusFound)
+		case "/hop":
+			http.Redirect(w, r, "/ok", http.StatusFound)
+		case "/ok":
+			_, _ = w.Write([]byte(feed()))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	client := NewFeedClient(100 * time.Millisecond)
+	tests := []struct{ path, want string }{
+		{"/big", "larger than 10 MB"},
+		{"/slow", "no answer before the timeout"},
+		{"/loop", "more than 5 redirects"},
+		{"/missing", "feed answered 404"},
+		{"/hop", ""},
+	}
+	for _, tt := range tests {
+		c := client
+		if tt.path == "/big" {
+			c = NewFeedClient(time.Minute)
+		}
+		_, err := fetchFeed(ctx, c, srv.URL+tt.path+"?secret=s3cr3t")
+		switch {
+		case tt.want == "" && err != nil:
+			t.Errorf("%s: %v", tt.path, err)
+		case tt.want != "" && (err == nil || !strings.Contains(err.Error(), tt.want)):
+			t.Errorf("%s: err = %v, want %q", tt.path, err, tt.want)
+		case err != nil && strings.Contains(err.Error(), "s3cr3t"):
+			t.Errorf("%s: error leaks the feed URL: %v", tt.path, err)
+		}
+	}
+}

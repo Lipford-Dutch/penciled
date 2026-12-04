@@ -239,3 +239,32 @@ func TestListAndGet(t *testing.T) {
 		t.Errorf("Get(nope) err = %v", err)
 	}
 }
+
+// TestBusySourceErrorBlocks: when busy time cannot be known (a calendar
+// that has never synced), no slot is offered and nothing can be booked or
+// moved, rather than offering times that may be taken.
+func TestBusySourceErrorBlocks(t *testing.T) {
+	s := newService(t, fixtureDir(t))
+	b, err := s.Book(ctx, req("intro-call", call9, "a"), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Busy = []BusySource{fakeBusy{}, failingBusy{}}
+	from := mustTime("2027-03-12T05:00:00Z")
+	if open, err := s.Open(ctx, "intro-call", from, from.Add(24*time.Hour), now); err == nil || len(open) != 0 {
+		t.Errorf("Open = %v, %v; want no slots and the error", open, err)
+	}
+	if _, err := s.Book(ctx, req("intro-call", call10, "b"), now); err == nil || errors.Is(err, ErrSlotTaken) {
+		t.Errorf("Book err = %v, want the busy-source error", err)
+	}
+	if _, err := s.Reschedule(ctx, ByID(b.ID), call10, now); err == nil {
+		t.Error("Reschedule succeeded without busy time")
+	}
+	if list, _ := s.List(ctx, Filter{}); len(list) != 1 || !list[0].Start.Equal(call9) {
+		t.Errorf("bookings = %v", list)
+	}
+	// Cancelling needs no busy time and still works.
+	if _, err := s.Cancel(ctx, ByID(b.ID), now); err != nil {
+		t.Errorf("Cancel: %v", err)
+	}
+}

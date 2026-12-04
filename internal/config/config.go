@@ -184,3 +184,12 @@ func LoadType(dir, slug string) (*Config, *EventType, error) {
 	}
 	return cfg, et, nil
 }
+
+// LoadConfig reads and validates config.toml alone, without the event types.
+func LoadConfig(dir string) (*Config, error) {
+	cfg, errs := loadConfigFile(filepath.Join(dir, "config.toml"), "config.toml")
+	if len(errs) > 0 {
+		return nil, Errors(errs)
+	}
+	return cfg, nil
+}

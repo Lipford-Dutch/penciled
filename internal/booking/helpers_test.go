@@ -2,6 +2,7 @@ package booking
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -121,4 +122,10 @@ func (f *fakeNotifier) Cancelled(_ context.Context, b Booking) error {
 func (f *fakeNotifier) Rescheduled(_ context.Context, _, b Booking) error {
 	f.events = append(f.events, event{"rescheduled", b.ID})
 	return f.err
+}
+
+type failingBusy struct{}
+
+func (failingBusy) Busy(context.Context, time.Time, time.Time) ([]slots.Interval, error) {
+	return nil, errors.New("calendar ics:work has never synced")
 }
