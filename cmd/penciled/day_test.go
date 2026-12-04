@@ -63,23 +63,4 @@ func TestCLIServiceVisitAndDay(t *testing.T) {
 		t.Errorf("day text: %s", out)
 	}
 	expect(t, exitUsage, "day", "tomorrow")
-	expect(t, exitError, "day", "--link")
-
-	t.Setenv("PENCILED_TEST_DAY", "abcdefghijklmnopqrstuvwxyz")
-	cfg := filepath.Join(dir, "config.toml")
-	body, _ := os.ReadFile(cfg)
-	if err := os.WriteFile(cfg, append([]byte("[server]\nbase_url = \"https://book.example.com\"\nday_sheet_secret_env = \"PENCILED_TEST_DAY\"\n"), body...), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if out := expect(t, exitOK, "day", "--link", "2027-03-12"); strings.TrimSpace(out) != "https://book.example.com/day/abcdefghijklmnopqrstuvwxyz?date=2027-03-12" {
-		t.Errorf("link = %q", out)
-	}
-	if out := expect(t, exitOK, "check", fixedNow); !strings.Contains(out, "day sheet: ok") {
-		t.Errorf("check: %s", out)
-	}
-	t.Setenv("PENCILED_TEST_DAY", "short")
-	if _, _, errs := call(t, "check", fixedNow); !strings.Contains(errs, "at least 24") {
-		t.Errorf("check with a short secret: %s", errs)
-	}
-	expect(t, exitError, "check", fixedNow)
 }

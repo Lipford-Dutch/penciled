@@ -72,7 +72,6 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /b/{token}", s.handleBookingGet)
 	s.mux.HandleFunc("POST /b/{token}/cancel", s.handleBookingCancel)
 	s.mux.HandleFunc("POST /b/{token}/reschedule", s.handleBookingReschedule)
-	s.mux.HandleFunc("GET /day/{secret}", s.handleDaySheet)
 	s.mux.HandleFunc("GET /{slug}", s.handleEventTypeGet)
 	s.mux.HandleFunc("POST /{slug}", s.handleEventTypePost)
 	s.mux.HandleFunc("/", s.handleNotFound)
@@ -102,29 +101,25 @@ func setSecurityHeaders(w http.ResponseWriter, reqPath string) {
 	h.Set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'")
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Referrer-Policy", "no-referrer")
-	if reqPath == "/b" || strings.HasPrefix(reqPath, "/b/") || strings.HasPrefix(reqPath, "/day/") ||
+	if reqPath == "/b" || strings.HasPrefix(reqPath, "/b/") ||
 		reqPath == "/admin" || strings.HasPrefix(reqPath, "/admin/") {
 		h.Set("Cache-Control", "no-store")
 	}
-	if strings.HasPrefix(reqPath, "/day/") || reqPath == "/admin" || strings.HasPrefix(reqPath, "/admin/") {
+	if reqPath == "/admin" || strings.HasPrefix(reqPath, "/admin/") {
 		h.Set("X-Robots-Tag", "noindex, nofollow")
 	}
 }
 
-// redactPath replaces the secret segment of /b/<token> and /day/<secret>
-// with … so tokens and secrets are never logged.
+// redactPath replaces the secret segment of /b/<token> with … so tokens are never logged.
 func redactPath(p string) string {
-	for _, prefix := range []string{"/b/", "/day/"} {
-		rest, ok := strings.CutPrefix(p, prefix)
-		if !ok || rest == "" {
-			continue
-		}
-		if i := strings.IndexByte(rest, '/'); i >= 0 {
-			return prefix + "…" + rest[i:]
-		}
-		return prefix + "…"
+	rest, ok := strings.CutPrefix(p, "/b/")
+	if !ok || rest == "" {
+		return p
 	}
-	return p
+	if i := strings.IndexByte(rest, '/'); i >= 0 {
+		return "/b/…" + rest[i:]
+	}
+	return "/b/…"
 }
 
 type statusRecorder struct {

@@ -39,9 +39,8 @@ commands:
                               one-time browser sign-in; stores the refresh token
   sync                        read busy time from every calendar once; retry calendar writes
   mail test [<address>]       send a test message over SMTP
-  day [<date>] [--json] [--link]
-                              the day sheet: jobs in order with windows, addresses
-                              and travel (--link: the page's address)
+  day [<date>] [--json]       the day sheet: jobs in order with windows, addresses
+                              and travel
   admin password              set or reset the owner password and sign out all sessions
   check                       validate config, event types, calendar and SMTP settings
   version                     print the version

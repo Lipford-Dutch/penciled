@@ -4,8 +4,6 @@ import (
 	"context"
 	"net/http"
 	"net/url"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -100,55 +98,11 @@ func TestVisitBooksWithAddress(t *testing.T) {
 	}
 }
 
-const daySecret = "day-sheet-secret-0123456789"
-
-func TestDaySheetNeedsTheSecret(t *testing.T) {
+func TestOldDaySheetRouteIsGone(t *testing.T) {
 	env := newEnvFrom(t, "service")
-	if rec := env.postForm("/service-visit", visitForm(sv8, "32101")); rec.Code != http.StatusSeeOther {
-		t.Fatalf("book: %d", rec.Code)
-	}
-	notFound := env.get("/nope").Body.String()
-	page := "/day/" + daySecret + "?date=2027-03-12"
-
-	// Not configured: 404, the same page as any unknown path.
-	if rec := env.get(page); rec.Code != http.StatusNotFound || rec.Body.String() != notFound {
-		t.Errorf("unconfigured: %d", rec.Code)
-	}
-	cfg := filepath.Join(env.dataDir, "config.toml")
-	body, _ := os.ReadFile(cfg)
-	body = append([]byte("[server]\nday_sheet_secret_env = \"PENCILED_TEST_DAY_SECRET\"\n"), body...)
-	if err := os.WriteFile(cfg, body, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PENCILED_TEST_DAY_SECRET", "too-short")
-	if rec := env.get("/day/too-short"); rec.Code != http.StatusNotFound {
-		t.Errorf("short secret: %d", rec.Code)
-	}
-	t.Setenv("PENCILED_TEST_DAY_SECRET", daySecret)
-	for _, p := range []string{"/day/wrong-secret-0123456789abc", "/day/" + daySecret[:len(daySecret)-1], "/day/"} {
-		if rec := env.get(p); rec.Code != http.StatusNotFound || rec.Body.String() != notFound {
-			t.Errorf("%s: %d", p, rec.Code)
+	for _, p := range []string{"/day/any-secret-at-all", "/day/"} {
+		if rec := env.get(p); rec.Code != http.StatusNotFound {
+			t.Errorf("GET %s: got %d, want 404", p, rec.Code)
 		}
-	}
-
-	rec := env.get(page)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("right secret: %d", rec.Code)
-	}
-	html := rec.Body.String()
-	for _, want := range []string{"Friday, March 12, 2027", "8:00 to 10:00", "Vic Visitor", "1 Main St, Town 32101", `name="robots" content="noindex`, "?date=2027-03-11", "?date=2027-03-13"} {
-		if !strings.Contains(html, want) {
-			t.Errorf("day sheet missing %q", want)
-		}
-	}
-	noScript(t, html)
-	if rec.Header().Get("Cache-Control") != "no-store" || !strings.Contains(rec.Header().Get("X-Robots-Tag"), "noindex") {
-		t.Errorf("headers = %v", rec.Header())
-	}
-	if strings.Contains(env.logText(), daySecret) {
-		t.Errorf("request log shows the secret:\n%s", env.logText())
-	}
-	if rec := env.get("/day/" + daySecret + "?date=bad"); rec.Code != http.StatusBadRequest {
-		t.Errorf("bad date: %d", rec.Code)
 	}
 }

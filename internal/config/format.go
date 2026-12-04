@@ -45,8 +45,7 @@ func writeServerTOML(b *strings.Builder, s Server) {
 	}
 	hasAddr := addr != DefaultAddr
 	hasBase := s.BaseURL != "" && s.BaseURL != defaultBaseURLFor(addr)
-	hasDay := s.DaySheetSecretFile != "" || s.DaySheetSecretEnv != ""
-	if !hasAddr && !hasBase && !hasDay {
+	if !hasAddr && !hasBase {
 		return
 	}
 	b.WriteString("\n[server]\n")
@@ -55,12 +54,6 @@ func writeServerTOML(b *strings.Builder, s Server) {
 	}
 	if hasBase {
 		fmt.Fprintf(b, "base_url = %s\n", tomlString(s.BaseURL))
-	}
-	if s.DaySheetSecretFile != "" {
-		fmt.Fprintf(b, "day_sheet_secret_file = %s\n", tomlString(s.DaySheetSecretFile))
-	}
-	if s.DaySheetSecretEnv != "" {
-		fmt.Fprintf(b, "day_sheet_secret_env = %s\n", tomlString(s.DaySheetSecretEnv))
 	}
 }
 

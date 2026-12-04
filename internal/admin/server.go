@@ -141,7 +141,11 @@ func (h *Handler) loadTemplates() error {
 		}
 		h.templates[p] = t
 	}
-	shellPages := []string{"dashboard.html", "password.html", "types.html", "type_form.html", "business.html", "calendars.html", "mail.html"}
+	shellPages := []string{
+		"dashboard.html", "password.html", "types.html", "type_form.html",
+		"business.html", "calendars.html", "mail.html",
+		"bookings.html", "booking_detail.html", "day.html",
+	}
 	for _, p := range shellPages {
 		t, err := template.New("layout.html").Funcs(funcs).ParseFS(templateFS, "templates/layout.html", "templates/"+p)
 		if err != nil {
@@ -188,6 +192,11 @@ func (h *Handler) registerRoutes() {
 	h.addRoute("GET", "/admin/mail", false, h.handleMailGet)
 	h.addRoute("POST", "/admin/mail", false, h.handleMailPost)
 	h.addRoute("POST", "/admin/mail/test", false, h.handleMailTestPost)
+	h.addRoute("GET", "/admin/bookings", false, h.handleBookingsList)
+	h.addRoute("GET", "/admin/bookings/{id}", false, h.handleBookingDetailGet)
+	h.addRoute("POST", "/admin/bookings/{id}/cancel", false, h.handleBookingCancelPost)
+	h.addRoute("POST", "/admin/bookings/{id}/reschedule", false, h.handleBookingReschedulePost)
+	h.addRoute("GET", "/admin/day", false, h.handleDaySheetGet)
 }
 
 // RegisteredRoutes returns every route registered on the admin handler.

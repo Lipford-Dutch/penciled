@@ -1,0 +1,67 @@
+{{define "content"}}
+<div class="page-heading">
+  <div>
+    <h1>Bookings</h1>
+    <p>Times are shown in {{.TimeZone}}.</p>
+  </div>
+  <div class="actions">
+    <a class="btn {{if eq .Tab "upcoming"}}btn--primary{{else}}btn--secondary{{end}} btn--sm" href="/admin/bookings?tab=upcoming">Upcoming</a>
+    <a class="btn {{if eq .Tab "past"}}btn--primary{{else}}btn--secondary{{end}} btn--sm" href="/admin/bookings?tab=past">Past</a>
+  </div>
+</div>
+
+{{if not .Rows}}
+<section class="admin-card">
+  <p>No {{.Tab}} bookings.</p>
+</section>
+{{else}}
+<div class="table-wrap">
+  <table class="table">
+    <thead>
+      <tr>
+        <th>Date</th>
+        <th>Time</th>
+        <th>Visitor</th>
+        <th>Event type</th>
+        <th>Address</th>
+        <th>Status</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range .Rows}}
+      <tr{{if .Cancelled}} class="is-cancelled"{{end}}>
+        <td>{{.Date}}</td>
+        <td>{{.When}}</td>
+        <td><a class="table__name" href="/admin/bookings/{{.ID}}">{{.Name}}</a></td>
+        <td>{{.EventName}}</td>
+        <td>{{if .Address}}{{.Address}}{{else}}—{{end}}</td>
+        <td>
+          {{if .Cancelled}}
+          <span class="status status--cancelled">{{iconSm "calendar-x"}} Cancelled</span>
+          {{else}}
+          <span class="status status--confirmed">{{iconSm "calendar-check"}} Confirmed</span>
+          {{end}}
+        </td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+</div>
+
+{{if or .HasPrev .HasNext}}
+<div class="pagination">
+  <div>
+    {{if .HasPrev}}
+    <a class="btn btn--secondary btn--sm" href="/admin/bookings?tab={{.Tab}}&page={{.PrevPage}}">Previous</a>
+    {{end}}
+  </div>
+  <span class="hint">Page {{.Page}} ({{.Total}} total)</span>
+  <div>
+    {{if .HasNext}}
+    <a class="btn btn--secondary btn--sm" href="/admin/bookings?tab={{.Tab}}&page={{.NextPage}}">Next</a>
+    {{end}}
+  </div>
+</div>
+{{end}}
+{{end}}
+{{end}}

@@ -17,10 +17,8 @@ type rawConfig struct {
 }
 
 type rawServer struct {
-	Addr               string `toml:"addr"`
-	BaseURL            string `toml:"base_url"`
-	DaySheetSecretFile string `toml:"day_sheet_secret_file"`
-	DaySheetSecretEnv  string `toml:"day_sheet_secret_env"`
+	Addr    string `toml:"addr"`
+	BaseURL string `toml:"base_url"`
 }
 
 type rawBusiness struct {

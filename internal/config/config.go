@@ -38,11 +38,6 @@ type Config struct {
 type Server struct {
 	Addr    string // listen address, host:port
 	BaseURL string // absolute http(s) URL without a trailing slash
-
-	// The day sheet page's secret, as a secret reference (see Secret).
-	// Neither set means the page is off.
-	DaySheetSecretFile string
-	DaySheetSecretEnv  string
 }
 
 // Clock format values for [business] time_format.
