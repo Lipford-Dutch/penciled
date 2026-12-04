@@ -73,7 +73,7 @@ func (s *Service) Book(ctx context.Context, req Request, now time.Time) (Booking
 	if err != nil {
 		return Booking{}, err
 	}
-	s.notify("booked", b.ID, func(n Notifier) error { return n.Booked(ctx, b) })
+	s.notify(ctx, "booked", b.ID, func(nctx context.Context, n Notifier) error { return n.Booked(nctx, b) })
 	return b, nil
 }
 
@@ -100,7 +100,7 @@ func (s *Service) Cancel(ctx context.Context, ref Ref, now time.Time) (Booking, 
 	if already {
 		return b, ErrAlreadyCancelled
 	}
-	s.notify("cancelled", b.ID, func(n Notifier) error { return n.Cancelled(ctx, b) })
+	s.notify(ctx, "cancelled", b.ID, func(nctx context.Context, n Notifier) error { return n.Cancelled(nctx, b) })
 	return b, nil
 }
 
@@ -146,7 +146,7 @@ func (s *Service) Reschedule(ctx context.Context, ref Ref, newStart, now time.Ti
 	if err != nil {
 		return Booking{}, err
 	}
-	s.notify("rescheduled", moved.ID, func(n Notifier) error { return n.Rescheduled(ctx, old, moved) })
+	s.notify(ctx, "rescheduled", moved.ID, func(nctx context.Context, n Notifier) error { return n.Rescheduled(nctx, old, moved) })
 	return moved, nil
 }
 
