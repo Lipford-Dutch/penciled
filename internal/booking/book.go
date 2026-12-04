@@ -160,7 +160,7 @@ func lookup(ctx context.Context, tx *store.Tx, ref Ref, want func(Booking) strin
 		b, err = tx.ByID(ctx, ref.ID)
 	}
 	if errors.Is(err, store.ErrNoBooking) {
-		return Booking{}, ErrNotFound
+		return Booking{}, ref.notFound()
 	}
 	return b, err
 }

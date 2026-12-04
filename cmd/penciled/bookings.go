@@ -1,0 +1,175 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"text/tabwriter"
+	"time"
+
+	"github.com/Lipford-Dutch/penciled/internal/booking"
+)
+
+// jsonBooking is a booking in --json output. Tokens are filled in only by
+// book, the one time they are shown.
+type jsonBooking struct {
+	ID              int64  `json:"id"`
+	EventType       string `json:"event_type"`
+	Kind            string `json:"kind"`
+	Start           string `json:"start"`
+	End             string `json:"end"`
+	Name            string `json:"name"`
+	Email           string `json:"email"`
+	TimeZone        string `json:"time_zone"`
+	Note            string `json:"note"`
+	Status          string `json:"status"`
+	CreatedAt       string `json:"created_at"`
+	UpdatedAt       string `json:"updated_at"`
+	CancelToken     string `json:"cancel_token,omitempty"`
+	RescheduleToken string `json:"reschedule_token,omitempty"`
+}
+
+func toJSON(b booking.Booking) jsonBooking {
+	f := func(t time.Time) string { return t.UTC().Format(time.RFC3339) }
+	return jsonBooking{
+		ID: b.ID, EventType: b.EventType, Kind: b.Kind, Start: f(b.Start), End: f(b.End),
+		Name: b.Name, Email: b.Email, TimeZone: b.TimeZone, Note: b.Note, Status: b.Status,
+		CreatedAt: f(b.CreatedAt), UpdatedAt: f(b.UpdatedAt),
+	}
+}
+
+func cmdBook(gf globalFlags, args []string, stdout, stderr io.Writer) int {
+	var r booking.Request
+	fs := newFlagSet("book", &gf, stderr)
+	fs.BoolVar(&gf.asJSON, "json", gf.asJSON, "JSON output")
+	fs.StringVar(&r.Name, "name", "", "visitor name")
+	fs.StringVar(&r.Email, "email", "", "visitor email")
+	fs.StringVar(&r.TimeZone, "zone", "", "visitor IANA time zone (default: the event type's)")
+	fs.StringVar(&r.Note, "note", "", "note")
+	pos, err := parseInterspersed(fs, args)
+	if err != nil {
+		return exitUsage
+	}
+	if len(pos) != 2 {
+		fmt.Fprintln(stderr, "usage: penciled book <type> <start> --name <n> --email <e> [--zone <iana>] [--note <t>] [--json]")
+		return exitUsage
+	}
+	r.Type = pos[0]
+	if r.Start, err = time.Parse(time.RFC3339, pos[1]); err != nil {
+		fmt.Fprintf(stderr, "penciled: book: invalid start %q (want RFC 3339, like 2027-03-12T14:00:00Z)\n", pos[1])
+		return exitUsage
+	}
+	return withService(gf, "book", stderr, func(ctx context.Context, svc *booking.Service, now time.Time) int {
+		b, err := svc.Book(ctx, r, now)
+		if err != nil {
+			return fail(stderr, "book", err)
+		}
+		if gf.asJSON {
+			out := toJSON(b)
+			out.CancelToken, out.RescheduleToken = b.CancelToken, b.RescheduleToken
+			return writeJSON(stdout, stderr, out)
+		}
+		fmt.Fprintf(stdout, "booked %s\ncancel token:     %s\nreschedule token: %s\n",
+			describe(b, zones(gf)), b.CancelToken, b.RescheduleToken)
+		return exitOK
+	})
+}
+
+func cmdBookings(gf globalFlags, args []string, stdout, stderr io.Writer) int {
+	var all bool
+	fs := newFlagSet("bookings", &gf, stderr)
+	fs.BoolVar(&gf.asJSON, "json", gf.asJSON, "JSON output")
+	fs.BoolVar(&all, "all", false, "include past and cancelled bookings")
+	pos, err := parseInterspersed(fs, args)
+	if err != nil {
+		return exitUsage
+	}
+	if len(pos) != 0 {
+		fmt.Fprintln(stderr, "usage: penciled bookings [--all] [--json]")
+		return exitUsage
+	}
+	return withService(gf, "bookings", stderr, func(ctx context.Context, svc *booking.Service, now time.Time) int {
+		f := booking.Filter{EndAfter: now}
+		if all {
+			f = booking.Filter{IncludeCancelled: true}
+		}
+		list, err := svc.List(ctx, f)
+		if err != nil {
+			return fail(stderr, "bookings", err)
+		}
+		if gf.asJSON {
+			out := make([]jsonBooking, len(list))
+			for i, b := range list {
+				out[i] = toJSON(b)
+			}
+			return writeJSON(stdout, stderr, out)
+		}
+		if len(list) == 0 {
+			fmt.Fprintln(stdout, "(no bookings)")
+			return exitOK
+		}
+		z := zones(gf)
+		tw := tabwriter.NewWriter(stdout, 0, 4, 2, ' ', 0)
+		for _, b := range list {
+			fmt.Fprintf(tw, "%d\t%s\t%s\t%s\t%s <%s>\n", b.ID, b.Status, b.EventType,
+				localSpan(b.Start, b.End, z(b.EventType)), b.Name, b.Email)
+		}
+		_ = tw.Flush()
+		return exitOK
+	})
+}
+
+func cmdCancel(gf globalFlags, args []string, stdout, stderr io.Writer) int {
+	fs := newFlagSet("cancel", &gf, stderr)
+	pos, err := parseInterspersed(fs, args)
+	if err != nil {
+		return exitUsage
+	}
+	id, ok := parseID(pos, 1)
+	if !ok {
+		fmt.Fprintln(stderr, "usage: penciled cancel <id>")
+		return exitUsage
+	}
+	return withService(gf, "cancel", stderr, func(ctx context.Context, svc *booking.Service, now time.Time) int {
+		_, err := svc.Cancel(ctx, booking.ByID(id), now)
+		switch {
+		case errors.Is(err, booking.ErrAlreadyCancelled):
+			fmt.Fprintf(stdout, "booking %d was already cancelled\n", id)
+		case err != nil:
+			return fail(stderr, "cancel", err)
+		default:
+			fmt.Fprintf(stdout, "cancelled booking %d\n", id)
+		}
+		return exitOK
+	})
+}
+
+func cmdReschedule(gf globalFlags, args []string, stdout, stderr io.Writer) int {
+	fs := newFlagSet("reschedule", &gf, stderr)
+	fs.BoolVar(&gf.asJSON, "json", gf.asJSON, "JSON output")
+	pos, err := parseInterspersed(fs, args)
+	if err != nil {
+		return exitUsage
+	}
+	id, ok := parseID(pos, 2)
+	var start time.Time
+	if ok {
+		start, err = time.Parse(time.RFC3339, pos[1])
+	}
+	if !ok || err != nil {
+		fmt.Fprintln(stderr, "usage: penciled reschedule <id> <start> [--json]   (<start> is RFC 3339)")
+		return exitUsage
+	}
+	return withService(gf, "reschedule", stderr, func(ctx context.Context, svc *booking.Service, now time.Time) int {
+		b, err := svc.Reschedule(ctx, booking.ByID(id), start, now)
+		if err != nil {
+			return fail(stderr, "reschedule", err)
+		}
+		if gf.asJSON {
+			return writeJSON(stdout, stderr, toJSON(b))
+		}
+		fmt.Fprintf(stdout, "rescheduled %s\n", describe(b, zones(gf)))
+		return exitOK
+	})
+}

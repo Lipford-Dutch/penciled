@@ -98,9 +98,17 @@ func (s *Service) Get(ctx context.Context, ref Ref) (Booking, error) {
 		b, err = s.Store.ByID(ctx, ref.ID)
 	}
 	if errors.Is(err, store.ErrNoBooking) {
-		return Booking{}, ErrNotFound
+		return Booking{}, ref.notFound()
 	}
 	return b, err
+}
+
+// notFound is ErrNotFound naming the booking (never the token).
+func (r Ref) notFound() error {
+	if r.Token != "" {
+		return fmt.Errorf("booking: %w", ErrNotFound)
+	}
+	return fmt.Errorf("booking %d: %w", r.ID, ErrNotFound)
 }
 
 // Filter selects bookings for List.
