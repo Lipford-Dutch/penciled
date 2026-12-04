@@ -1,0 +1,29 @@
+[
+  {
+    "slug": "estimate-visit",
+    "name": "Estimate visit",
+    "kind": "window",
+    "length_minutes": 60,
+    "buffer_before_minutes": 0,
+    "buffer_after_minutes": 0,
+    "minimum_notice_minutes": 1440,
+    "how_far_ahead_days": 21,
+    "daily_cap": 5,
+    "time_zone": "America/New_York",
+    "enabled": true
+  },
+  {
+    "slug": "intro-call",
+    "name": "Intro call",
+    "kind": "exact",
+    "length_minutes": 30,
+    "step_minutes": 30,
+    "buffer_before_minutes": 0,
+    "buffer_after_minutes": 10,
+    "minimum_notice_minutes": 240,
+    "how_far_ahead_days": 30,
+    "daily_cap": 6,
+    "time_zone": "America/New_York",
+    "enabled": true
+  }
+]

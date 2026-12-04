@@ -1,0 +1,177 @@
+package config
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+)
+
+// DefaultDataDir is used when neither --data nor PENCILED_DATA is set.
+const DefaultDataDir = "./data"
+
+// DataDir resolves the data folder with precedence: flag > env > default.
+func DataDir(flagVal string) string {
+	if flagVal != "" {
+		return flagVal
+	}
+	if env := os.Getenv("PENCILED_DATA"); env != "" {
+		return env
+	}
+	return DefaultDataDir
+}
+
+// Config holds the parsed business configuration from config.toml.
+type Config struct {
+	Business Business
+}
+
+// Business holds the [business] table from config.toml.
+type Business struct {
+	Name     string
+	TimeZone string
+	Location *time.Location
+}
+
+// TimeOfDay is a local wall-clock time as minutes since midnight (0..1440).
+// 1440 represents 24:00 (end of day).
+type TimeOfDay int
+
+// TimeRange is a local half-open wall-clock range [Start, End).
+type TimeRange struct {
+	Start TimeOfDay
+	End   TimeOfDay
+}
+
+// Window is one arrival window rule on a window-kind event type.
+type Window struct {
+	Start    TimeOfDay
+	End      TimeOfDay
+	Capacity int
+	Days     []time.Weekday // nil or empty means every day that has hours
+}
+
+// EventType holds a validated event type loaded from types/<slug>.toml.
+type EventType struct {
+	Slug          string
+	Name          string
+	Kind          string // "exact" or "window"
+	Length        time.Duration
+	Step          time.Duration // exact only; defaults to Length
+	BufferBefore  time.Duration
+	BufferAfter   time.Duration
+	MinimumNotice time.Duration
+	HowFarAhead   int // whole days
+	DailyCap      int // 0 = no cap
+	TimeZone      string
+	Location      *time.Location
+	Enabled       bool
+	Hours         [7][]TimeRange // indexed by time.Weekday (Sunday=0..Saturday=6)
+	Windows       []Window
+}
+
+// FieldError records one validation or parse fault with its file and key.
+type FieldError struct {
+	File string
+	Key  string
+	Msg  string
+}
+
+func (e FieldError) Error() string {
+	return fmt.Sprintf("%s: %s: %s", e.File, e.Key, e.Msg)
+}
+
+// Errors is a non-empty list of FieldErrors collected during Load/Check.
+type Errors []FieldError
+
+func (e Errors) Error() string {
+	var b strings.Builder
+	for i, fe := range e {
+		if i > 0 {
+			b.WriteByte('\n')
+		}
+		b.WriteString(fe.Error())
+	}
+	return b.String()
+}
+
+// ErrNotFound is returned by LoadType when the requested slug does not exist.
+var ErrNotFound = errors.New("event type not found")
+
+// Load reads and validates config.toml and every types/*.toml under dir.
+// It returns all validation faults together as an Errors value.
+func Load(dir string) (*Config, []*EventType, error) {
+	cfg, cfgErrs := loadConfigFile(filepath.Join(dir, "config.toml"), "config.toml")
+	var allErrs Errors
+	allErrs = append(allErrs, cfgErrs...)
+
+	var defaultTZ string
+	var defaultLoc *time.Location
+	if cfg != nil {
+		defaultTZ = cfg.Business.TimeZone
+		defaultLoc = cfg.Business.Location
+	}
+
+	typesDir := filepath.Join(dir, "types")
+	entries, err := os.ReadDir(typesDir)
+	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			allErrs = append(allErrs, FieldError{File: "types", Key: "dir", Msg: err.Error()})
+		}
+		if len(allErrs) > 0 {
+			return nil, nil, allErrs
+		}
+		return cfg, []*EventType{}, nil
+	}
+
+	var names []string
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".toml") {
+			continue
+		}
+		names = append(names, entry.Name())
+	}
+	sort.Strings(names)
+
+	types := make([]*EventType, 0, len(names))
+	for _, name := range names {
+		slug := strings.TrimSuffix(name, ".toml")
+		rel := "types/" + name
+		et, errs := loadEventTypeFile(filepath.Join(typesDir, name), rel, slug, defaultTZ, defaultLoc)
+		if len(errs) > 0 {
+			allErrs = append(allErrs, errs...)
+			continue
+		}
+		types = append(types, et)
+	}
+
+	if len(allErrs) > 0 {
+		return nil, nil, allErrs
+	}
+	return cfg, types, nil
+}
+
+// LoadType loads config.toml and a single event type by slug.
+// Returns ErrNotFound if the slug is invalid or its file does not exist.
+func LoadType(dir, slug string) (*Config, *EventType, error) {
+	if !validSlug(slug) {
+		return nil, nil, fmt.Errorf("%w: %s", ErrNotFound, slug)
+	}
+	cfg, cfgErrs := loadConfigFile(filepath.Join(dir, "config.toml"), "config.toml")
+	if len(cfgErrs) > 0 {
+		return nil, nil, Errors(cfgErrs)
+	}
+	rel := "types/" + slug + ".toml"
+	path := filepath.Join(dir, "types", slug+".toml")
+	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+		return nil, nil, fmt.Errorf("%w: %s", ErrNotFound, slug)
+	}
+	et, errs := loadEventTypeFile(path, rel, slug, cfg.Business.TimeZone, cfg.Business.Location)
+	if len(errs) > 0 {
+		return nil, nil, Errors(errs)
+	}
+	return cfg, et, nil
+}

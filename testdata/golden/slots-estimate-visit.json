@@ -1,0 +1,56 @@
+[
+  {
+    "start": "2027-03-12T13:00:00Z",
+    "end": "2027-03-12T15:00:00Z",
+    "kind": "window",
+    "capacity_left": 2
+  },
+  {
+    "start": "2027-03-12T15:00:00Z",
+    "end": "2027-03-12T17:00:00Z",
+    "kind": "window",
+    "capacity_left": 2
+  },
+  {
+    "start": "2027-03-12T18:00:00Z",
+    "end": "2027-03-12T20:00:00Z",
+    "kind": "window",
+    "capacity_left": 1
+  },
+  {
+    "start": "2027-03-15T12:00:00Z",
+    "end": "2027-03-15T14:00:00Z",
+    "kind": "window",
+    "capacity_left": 2
+  },
+  {
+    "start": "2027-03-15T14:00:00Z",
+    "end": "2027-03-15T16:00:00Z",
+    "kind": "window",
+    "capacity_left": 2
+  },
+  {
+    "start": "2027-03-15T17:00:00Z",
+    "end": "2027-03-15T19:00:00Z",
+    "kind": "window",
+    "capacity_left": 1
+  },
+  {
+    "start": "2027-03-16T12:00:00Z",
+    "end": "2027-03-16T14:00:00Z",
+    "kind": "window",
+    "capacity_left": 2
+  },
+  {
+    "start": "2027-03-16T14:00:00Z",
+    "end": "2027-03-16T16:00:00Z",
+    "kind": "window",
+    "capacity_left": 2
+  },
+  {
+    "start": "2027-03-16T17:00:00Z",
+    "end": "2027-03-16T19:00:00Z",
+    "kind": "window",
+    "capacity_left": 1
+  }
+]

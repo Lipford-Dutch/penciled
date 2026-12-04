@@ -1,7 +1,9 @@
 # penciled — Build Plan
 
-Status: **M0 done** (2026-12-03): scaffold, CI and a passing `scripts/accept.sh`;
-M1 is next. Written from the original idea brief,
+Status: **M1 done** (2026-12-03): config and event-type loader, pure slot engine
+(exact times and arrival windows, DST-tested), CLI (`init`, `check`, `types`,
+`slots`) and golden/live checks in `scripts/accept.sh`; M2 is next. Written from
+the original idea brief,
 the decisions made the same day (§9) and the research in `docs/RESEARCH.md`, which
 says what was checked and what was not.
 

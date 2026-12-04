@@ -1,0 +1,201 @@
+package config
+
+import (
+	"os"
+	"strings"
+	"time"
+
+	"github.com/BurntSushi/toml"
+)
+
+type rawConfig struct {
+	Business rawBusiness `toml:"business"`
+}
+
+type rawBusiness struct {
+	Name     string `toml:"name"`
+	TimeZone string `toml:"time_zone"`
+}
+
+type rawEventType struct {
+	Name          string      `toml:"name"`
+	Kind          string      `toml:"kind"`
+	Length        string      `toml:"length"`
+	Step          string      `toml:"step"`
+	BufferBefore  string      `toml:"buffer_before"`
+	BufferAfter   string      `toml:"buffer_after"`
+	MinimumNotice string      `toml:"minimum_notice"`
+	HowFarAhead   string      `toml:"how_far_ahead"`
+	DailyCap      int         `toml:"daily_cap"`
+	TimeZone      string      `toml:"time_zone"`
+	Enabled       *bool       `toml:"enabled"`
+	Hours         rawHours    `toml:"hours"`
+	Windows       []rawWindow `toml:"windows"`
+}
+
+type rawHours struct {
+	Mon []string `toml:"mon"`
+	Tue []string `toml:"tue"`
+	Wed []string `toml:"wed"`
+	Thu []string `toml:"thu"`
+	Fri []string `toml:"fri"`
+	Sat []string `toml:"sat"`
+	Sun []string `toml:"sun"`
+}
+
+type rawWindow struct {
+	Start    string   `toml:"start"`
+	End      string   `toml:"end"`
+	Capacity int      `toml:"capacity"`
+	Days     []string `toml:"days"`
+}
+
+func loadConfigFile(path, rel string) (*Config, []FieldError) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, []FieldError{{File: rel, Key: "file", Msg: err.Error()}}
+	}
+	var raw rawConfig
+	md, err := toml.Decode(string(data), &raw)
+	if err != nil {
+		return nil, []FieldError{{File: rel, Key: "toml", Msg: err.Error()}}
+	}
+	var errs []FieldError
+	errs = append(errs, undecodedErrors(rel, md)...)
+
+	name := strings.TrimSpace(raw.Business.Name)
+	if name == "" {
+		errs = append(errs, FieldError{File: rel, Key: "business.name", Msg: "must not be empty"})
+	}
+	loc, msg := parseLocation(raw.Business.TimeZone)
+	if msg != "" {
+		errs = append(errs, FieldError{File: rel, Key: "business.time_zone", Msg: msg})
+	}
+	if len(errs) > 0 {
+		return nil, errs
+	}
+	return &Config{
+		Business: Business{
+			Name:     name,
+			TimeZone: raw.Business.TimeZone,
+			Location: loc,
+		},
+	}, nil
+}
+
+func loadEventTypeFile(path, rel, slug, defaultTZ string, defaultLoc *time.Location) (*EventType, []FieldError) {
+	var errs []FieldError
+	if !validSlug(slug) {
+		errs = append(errs, FieldError{File: rel, Key: "slug", Msg: "must match [a-z0-9][a-z0-9-]*"})
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, append(errs, FieldError{File: rel, Key: "file", Msg: err.Error()})
+	}
+	var raw rawEventType
+	md, err := toml.Decode(string(data), &raw)
+	if err != nil {
+		return nil, append(errs, FieldError{File: rel, Key: "toml", Msg: err.Error()})
+	}
+	errs = append(errs, undecodedErrors(rel, md)...)
+
+	name := strings.TrimSpace(raw.Name)
+	if name == "" {
+		errs = append(errs, FieldError{File: rel, Key: "name", Msg: "must not be empty"})
+	}
+	if raw.Kind != "exact" && raw.Kind != "window" {
+		errs = append(errs, FieldError{File: rel, Key: "kind", Msg: `must be "exact" or "window"`})
+	}
+
+	length, msg := parseDurationMinutes(raw.Length, true)
+	if msg != "" {
+		errs = append(errs, FieldError{File: rel, Key: "length", Msg: msg})
+	}
+	bufBefore, msg := parseDurationMinutes(raw.BufferBefore, false)
+	if msg != "" {
+		errs = append(errs, FieldError{File: rel, Key: "buffer_before", Msg: msg})
+	}
+	bufAfter, msg := parseDurationMinutes(raw.BufferAfter, false)
+	if msg != "" {
+		errs = append(errs, FieldError{File: rel, Key: "buffer_after", Msg: msg})
+	}
+	minNotice, msg := parseDurationMinutes(raw.MinimumNotice, false)
+	if msg != "" {
+		errs = append(errs, FieldError{File: rel, Key: "minimum_notice", Msg: msg})
+	}
+	horizonDays, msg := parseDays(raw.HowFarAhead)
+	if msg != "" {
+		errs = append(errs, FieldError{File: rel, Key: "how_far_ahead", Msg: msg})
+	}
+	if raw.DailyCap < 0 {
+		errs = append(errs, FieldError{File: rel, Key: "daily_cap", Msg: "must be 0 or greater"})
+	}
+
+	tz := raw.TimeZone
+	loc := defaultLoc
+	if tz == "" {
+		tz = defaultTZ
+	} else {
+		loc, msg = parseLocation(tz)
+		if msg != "" {
+			errs = append(errs, FieldError{File: rel, Key: "time_zone", Msg: msg})
+		}
+	}
+
+	enabled := true
+	if raw.Enabled != nil {
+		enabled = *raw.Enabled
+	}
+
+	hours, hourErrs := parseHours(rel, raw.Hours)
+	errs = append(errs, hourErrs...)
+
+	var step time.Duration
+	var windows []Window
+	switch raw.Kind {
+	case "exact":
+		if raw.Step == "" {
+			step = length
+		} else {
+			step, msg = parseDurationMinutes(raw.Step, true)
+			if msg != "" {
+				errs = append(errs, FieldError{File: rel, Key: "step", Msg: msg})
+			}
+		}
+		if len(raw.Windows) > 0 {
+			errs = append(errs, FieldError{File: rel, Key: "windows", Msg: "not allowed for exact event types"})
+		}
+	case "window":
+		if raw.Step != "" {
+			errs = append(errs, FieldError{File: rel, Key: "step", Msg: "not allowed for window event types"})
+		}
+		if len(raw.Windows) == 0 {
+			errs = append(errs, FieldError{File: rel, Key: "windows", Msg: "must define at least one window"})
+		} else {
+			var winErrs []FieldError
+			windows, winErrs = parseWindows(rel, raw.Windows)
+			errs = append(errs, winErrs...)
+		}
+	}
+
+	if len(errs) > 0 {
+		return nil, errs
+	}
+	return &EventType{
+		Slug:          slug,
+		Name:          name,
+		Kind:          raw.Kind,
+		Length:        length,
+		Step:          step,
+		BufferBefore:  bufBefore,
+		BufferAfter:   bufAfter,
+		MinimumNotice: minNotice,
+		HowFarAhead:   horizonDays,
+		DailyCap:      raw.DailyCap,
+		TimeZone:      tz,
+		Location:      loc,
+		Enabled:       enabled,
+		Hours:         hours,
+		Windows:       windows,
+	}, nil
+}

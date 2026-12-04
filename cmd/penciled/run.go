@@ -1,8 +1,10 @@
 package main
 
 import (
+	"flag"
 	"fmt"
 	"io"
+	"strings"
 )
 
 // version is set at build time with -ldflags "-X main.version=<v>".
@@ -10,9 +12,10 @@ var version = "dev"
 
 // Exit codes from the CLI contract in docs/PLAN.md §6.
 const (
-	exitOK    = 0
-	exitError = 1
-	exitUsage = 2
+	exitOK       = 0
+	exitError    = 1
+	exitUsage    = 2
+	exitNotFound = 3
 )
 
 const usage = `usage: penciled <command> [flags]
@@ -38,8 +41,12 @@ global flags:
 
 // planned lists the commands that later milestones implement.
 var planned = map[string]bool{
-	"serve": true, "init": true, "types": true, "slots": true, "bookings": true,
-	"cancel": true, "connect": true, "day": true, "check": true,
+	"serve": true, "bookings": true, "cancel": true, "connect": true, "day": true,
+}
+
+type globalFlags struct {
+	dataDir string
+	asJSON  bool
 }
 
 // run dispatches one CLI invocation and returns its exit code.
@@ -48,7 +55,19 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprint(stderr, usage)
 		return exitUsage
 	}
-	cmd, rest := args[0], args[1:]
+
+	// Allow global flags before the subcommand.
+	var gf globalFlags
+	cmd, rest, err := splitLeadingGlobals(args, &gf)
+	if err != nil {
+		fmt.Fprintf(stderr, "penciled: %v\n", err)
+		return exitUsage
+	}
+	if cmd == "" {
+		fmt.Fprint(stderr, usage)
+		return exitUsage
+	}
+
 	switch {
 	case cmd == "help" || cmd == "--help" || cmd == "-h":
 		fmt.Fprint(stdout, usage)
@@ -60,6 +79,14 @@ func run(args []string, stdout, stderr io.Writer) int {
 		}
 		fmt.Fprintf(stdout, "penciled %s\n", version)
 		return exitOK
+	case cmd == "init":
+		return cmdInit(rest, stdout, stderr)
+	case cmd == "check":
+		return cmdCheck(gf, rest, stdout, stderr)
+	case cmd == "types":
+		return cmdTypes(gf, rest, stdout, stderr)
+	case cmd == "slots":
+		return cmdSlots(gf, rest, stdout, stderr)
 	case planned[cmd]:
 		fmt.Fprintf(stderr, "penciled: %s: not implemented yet\n", cmd)
 		return exitError
@@ -67,4 +94,53 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "penciled: unknown command %q\n\n%s", cmd, usage)
 		return exitUsage
 	}
+}
+
+// splitLeadingGlobals consumes known global flags (--data, --json) appearing
+// before the command name and returns the command and remaining arguments.
+func splitLeadingGlobals(args []string, gf *globalFlags) (string, []string, error) {
+	i := 0
+	for i < len(args) {
+		a := args[i]
+		switch {
+		case a == "--json":
+			gf.asJSON = true
+			i++
+		case a == "--data":
+			if i+1 >= len(args) {
+				return "", nil, fmt.Errorf("--data requires a value")
+			}
+			gf.dataDir = args[i+1]
+			i += 2
+		case strings.HasPrefix(a, "--data="):
+			gf.dataDir = strings.TrimPrefix(a, "--data=")
+			i++
+		default:
+			return a, args[i+1:], nil
+		}
+	}
+	return "", nil, nil
+}
+
+// parseInterspersed parses flags that may appear before or after positional
+// arguments, returning the positional arguments in order.
+func parseInterspersed(fs *flag.FlagSet, args []string) ([]string, error) {
+	var pos []string
+	rest := args
+	for len(rest) > 0 {
+		if err := fs.Parse(rest); err != nil {
+			return nil, err
+		}
+		rem := fs.Args()
+		if len(rem) == 0 {
+			break
+		}
+		if rem[0] == "--" {
+			pos = append(pos, rem[1:]...)
+			break
+		}
+		pos = append(pos, rem[0])
+		rest = rem[1:]
+	}
+	return pos, nil
 }
