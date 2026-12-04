@@ -269,3 +269,44 @@ func TestBusySourceErrorBlocks(t *testing.T) {
 		t.Errorf("Cancel: %v", err)
 	}
 }
+
+type cancelCheckingNotifier struct {
+	cancelParent func()
+	sawErr       error
+	called       int
+}
+
+func (c *cancelCheckingNotifier) check(ctx context.Context) error {
+	c.called++
+	c.cancelParent()
+	c.sawErr = ctx.Err()
+	return nil
+}
+
+func (c *cancelCheckingNotifier) Booked(ctx context.Context, _ Booking) error { return c.check(ctx) }
+func (c *cancelCheckingNotifier) Cancelled(ctx context.Context, _ Booking) error {
+	return c.check(ctx)
+}
+func (c *cancelCheckingNotifier) Rescheduled(ctx context.Context, _, _ Booking) error {
+	return c.check(ctx)
+}
+
+func TestNotifierIgnoresCallerCancel(t *testing.T) {
+	s := newService(t, fixtureDir(t))
+	reqCtx, cancel := context.WithCancel(context.Background())
+	n := &cancelCheckingNotifier{cancelParent: cancel}
+	s.Notifiers = []Notifier{n}
+
+	if _, err := s.Book(reqCtx, req("intro-call", call9, "a"), now); err != nil {
+		t.Fatalf("Book: %v", err)
+	}
+	if n.called != 1 {
+		t.Fatalf("notifier called %d times, want 1", n.called)
+	}
+	if n.sawErr != nil {
+		t.Fatalf("notifier context was cancelled: %v", n.sawErr)
+	}
+	if reqCtx.Err() == nil {
+		t.Fatal("expected parent context to be cancelled")
+	}
+}

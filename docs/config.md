@@ -119,6 +119,52 @@ password_file = "secrets/smtp_password"
 password_env = "PENCILED_SMTP_PASSWORD"
 ```
 
+### `[mail]` (optional)
+
+Sends confirmation, reschedule and cancellation emails (plain text, HTML, and an
+`invite.ics` attachment) to the visitor and the owner over the owner's SMTP
+mailbox. Omit the `[mail]` table to turn mail off: bookings still work and
+`penciled check` reports `mail: not configured`.
+
+| Key | Required | Default | Description |
+|---|---|---|---|
+| `mail.host` | yes | — | SMTP server hostname or IP address. |
+| `mail.port` | yes | — | SMTP server port (`1` to `65535`; typically `587` for STARTTLS or `465` for implicit TLS). |
+| `mail.security` | no | `"starttls"` | `"starttls"`, `"tls"` (implicit TLS), or `"none"`. `"none"` is only allowed for a loopback host (`localhost`, `127.0.0.1`, `::1`). Certificate verification is always on. |
+| `mail.username` | no | — | SMTP login username. Omit together with `password_file`/`password_env` for an unauthenticated local relay. |
+| `mail.password_file` | if `username` | — | Relative path to a `chmod 600` file holding the SMTP password. Required (or `password_env`) when `username` is set; forbidden when `username` is empty. |
+| `mail.password_env` | if `username` | — | Environment variable name holding the SMTP password. |
+| `mail.from` | yes | — | Sender address, optionally with a display name (for example `"Fixture Plumbing <bookings@example.com>"`). |
+| `mail.owner_to` | no | `mail.from` | Address where the owner's copy of each booking email is sent. |
+
+#### Worked example (Fastmail)
+
+```toml
+[mail]
+host = "smtp.fastmail.com"
+port = 465
+security = "tls"
+username = "owner@example.com"
+password_file = "secrets/smtp_password"
+from = "Fixture Plumbing <bookings@example.com>"
+owner_to = "owner@example.com"
+```
+
+Create the password file so only the owner can read it:
+
+```bash
+mkdir -p ./data/secrets
+chmod 700 ./data/secrets
+printf '%s\n' 'your-app-password' > ./data/secrets/smtp_password
+chmod 600 ./data/secrets/smtp_password
+```
+
+Most mailbox providers (Fastmail, Gmail, iCloud Mail, Outlook) require an **app
+password** rather than your account login password when two-factor
+authentication is enabled. Generate one in your mailbox provider's security
+settings, store it in `secrets/smtp_password` (or an environment variable via
+`password_env`), and verify it with `penciled check` and `penciled mail test`.
+
 ## `types/<slug>.toml`
 
 The file name without `.toml` is the event type's slug and URL path. It must match `[a-z0-9][a-z0-9-]*`. The slugs `b`, `static`, `healthz` and `admin` are reserved and rejected by `penciled check`.

@@ -36,6 +36,7 @@ commands:
   connect google [--disconnect]
                               one-time browser sign-in; stores the refresh token
   sync                        read busy time from every calendar once; retry calendar writes
+  mail test [<address>]       send a test message over SMTP
   day [<date>] [--json]       the day sheet: jobs in order with windows and addresses
   check                       validate config, event types, calendar and SMTP settings
   version                     print the version
@@ -111,6 +112,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return cmdSync(gf, rest, stdout, stderr)
 	case cmd == "connect":
 		return cmdConnect(gf, rest, stdout, stderr)
+	case cmd == "mail":
+		return cmdMail(gf, rest, stdout, stderr)
 	case planned[cmd]:
 		fmt.Fprintf(stderr, "penciled: %s: not implemented yet\n", cmd)
 		return exitError

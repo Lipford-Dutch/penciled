@@ -1,0 +1,303 @@
+package mail
+
+import (
+	"bytes"
+	"fmt"
+	"html/template"
+	"strings"
+	"time"
+
+	"github.com/Lipford-Dutch/penciled/internal/booking"
+)
+
+// Kind identifies the booking lifecycle email.
+type Kind string
+
+const (
+	KindConfirmation Kind = "confirmation"
+	KindReschedule   Kind = "reschedule"
+	KindCancellation Kind = "cancellation"
+)
+
+// Role identifies whether the recipient is the visitor or the owner.
+type Role string
+
+const (
+	RoleVisitor Role = "visitor"
+	RoleOwner   Role = "owner"
+)
+
+// RenderInput holds everything needed to render the subject, plain-text, and HTML
+// parts of a booking email.
+type RenderInput struct {
+	Kind         Kind
+	Role         Role
+	Booking      booking.Booking
+	OldBooking   *booking.Booking // set for KindReschedule
+	EventName    string
+	BusinessName string
+	BusinessZone string
+	BaseURL      string
+}
+
+// Rendered is the output of Render: subject plus text/plain and text/html bodies.
+type Rendered struct {
+	Subject string
+	Text    string
+	HTML    string
+}
+
+type tmplData struct {
+	BusinessName  string
+	Heading       string
+	StatusWord    string
+	StatusColor   string // light mode accent
+	StatusColorDk string // dark mode accent
+	Lead          string
+	EventName     string
+	TimeLine      string
+	OldTimeLine   string
+	VisitorName   string
+	VisitorEmail  string
+	Note          string
+	CancelURL     string
+	RescheduleURL string
+	IsOwner       bool
+	IsCancelled   bool
+}
+
+// FormatDate formats t in loc as an absolute spelled-out date ("Thursday, December 10, 2026").
+func FormatDate(t time.Time, loc *time.Location) string {
+	return t.In(loc).Format("Monday, January 2, 2006")
+}
+
+// formatClock formats t in loc as "8:00" or "14:30" (no leading zero on single-digit hours).
+func formatClock(t time.Time, loc *time.Location) string {
+	lt := t.In(loc)
+	return fmt.Sprintf("%d:%02d", lt.Hour(), lt.Minute())
+}
+
+// FormatBookingTime formats the booking's time or arrival window in zoneName.
+// Windows always say the full window ("between 8:00 and 10:00 on ..."); exact
+// slots say "8:00 to 8:30 on ...". The zone is always named.
+func FormatBookingTime(b booking.Booking, zoneName string, loc *time.Location) string {
+	startStr := formatClock(b.Start, loc)
+	endStr := formatClock(b.End, loc)
+	dateStr := FormatDate(b.Start, loc)
+	if b.Kind == "window" {
+		return fmt.Sprintf("between %s and %s on %s (%s)", startStr, endStr, dateStr, zoneName)
+	}
+	return fmt.Sprintf("%s to %s on %s (%s)", startStr, endStr, dateStr, zoneName)
+}
+
+func resolveZone(name, fallback string) (string, *time.Location) {
+	if name != "" {
+		if loc, err := time.LoadLocation(name); err == nil {
+			return name, loc
+		}
+	}
+	if fallback != "" {
+		if loc, err := time.LoadLocation(fallback); err == nil {
+			return fallback, loc
+		}
+	}
+	return "UTC", time.UTC
+}
+
+// Render builds the subject, plain-text body, and HTML body for a booking email.
+func Render(in RenderInput) (Rendered, error) {
+	zoneName := in.Booking.TimeZone
+	if in.Role == RoleOwner {
+		zoneName = in.BusinessZone
+	}
+	zoneName, loc := resolveZone(zoneName, in.BusinessZone)
+
+	dateStr := FormatDate(in.Booking.Start, loc)
+	span := FormatBookingTime(in.Booking, zoneName, loc)
+
+	var timeLine string
+	if in.Booking.Kind == "window" {
+		if in.Role == RoleVisitor {
+			timeLine = "We will arrive " + span + "."
+		} else {
+			timeLine = "Arrival window: " + span + "."
+		}
+	} else {
+		timeLine = span
+	}
+
+	var oldTimeLine string
+	if in.Kind == KindReschedule && in.OldBooking != nil {
+		oldTimeLine = FormatBookingTime(*in.OldBooking, zoneName, loc)
+	}
+
+	d := tmplData{
+		BusinessName: in.BusinessName,
+		EventName:    in.EventName,
+		TimeLine:     timeLine,
+		OldTimeLine:  oldTimeLine,
+		VisitorName:  in.Booking.Name,
+		VisitorEmail: in.Booking.Email,
+		Note:         in.Booking.Note,
+		IsOwner:      in.Role == RoleOwner,
+		IsCancelled:  in.Kind == KindCancellation,
+	}
+
+	var subject string
+	switch in.Kind {
+	case KindConfirmation:
+		d.StatusWord = "Confirmed"
+		d.StatusColor = "#2a6936"
+		d.StatusColorDk = "#6fcf87"
+		if in.Role == RoleVisitor {
+			subject = fmt.Sprintf("Booking confirmed: %s on %s", in.EventName, dateStr)
+			d.Heading = "You are booked"
+			d.Lead = fmt.Sprintf("Your booking with %s is confirmed.", in.BusinessName)
+		} else {
+			subject = fmt.Sprintf("New booking: %s — %s on %s", in.Booking.Name, in.EventName, dateStr)
+			d.Heading = "New booking"
+			d.Lead = fmt.Sprintf("%s (%s) booked %s.", in.Booking.Name, in.Booking.Email, in.EventName)
+		}
+	case KindReschedule:
+		d.StatusWord = "Confirmed"
+		d.StatusColor = "#2a6936"
+		d.StatusColorDk = "#6fcf87"
+		if in.Role == RoleVisitor {
+			subject = fmt.Sprintf("Booking rescheduled: %s on %s", in.EventName, dateStr)
+			d.Heading = "Your booking was rescheduled"
+			d.Lead = fmt.Sprintf("Your booking with %s has a new time.", in.BusinessName)
+		} else {
+			subject = fmt.Sprintf("Booking rescheduled: %s — %s on %s", in.Booking.Name, in.EventName, dateStr)
+			d.Heading = "Booking rescheduled"
+			d.Lead = fmt.Sprintf("%s (%s) rescheduled %s.", in.Booking.Name, in.Booking.Email, in.EventName)
+		}
+	case KindCancellation:
+		d.StatusWord = "Cancelled"
+		d.StatusColor = "#525b66"
+		d.StatusColorDk = "#9ba4ae"
+		if in.Role == RoleVisitor {
+			subject = fmt.Sprintf("Booking cancelled: %s on %s", in.EventName, dateStr)
+			d.Heading = "Your booking is cancelled"
+			d.Lead = fmt.Sprintf("Your booking with %s has been cancelled.", in.BusinessName)
+		} else {
+			subject = fmt.Sprintf("Booking cancelled: %s — %s on %s", in.Booking.Name, in.EventName, dateStr)
+			d.Heading = "Booking cancelled"
+			d.Lead = fmt.Sprintf("%s (%s) cancelled %s.", in.Booking.Name, in.Booking.Email, in.EventName)
+		}
+	}
+
+	if in.Role == RoleVisitor && in.Kind != KindCancellation && in.BaseURL != "" {
+		base := strings.TrimRight(in.BaseURL, "/")
+		d.RescheduleURL = base + "/b/" + in.Booking.RescheduleToken
+		d.CancelURL = base + "/b/" + in.Booking.CancelToken
+	}
+
+	text := renderPlain(d)
+	var htmlBuf bytes.Buffer
+	if err := emailHTMLTmpl.Execute(&htmlBuf, d); err != nil {
+		return Rendered{}, fmt.Errorf("render html: %w", err)
+	}
+	return Rendered{
+		Subject: sanitizeLine(subject),
+		Text:    text,
+		HTML:    htmlBuf.String(),
+	}, nil
+}
+
+func renderPlain(d tmplData) string {
+	var b strings.Builder
+	b.WriteString(d.Heading + "\n\n")
+	b.WriteString(d.Lead + "\n\n")
+	if d.IsOwner {
+		fmt.Fprintf(&b, "Visitor: %s <%s>\n", d.VisitorName, d.VisitorEmail)
+	}
+	fmt.Fprintf(&b, "Event: %s\n", d.EventName)
+	fmt.Fprintf(&b, "Status: %s\n", d.StatusWord)
+	if d.IsCancelled {
+		fmt.Fprintf(&b, "Was scheduled: %s\n", d.TimeLine)
+	} else {
+		fmt.Fprintf(&b, "When: %s\n", d.TimeLine)
+	}
+	if d.OldTimeLine != "" {
+		fmt.Fprintf(&b, "Previous time: %s\n", d.OldTimeLine)
+	}
+	if d.Note != "" {
+		fmt.Fprintf(&b, "\nNote:\n%s\n", d.Note)
+	}
+	if d.RescheduleURL != "" || d.CancelURL != "" {
+		b.WriteString("\nNeed to make a change?\n")
+		if d.RescheduleURL != "" {
+			fmt.Fprintf(&b, "Reschedule: %s\n", d.RescheduleURL)
+		}
+		if d.CancelURL != "" {
+			fmt.Fprintf(&b, "Cancel: %s\n", d.CancelURL)
+		}
+	}
+	fmt.Fprintf(&b, "\n— %s\n", d.BusinessName)
+	return b.String()
+}
+
+var emailHTMLTmpl = template.Must(template.New("mail").Parse(`<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<style>
+  body { margin: 0; padding: 24px 16px; background-color: #f4f6f8; color: #14181c; font-family: system-ui, -apple-system, sans-serif; font-size: 16px; line-height: 1.5; }
+  .sheet { max-width: 580px; margin: 0 auto; background-color: #ffffff; border: 1px solid #d8dde3; border-radius: 12px; padding: 24px; }
+  .biz { font-size: 14px; color: #525b66; margin: 0 0 8px 0; }
+  h1 { font-size: 22px; line-height: 1.25; margin: 0 0 12px 0; color: #14181c; }
+  .lead { margin: 0 0 16px 0; }
+  .details { border-top: 1px solid #d8dde3; border-bottom: 1px solid #d8dde3; padding: 12px 0; margin: 16px 0; }
+  .row { margin: 6px 0; }
+  .label { color: #525b66; font-size: 14px; }
+  .note { background-color: #edf0f3; border-left: 3px solid #7d8690; padding: 12px; margin: 16px 0; white-space: pre-wrap; }
+  .links { margin: 16px 0 0 0; font-size: 14px; }
+  .links a { color: #0c6b7d; }
+  .foot { max-width: 580px; margin: 12px auto 0 auto; font-size: 13px; color: #525b66; }
+  @media (prefers-color-scheme: dark) {
+    body { background-color: #0f1113 !important; color: #edf0f2 !important; }
+    .sheet { background-color: #171a1d !important; border-color: #2b3137 !important; }
+    .biz, .label, .foot { color: #9ba4ae !important; }
+    h1 { color: #edf0f2 !important; }
+    .details { border-color: #2b3137 !important; }
+    .note { background-color: #1e2226 !important; border-left-color: #6c757f !important; }
+    .links a { color: #5cc8dc !important; }
+  }
+</style>
+</head>
+<body>
+  <div class="sheet">
+    <p class="biz">{{.BusinessName}}</p>
+    <h1>{{.Heading}}</h1>
+    <p class="lead">{{.Lead}}</p>
+    <div class="details">
+      {{- if .IsOwner}}
+      <div class="row"><span class="label">Visitor:</span> {{.VisitorName}} ({{.VisitorEmail}})</div>
+      {{- end}}
+      <div class="row"><span class="label">Event:</span> {{.EventName}}</div>
+      <div class="row"><span class="label">Status:</span> <strong style="color: {{.StatusColor}};">{{.StatusWord}}</strong></div>
+      {{- if .IsCancelled}}
+      <div class="row"><span class="label">Was scheduled:</span> {{.TimeLine}}</div>
+      {{- else}}
+      <div class="row"><span class="label">When:</span> {{.TimeLine}}</div>
+      {{- end}}
+      {{- if .OldTimeLine}}
+      <div class="row"><span class="label">Previous time:</span> {{.OldTimeLine}}</div>
+      {{- end}}
+    </div>
+    {{- if .Note}}
+    <div class="note"><span class="label">Note</span><br>{{.Note}}</div>
+    {{- end}}
+    {{- if or .RescheduleURL .CancelURL}}
+    <div class="links">
+      {{- if .RescheduleURL}}<p><a href="{{.RescheduleURL}}">Reschedule booking</a></p>{{end}}
+      {{- if .CancelURL}}<p><a href="{{.CancelURL}}">Cancel booking</a></p>{{end}}
+    </div>
+    {{- end}}
+  </div>
+  <p class="foot">{{.BusinessName}}</p>
+</body>
+</html>
+`))

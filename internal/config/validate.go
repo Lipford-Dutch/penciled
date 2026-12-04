@@ -12,6 +12,7 @@ type rawConfig struct {
 	Business rawBusiness `toml:"business"`
 	Server   rawServer   `toml:"server"`
 	Calendar rawCalendar `toml:"calendar"`
+	Mail     *rawMail    `toml:"mail"`
 }
 
 type rawServer struct {
@@ -82,6 +83,8 @@ func loadConfigFile(path, rel string) (*Config, []FieldError) {
 	errs = append(errs, serverErrs...)
 	cal, calErrs := parseCalendar(rel, raw.Calendar)
 	errs = append(errs, calErrs...)
+	mailCfg, mailErrs := parseMail(rel, raw.Mail)
+	errs = append(errs, mailErrs...)
 	if len(errs) > 0 {
 		return nil, errs
 	}
@@ -93,6 +96,7 @@ func loadConfigFile(path, rel string) (*Config, []FieldError) {
 		},
 		Server:   server,
 		Calendar: cal,
+		Mail:     mailCfg,
 	}, nil
 }
 

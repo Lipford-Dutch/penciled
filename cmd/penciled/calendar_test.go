@@ -26,18 +26,7 @@ func calendarFixture(t *testing.T) (string, *fakegoogle.Fake) {
 	}
 	ics := httptest.NewServer(fakeics.Handler(feeds))
 	t.Cleanup(ics.Close)
-	fake := fakegoogle.New("client-1", "secret-1")
-	gs := httptest.NewServer(fake.Handler())
-	t.Cleanup(gs.Close)
-
-	saved, savedOpen := googleEndpoints, openBrowser
-	t.Cleanup(func() { googleEndpoints, openBrowser = saved, savedOpen })
-	googleEndpoints = calendar.Endpoints{AuthURL: gs.URL + "/o/oauth2/auth", TokenURL: gs.URL + "/token", APIBase: gs.URL + "/calendar/v3"}
-	openBrowser = func(u string) {
-		if resp, err := http.Get(u); err == nil {
-			resp.Body.Close()
-		}
-	}
+	fake := useFakeGoogle(t)
 
 	cfg := `
 [[calendar.ics]]
@@ -48,14 +37,40 @@ url = "` + ics.URL + `/work.ics"
 client_id = "client-1"
 client_secret_env = "PENCILED_TEST_GOOGLE_SECRET"
 `
+	appendConfig(t, dir, cfg)
+	return dir, fake
+}
+
+// useFakeGoogle points the Google endpoints at a fake for this test, with
+// the browser step of sign-in done by an HTTP GET, and sets the client
+// secret variable the configs below name.
+func useFakeGoogle(t *testing.T) *fakegoogle.Fake {
+	t.Helper()
+	fake := fakegoogle.New("client-1", "secret-1")
+	gs := httptest.NewServer(fake.Handler())
+	t.Cleanup(gs.Close)
+	saved, savedOpen := googleEndpoints, openBrowser
+	t.Cleanup(func() { googleEndpoints, openBrowser = saved, savedOpen })
+	googleEndpoints = calendar.Endpoints{AuthURL: gs.URL + "/o/oauth2/auth", TokenURL: gs.URL + "/token", APIBase: gs.URL + "/calendar/v3"}
+	openBrowser = func(u string) {
+		if resp, err := http.Get(u); err == nil {
+			resp.Body.Close()
+		}
+	}
+	t.Setenv("PENCILED_TEST_GOOGLE_SECRET", "secret-1")
+	return fake
+}
+
+func appendConfig(t *testing.T, dir, extra string) {
+	t.Helper()
 	f, err := os.OpenFile(filepath.Join(dir, "config.toml"), os.O_APPEND|os.O_WRONLY, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, _ = f.WriteString(cfg)
-	f.Close()
-	t.Setenv("PENCILED_TEST_GOOGLE_SECRET", "secret-1")
-	return dir, fake
+	defer f.Close()
+	if _, err := f.WriteString(extra); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestCLICalendarFlow(t *testing.T) {

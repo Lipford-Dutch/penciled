@@ -130,10 +130,13 @@ func (s *Service) logf(format string, args ...any) {
 	log.Printf(format, args...)
 }
 
-// notify calls fn on every notifier and logs each error.
-func (s *Service) notify(what string, id int64, fn func(Notifier) error) {
+// notify calls fn on every notifier with a context detached from caller
+// cancellation (so a visitor disconnecting right after POST does not abort
+// mail or calendar write-back) and logs each error.
+func (s *Service) notify(ctx context.Context, what string, id int64, fn func(context.Context, Notifier) error) {
+	nctx := context.WithoutCancel(ctx)
 	for _, n := range s.Notifiers {
-		if err := fn(n); err != nil {
+		if err := fn(nctx, n); err != nil {
 			s.logf("penciled: booking %d: %s notifier: %v", id, what, err)
 		}
 	}

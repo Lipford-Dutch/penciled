@@ -29,6 +29,7 @@ type Config struct {
 	Business Business
 	Server   Server
 	Calendar Calendar
+	Mail     *Mail // nil when [mail] is not configured
 }
 
 // Server holds the [server] table from config.toml. Both fields always hold

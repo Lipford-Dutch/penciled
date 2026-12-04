@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Lipford-Dutch/penciled/internal/config"
+	"github.com/Lipford-Dutch/penciled/internal/mail"
 )
 
 type jsonEventType struct {
@@ -67,13 +69,16 @@ func cmdCheck(gf globalFlags, args []string, stdout, stderr io.Writer) int {
 		return exitError
 	}
 	fmt.Fprintf(stdout, "ok (%d event types)\n", len(types))
-	healthy, err := checkCalendars(dir, cfg, now, stdout)
+	calendarsOK, err := checkCalendars(dir, cfg, now, stdout)
 	if err != nil {
 		fmt.Fprintf(stderr, "penciled: check: %v\n", err)
 		return exitError
 	}
-	if !healthy {
+	mailOK := checkMail(dir, cfg, stdout, stderr)
+	if !calendarsOK {
 		fmt.Fprintln(stderr, "penciled: check: calendar problems (see above)")
+	}
+	if !calendarsOK || !mailOK {
 		return exitError
 	}
 	return exitOK
@@ -143,4 +148,29 @@ func writeJSON(stdout, stderr io.Writer, v any) int {
 		return exitError
 	}
 	return exitOK
+}
+
+// checkMail is the mail part of `penciled check`: one line on stdout, or the
+// problem on stderr and false.
+func checkMail(dir string, cfg *config.Config, stdout, stderr io.Writer) bool {
+	if cfg.Mail == nil {
+		fmt.Fprintln(stdout, "mail: not configured")
+		return true
+	}
+	password, err := cfg.Mail.Password(dir)
+	if err != nil {
+		fmt.Fprintf(stderr, "mail: %v\n", err)
+		return false
+	}
+	sender := &mail.Sender{Config: cfg.Mail, Password: password}
+	if err := sender.Check(context.Background()); err != nil {
+		fmt.Fprintf(stderr, "mail: %v\n", err)
+		return false
+	}
+	if !cfg.Mail.HasAuth() {
+		fmt.Fprintln(stdout, "mail: ok (no authentication)")
+		return true
+	}
+	fmt.Fprintln(stdout, "mail: ok")
+	return true
 }

@@ -1,14 +1,15 @@
 # penciled — Build Plan
 
-Status: **M3 done** (2026-12-03): public booking pages (`internal/web`),
-embedded stylesheet/font/icons, `/healthz` and `penciled serve [--addr]`. **M4
-in review** (2026-12-03): busy time from ICS feeds and Google Calendar, Google
-write-back, `connect google`, `sync` and calendar states in `check`; `serve` syncs
-before listening and every `refresh`, and `/healthz` reports each calendar. M2
-(2026-12-03) gave the SQLite store, booking lifecycle, CLI (`book`, `bookings`,
-`cancel`, `reschedule`), `[server]` settings and secret references. M1
-(2026-12-03) gave the config and event-type loader, the slot engine and
-`init`, `check`, `types`, `slots`. Written from
+Status: **M0 to M5 done** (2026-12-03), M4 in review: public booking pages
+(`internal/web`, `penciled serve`); confirmation, reschedule and cancellation
+mail over SMTP with `.ics` invites, `mail_log` and `booking_ics` tables
+(`0005_mail.sql`), `penciled mail test`, SMTP check in `penciled check`, and
+mail status in `penciled bookings`; busy time from ICS feeds and Google
+Calendar, Google write-back, `connect google`, `sync` and calendar states in
+`check`, with `serve` syncing before listening and every `refresh` and
+`/healthz` reporting each calendar. M2 (2026-12-03) gave the SQLite store,
+booking lifecycle and CLI; M1 (2026-12-03) gave the config and event-type
+loader, the slot engine and `init`, `check`, `types`, `slots`. Written from
 the original idea brief,
 the decisions made the same day (§9) and the research in `docs/RESEARCH.md`, which
 says what was checked and what was not.
@@ -99,7 +100,7 @@ Rules:
 - `internal/store` alone imports `database/sql`. Migrations are embedded
   `internal/store/migrations/NNNN_name.sql` files, applied in name order, each in
   its own transaction, and recorded by name in `schema_migrations`. 0002 is
-  bookings, 0004 calendar; 0005 mail, 0006 service and 0007 admin are reserved.
+  bookings, 0004 calendar, 0005 mail; 0006 service and 0007 admin are reserved.
 - `internal/booking` is the only way to change bookings; the CLI and the web pages
   call it. `Book` and `Reschedule` run in one `BEGIN IMMEDIATE` transaction that
   reloads the bookings, asks `slots.Open` whether the start is still offered and
@@ -127,7 +128,7 @@ first uses it.
 |---|---|---|
 | `modernc.org/sqlite` | in `go.mod` (v1.64.0) | SQLite without CGO, so one command cross-compiles. A store test opens an in-memory database to prove it |
 | `github.com/BurntSushi/toml` | in `go.mod` (v1.6.0) | Config and event-type files |
-| `github.com/emersion/go-ical` | in `go.mod` (v0.0.0-20261112170022-46c5b53a1723) | Read and write iCalendar; not worth hand-rolling. Chosen over `arran4/golang-ical` because it expands recurrence (RRULE, RDATE, EXDATE) into occurrences through `Component.RecurrenceSet` (backed by `teambition/rrule-go`), which reading busy time from feeds needs; `arran4/golang-ical` only parses and prints RRULE and would leave expansion to us. It is MIT like penciled (`arran4` is Apache-2.0), has one small dependency, and was last committed 2026-11-12 with input-hardening fixes. It has no tagged releases, so M4 pins a pseudo-version |
+| `github.com/emersion/go-ical` | in `go.mod` (v0.0.0-20261112170022-46c5b53a1723) | Read and write iCalendar; not worth hand-rolling. Chosen over `arran4/golang-ical` because it expands recurrence (RRULE, RDATE, EXDATE) into occurrences through `Component.RecurrenceSet` (backed by `teambition/rrule-go`), which reading busy time from feeds needs; `arran4/golang-ical` only parses and prints RRULE and would leave expansion to us. It is MIT like penciled (`arran4` is Apache-2.0), has one small dependency, and was last committed 2026-11-12 with input-hardening fixes. It has no tagged releases, so M4/M5 pin a pseudo-version |
 | `github.com/teambition/rrule-go` | in `go.mod` (v1.8.2), pulled in by go-ical | M4 calls it directly to expand a recurrence inside the sync window with a step cap, instead of go-ical's `RecurrenceSet`, which reads only one value per `EXDATE` line |
 | `golang.org/x/oauth2` | in `go.mod` (v0.38.0) | Google sign-in (PKCE, token refresh) for calendar access; the Calendar API itself is plain HTTP. Its `google` subpackage is not used, so no cloud metadata client comes in |
 
@@ -179,10 +180,12 @@ penciled connect google [--disconnect] [--no-browser]
                                     stores the token in secrets/google-token.json
 penciled sync                       read every calendar once and retry calendar writes;
                                     exit 1 if a source failed
+penciled mail test [<address>]      send a test message over SMTP (defaults to owner_to)
 penciled day [<date>] [--json]      the day sheet: jobs in order with windows and addresses
 penciled check                      validate config, event types, calendar and SMTP settings;
-                                    print each calendar's state; exit 1 when one is
-                                    failing or has never synced
+                                    one line each, in this order: config and event types,
+                                    each calendar's state, mail; exit 1 when a calendar
+                                    is failing or has never synced, or mail fails
 penciled version
 
 GET  /                              event types

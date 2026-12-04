@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Lipford-Dutch/penciled/internal/booking"
+	"github.com/Lipford-Dutch/penciled/internal/store"
 )
 
 // jsonBooking is a booking in --json output. Tokens are filled in only by
@@ -24,6 +25,7 @@ type jsonBooking struct {
 	TimeZone        string `json:"time_zone"`
 	Note            string `json:"note"`
 	Status          string `json:"status"`
+	Mail            string `json:"mail,omitempty"`
 	CreatedAt       string `json:"created_at"`
 	UpdatedAt       string `json:"updated_at"`
 	CancelToken     string `json:"cancel_token,omitempty"`
@@ -98,10 +100,26 @@ func cmdBookings(gf globalFlags, args []string, stdout, stderr io.Writer) int {
 		if err != nil {
 			return fail(stderr, "bookings", err)
 		}
+		ids := make([]int64, len(list))
+		for i, b := range list {
+			ids[i] = b.ID
+		}
+		mailMap, err := svc.Store.LatestMailStatus(ctx, ids)
+		if err != nil {
+			return fail(stderr, "bookings", err)
+		}
+		mailFor := func(id int64) store.MailSummary {
+			if ms, ok := mailMap[id]; ok {
+				return ms
+			}
+			return store.MailSummary{Status: store.MailStatusOff}
+		}
 		if gf.asJSON {
 			out := make([]jsonBooking, len(list))
 			for i, b := range list {
-				out[i] = toJSON(b)
+				jb := toJSON(b)
+				jb.Mail = mailFor(b.ID).Status
+				out[i] = jb
 			}
 			return writeJSON(stdout, stderr, out)
 		}
@@ -112,8 +130,13 @@ func cmdBookings(gf globalFlags, args []string, stdout, stderr io.Writer) int {
 		z := zones(gf)
 		tw := tabwriter.NewWriter(stdout, 0, 4, 2, ' ', 0)
 		for _, b := range list {
-			fmt.Fprintf(tw, "%d\t%s\t%s\t%s\t%s <%s>\n", b.ID, b.Status, b.EventType,
-				localSpan(b.Start, b.End, z(b.EventType)), b.Name, b.Email)
+			ms := mailFor(b.ID)
+			mailCol := ms.Status
+			if ms.Status == store.MailStatusFailed && ms.Error != "" {
+				mailCol = fmt.Sprintf("failed (%s)", ms.Error)
+			}
+			fmt.Fprintf(tw, "%d\t%s\t%s\t%s\t%s <%s>\t%s\n", b.ID, b.Status, b.EventType,
+				localSpan(b.Start, b.End, z(b.EventType)), b.Name, b.Email, mailCol)
 		}
 		_ = tw.Flush()
 		return exitOK
