@@ -1,0 +1,37 @@
+# penciled with Docker Compose. Start it with:
+#
+#   docker compose up -d
+#
+# then open http://localhost:8080/admin to finish setup. docs/install.md
+# walks through everything else.
+services:
+  penciled:
+    build: .            # builds the image from this folder's Dockerfile
+    image: penciled:local
+    restart: unless-stopped
+    ports:
+      # Only this computer can reach it. Put a reverse proxy or a tunnel in
+      # front to publish it (docs/install.md), rather than "8080:8080".
+      - "127.0.0.1:8080:8080"
+    volumes:
+      # Everything penciled keeps: settings, event types, secrets and the
+      # bookings database. Back this up.
+      - penciled-data:/data
+    environment:
+      # Values come from your shell or from a .env file next to this one
+      # (lines like PENCILED_BASE_URL=https://book.example.com). Empty means unset.
+
+      # The public address of your booking pages, used in links in mail and
+      # for Google sign-in. Leave it empty until you have one; it can also be
+      # set later in the admin under Settings (this variable wins over that).
+      PENCILED_BASE_URL: ${PENCILED_BASE_URL:-}
+
+      # A long random code. While setup is not finished, /admin/setup asks
+      # for it, so a stranger who finds the address first cannot take over.
+      PENCILED_SETUP_CODE: ${PENCILED_SETUP_CODE:-}
+
+      # Only if config.toml says password_env = "PENCILED_SMTP_PASSWORD":
+      # PENCILED_SMTP_PASSWORD: ${PENCILED_SMTP_PASSWORD}
+
+volumes:
+  penciled-data:

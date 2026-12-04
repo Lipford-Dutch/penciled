@@ -725,6 +725,15 @@ curl -sf "$web_url/" | grep -q "Boiler service" || {
   echo "accept: boiler-service not listed on public GET /" >&2
   exit 1
 }
+
+# penciled healthcheck: exit 0 against the running server, 1 against a dead port.
+expect_exit 0 "healthcheck on the running server" "$bin" healthcheck --url "$web_url/healthz"
+dead_port_url="http://127.0.0.1:1/healthz"
+expect_exit 1 "healthcheck on a dead port" "$bin" healthcheck --url "$dead_port_url"
 stop_serve
+
+echo "== packaging"
+bash scripts/notices.sh --check
+bash scripts/accept-package.sh "$scratch"
 
 echo "accept: ok"
