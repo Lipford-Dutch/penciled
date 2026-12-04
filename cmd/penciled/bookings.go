@@ -62,7 +62,7 @@ func cmdBook(gf globalFlags, args []string, stdout, stderr io.Writer) int {
 		return exitUsage
 	}
 	if len(pos) != 2 {
-		fmt.Fprintln(stderr, "usage: penciled book <type> <start> --name <n> --email <e> [--zone <iana>] [--note <t>]\n" +
+		fmt.Fprintln(stderr, "usage: penciled book <type> <start> --name <n> --email <e> [--zone <iana>] [--note <t>]\n"+
 			"                     [--street <s> --city <c> --postal <code>] [--json]")
 		return exitUsage
 	}
