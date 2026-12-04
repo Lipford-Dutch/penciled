@@ -85,8 +85,7 @@ func TestCLIInitAndCheck(t *testing.T) {
 }
 
 func TestCLITypesAndSlots(t *testing.T) {
-	fixture := filepath.Join("..", "..", "testdata", "data")
-	t.Setenv("PENCILED_DATA", fixture)
+	t.Setenv("PENCILED_DATA", fixtureCopy(t))
 
 	// types --json
 	var out, errb bytes.Buffer
@@ -156,7 +155,24 @@ func checkOutput(t *testing.T, stream, got, want string) {
 	}
 }
 
+// fixtureCopy copies testdata/data into a temp folder, so commands that open
+// the database never write into the repository.
+func fixtureCopy(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.CopyFS(dir, os.DirFS(filepath.Join("..", "..", "testdata", "data"))); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
 func TestUsageListsEveryCommand(t *testing.T) {
+	implemented := []string{"init", "types", "slots", "book", "bookings", "cancel", "reschedule", "check", "version"}
+	for _, cmd := range implemented {
+		if !strings.Contains(usage, "\n  "+cmd) {
+			t.Errorf("usage does not list %q", cmd)
+		}
+	}
 	for cmd := range planned {
 		if !strings.Contains(usage, "\n  "+cmd) {
 			t.Errorf("usage does not list %q", cmd)

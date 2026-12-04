@@ -1,8 +1,10 @@
 # penciled — Build Plan
 
-Status: **M1 done** (2026-12-03): config and event-type loader, pure slot engine
-(exact times and arrival windows, DST-tested), CLI (`init`, `check`, `types`,
-`slots`) and golden/live checks in `scripts/accept.sh`; M2 is next. Written from
+Status: **M2 done** (2026-12-03): SQLite store, booking lifecycle (book, cancel,
+reschedule, one transaction decides), CLI (`book`, `bookings`, `cancel`,
+`reschedule`), `[server]` settings and secret references; M3, M4 and M5 are
+next. M1 (2026-12-03) gave the config and event-type loader, the slot engine and
+`init`, `check`, `types`, `slots`. Written from
 the original idea brief,
 the decisions made the same day (§9) and the research in `docs/RESEARCH.md`, which
 says what was checked and what was not.
@@ -77,7 +79,8 @@ than all of them. The decision on 2026-11-28 was to lead with it.
 cmd/penciled/        main, flag parsing, command dispatch
 internal/config/     config file and event-type files
 internal/slots/      the slot engine; no I/O
-internal/store/      SQLite: bookings, tokens, cached busy time
+internal/store/      SQLite: bookings, tokens, cached busy time; migrations
+internal/booking/    the booking lifecycle: open slots, book, cancel, reschedule, list
 internal/calendar/   ICS feed reader, Google Calendar client
 internal/mail/       SMTP sending, .ics generation
 internal/web/        HTTP handlers and templates for the public pages
@@ -89,7 +92,16 @@ testdata/golden/     expected --json output of read commands
 Rules:
 - `internal/slots` takes rules and busy intervals and returns slots. It never reads
   a clock, a file, the network or the database; the caller passes "now" in.
-- `internal/store` alone imports `database/sql`.
+- `internal/store` alone imports `database/sql`. Migrations are embedded
+  `internal/store/migrations/NNNN_name.sql` files, applied in name order, each in
+  its own transaction, and recorded by name in `schema_migrations`. 0002 is
+  bookings; 0004 calendar, 0005 mail, 0006 service and 0007 admin are reserved.
+- `internal/booking` is the only way to change bookings; the CLI and the web pages
+  call it. `Book` and `Reschedule` run in one `BEGIN IMMEDIATE` transaction that
+  reloads the bookings, asks `slots.Open` whether the start is still offered and
+  writes. External busy time comes from `BusySource`s and side effects (calendar
+  write-back, mail) from `Notifier`s run after commit, whose errors are logged and
+  never undo a booking. Both are registered in `cmd/penciled/wire.go`.
 - Event-type files and the config file are the source of truth for settings; the
   database is the source of truth for bookings. The web admin edits those files
   through `internal/config` and never keeps settings anywhere else. Cached busy time is rebuildable.
@@ -112,9 +124,16 @@ HTTP, templates and SMTP use the standard library.
 
 - **Event type**: identified by its file name slug (`intro-call.toml`); the slug is
   the URL path.
-- **Booking**: integer id plus two random URL-safe tokens (cancel, reschedule).
-  Holds event-type slug, start and end in UTC, the visitor's name, email and IANA
-  zone, status (`confirmed`, `cancelled`), and the calendar event UID once written.
+- **Booking**: integer id plus two random URL-safe tokens (cancel, reschedule;
+  32 bytes from `crypto/rand` each, unique). Holds event-type slug, kind (`exact`,
+  `window`), start and end in UTC (a window booking stores the window's edges; the
+  job length stays in the event type), the visitor's name, email, IANA zone and
+  note, status (`confirmed`, `cancelled`), and created and updated times. The
+  calendar event UID is added by M4's migration. Times are RFC 3339 UTC text.
+- **What blocks a slot**: the event type's own confirmed bookings (with its
+  buffers, and counted against window capacity and the daily cap), confirmed
+  bookings of other event types for their stored `[start, end)`, and external
+  busy time.
 - **Busy interval**: source id, start and end in UTC. A cache, replaced on each sync.
 
 Times are stored in UTC. Zone names are IANA (`America/New_York`).
@@ -126,8 +145,13 @@ penciled serve                      run the web server and calendar sync
 penciled init <dir>                 create a data folder with a sample config and event type
 penciled types [--json]             list event types
 penciled slots <type> [--from --to] [--json]   show open slots
-penciled bookings [--json]          list bookings
-penciled cancel <id>                cancel a booking
+penciled book <type> <start> --name <n> --email <e> [--zone <iana>] [--note <t>] [--json]
+                                    book an open slot; <start> is RFC 3339; --json
+                                    prints the cancel and reschedule tokens, once
+penciled bookings [--all] [--json]  list upcoming confirmed bookings (--all: past and
+                                    cancelled too); never prints tokens
+penciled cancel <id>                cancel a booking; cancelling twice is exit 0
+penciled reschedule <id> <start> [--json]   move a booking to another open slot
 penciled connect google             one-time browser sign-in; stores the refresh token
 penciled day [<date>] [--json]      the day sheet: jobs in order with windows and addresses
 penciled check                      validate config, event types, calendar and SMTP settings
@@ -143,7 +167,10 @@ GET  /healthz
 ```
 
 Exit codes: 0 ok, 1 error, 2 usage, 3 not found, 4 slot no longer open.
-Global flags: `--data <dir>`, `--json`. Config precedence: flag > env > file > default.
+Global flags: `--data <dir>`, `--json`, and `--now <RFC3339>` (a testing aid that
+pins the clock on `slots`, `book`, `bookings`, `cancel` and `reschedule`). Config
+precedence: flag > env > file > default. JSON keys are lower_snake, times RFC 3339
+UTC, and arrays are never null.
 
 ## 7. Milestones
 

@@ -1,0 +1,137 @@
+// Package booking is the booking lifecycle: open slots, book, cancel,
+// reschedule, look up and list. The CLI and the web pages call only this
+// package; it uses config for event types, slots for the arithmetic and store
+// for the bookings.
+package booking
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"time"
+
+	"github.com/Lipford-Dutch/penciled/internal/config"
+	"github.com/Lipford-Dutch/penciled/internal/slots"
+	"github.com/Lipford-Dutch/penciled/internal/store"
+)
+
+// Booking is a stored booking. Its tokens are secrets: show them only to the
+// visitor who made it.
+type Booking = store.Booking
+
+// Statuses a booking can have.
+const (
+	StatusConfirmed = store.StatusConfirmed
+	StatusCancelled = store.StatusCancelled
+)
+
+var (
+	// ErrSlotTaken means the requested start is not an open slot (any more).
+	ErrSlotTaken = errors.New("slot is not open")
+	// ErrNotFound means no such event type or booking.
+	ErrNotFound = errors.New("not found")
+	// ErrAlreadyCancelled is returned by Cancel, with the booking, when it
+	// was cancelled before. Callers may treat it as success.
+	ErrAlreadyCancelled = errors.New("booking was already cancelled")
+)
+
+// ValidationError is a bad field in a request.
+type ValidationError struct {
+	Field string
+	Msg   string
+}
+
+func (e *ValidationError) Error() string { return e.Field + ": " + e.Msg }
+
+// BusySource reports busy time from outside penciled, such as a calendar.
+type BusySource interface {
+	Busy(ctx context.Context, from, to time.Time) ([]slots.Interval, error)
+}
+
+// Notifier hears about each change after it is committed. An error is logged
+// and never undoes the change.
+type Notifier interface {
+	Booked(ctx context.Context, b Booking) error
+	Cancelled(ctx context.Context, b Booking) error
+	Rescheduled(ctx context.Context, old, updated Booking) error
+}
+
+// Service runs the booking lifecycle for one data folder. Event types are
+// read from the files on each call, so edits apply without a restart.
+type Service struct {
+	DataDir   string
+	Store     *store.Store
+	Busy      []BusySource
+	Notifiers []Notifier
+	Logf      func(format string, args ...any) // nil means log.Printf
+}
+
+// Ref names a booking by id or by one of its tokens.
+type Ref struct {
+	ID    int64
+	Token string
+}
+
+// ByID refers to a booking by its id (owner use).
+func ByID(id int64) Ref { return Ref{ID: id} }
+
+// ByToken refers to a booking by a secret token (visitor use).
+func ByToken(token string) Ref { return Ref{Token: token} }
+
+// eventType loads one event type, mapping a missing one to ErrNotFound.
+func (s *Service) eventType(slug string) (*config.EventType, error) {
+	_, et, err := config.LoadType(s.DataDir, slug)
+	if errors.Is(err, config.ErrNotFound) {
+		return nil, fmt.Errorf("event type %q: %w", slug, ErrNotFound)
+	}
+	return et, err
+}
+
+// Get returns the booking for a cancel or reschedule token, or by id.
+func (s *Service) Get(ctx context.Context, ref Ref) (Booking, error) {
+	var b Booking
+	var err error
+	if ref.Token != "" {
+		b, err = s.Store.ByToken(ctx, ref.Token)
+	} else {
+		b, err = s.Store.ByID(ctx, ref.ID)
+	}
+	if errors.Is(err, store.ErrNoBooking) {
+		return Booking{}, ref.notFound()
+	}
+	return b, err
+}
+
+// notFound is ErrNotFound naming the booking (never the token).
+func (r Ref) notFound() error {
+	if r.Token != "" {
+		return fmt.Errorf("booking: %w", ErrNotFound)
+	}
+	return fmt.Errorf("booking %d: %w", r.ID, ErrNotFound)
+}
+
+// Filter selects bookings for List.
+type Filter = store.ListFilter
+
+// List returns bookings matching f, ordered by start.
+func (s *Service) List(ctx context.Context, f Filter) ([]Booking, error) {
+	return s.Store.List(ctx, f)
+}
+
+func (s *Service) logf(format string, args ...any) {
+	if s.Logf != nil {
+		s.Logf(format, args...)
+		return
+	}
+	log.Printf(format, args...)
+}
+
+// notify calls fn on every notifier and logs each error.
+func (s *Service) notify(what string, id int64, fn func(Notifier) error) {
+	for _, n := range s.Notifiers {
+		if err := fn(n); err != nil {
+			s.logf("penciled: booking %d: %s notifier: %v", id, what, err)
+		}
+	}
+}

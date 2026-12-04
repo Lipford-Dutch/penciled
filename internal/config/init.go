@@ -10,6 +10,11 @@ import (
 const sampleConfigTOML = `[business]
 name = "My Business"
 time_zone = "America/New_York"
+
+# Where the web server listens and the address used in links to it.
+# [server]
+# addr = "127.0.0.1:8080"
+# base_url = "https://book.example.com"
 `
 
 const sampleWindowTypeTOML = `# Service style: arrival windows, each taking a number of jobs.

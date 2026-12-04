@@ -24,6 +24,37 @@ time_zone = "America/New_York"
 | `business.name` | yes | Display name for the business or owner. |
 | `business.time_zone` | yes | Default IANA time zone (for example `America/New_York`, `Europe/London`, `UTC`). `"Local"` is rejected. |
 
+### `[server]` (optional)
+
+Used by the web server (from M3) and for links in pages and mail.
+
+```toml
+[server]
+addr = "127.0.0.1:8080"
+base_url = "https://book.example.com"
+```
+
+| Key | Required | Default | Description |
+|---|---|---|---|
+| `server.addr` | no | `"127.0.0.1:8080"` | Listen address, `host:port`. |
+| `server.base_url` | no | `http://<addr>` | The public address of the booking pages: an absolute `http` or `https` URL with no trailing slash, query or fragment. A path is allowed (`https://example.com/book`). When `addr` has no host or `0.0.0.0`, the default uses `localhost`. |
+
+### Secrets
+
+Settings that need a secret (a mail password, an OAuth client secret) never hold
+the value itself. They take a key pair, and exactly one of the two must be set:
+
+| Key | Meaning |
+|---|---|
+| `<name>_file` | Path relative to the data folder, conventionally `secrets/<name>`. The file must not be readable by group or others (`chmod 600`). Trailing line breaks are ignored. |
+| `<name>_env` | The name of an environment variable holding the value. |
+
+```toml
+password_file = "secrets/smtp_password"
+# or
+password_env = "PENCILED_SMTP_PASSWORD"
+```
+
 ## `types/<slug>.toml`
 
 The file name without `.toml` is the event type's slug and URL path. It must match `[a-z0-9][a-z0-9-]*`.
@@ -70,6 +101,12 @@ end = "10:00"
 capacity = 2
 ```
 
+## Bookings database
+
+Bookings are not settings: they live in `<data>/penciled.db` (SQLite, with
+`penciled.db-wal` and `penciled.db-shm` beside it while in use). It is created on
+first use; deleting it removes every booking and the next command starts empty.
+
 ## Testing Aid
 
-`penciled slots <type>` accepts `--now <RFC3339>` (for example `--now 2027-03-01T12:00:00Z`) to pin the clock passed to the slot engine for deterministic testing and goldens.
+`slots`, `book`, `bookings`, `cancel` and `reschedule` accept `--now <RFC3339>` (for example `--now 2027-03-01T12:00:00Z`) to pin the clock for deterministic testing and goldens. It sets the minimum-notice and horizon reference, what counts as upcoming, and the stored created and updated times.

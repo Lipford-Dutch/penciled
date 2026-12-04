@@ -16,6 +16,7 @@ const (
 	exitError    = 1
 	exitUsage    = 2
 	exitNotFound = 3
+	exitTaken    = 4
 )
 
 const usage = `usage: penciled <command> [flags]
@@ -26,8 +27,12 @@ commands:
   types [--json]              list event types
   slots <type> [--from --to] [--json]
                               show open slots
-  bookings [--json]           list bookings
+  book <type> <start> --name <n> --email <e> [--zone <iana>] [--note <t>] [--json]
+                              book an open slot (<start> is RFC 3339)
+  bookings [--all] [--json]   list upcoming bookings (--all: past and cancelled too)
   cancel <id>                 cancel a booking
+  reschedule <id> <start> [--json]
+                              move a booking to another open slot
   connect google              one-time browser sign-in; stores the refresh token
   day [<date>] [--json]       the day sheet: jobs in order with windows and addresses
   check                       validate config, event types, calendar and SMTP settings
@@ -37,16 +42,19 @@ commands:
 global flags:
   --data <dir>                data folder (env PENCILED_DATA)
   --json                      machine-readable output on read commands
+  --now <RFC3339>             pin the clock (testing aid; slots, book, bookings,
+                              cancel, reschedule)
 `
 
 // planned lists the commands that later milestones implement.
 var planned = map[string]bool{
-	"serve": true, "bookings": true, "cancel": true, "connect": true, "day": true,
+	"serve": true, "connect": true, "day": true,
 }
 
 type globalFlags struct {
 	dataDir string
 	asJSON  bool
+	now     string // --now clock override, RFC 3339
 }
 
 // run dispatches one CLI invocation and returns its exit code.
@@ -87,6 +95,14 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return cmdTypes(gf, rest, stdout, stderr)
 	case cmd == "slots":
 		return cmdSlots(gf, rest, stdout, stderr)
+	case cmd == "book":
+		return cmdBook(gf, rest, stdout, stderr)
+	case cmd == "bookings":
+		return cmdBookings(gf, rest, stdout, stderr)
+	case cmd == "cancel":
+		return cmdCancel(gf, rest, stdout, stderr)
+	case cmd == "reschedule":
+		return cmdReschedule(gf, rest, stdout, stderr)
 	case planned[cmd]:
 		fmt.Fprintf(stderr, "penciled: %s: not implemented yet\n", cmd)
 		return exitError
@@ -96,7 +112,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 }
 
-// splitLeadingGlobals consumes known global flags (--data, --json) appearing
+// splitLeadingGlobals consumes known global flags (--data, --json, --now) appearing
 // before the command name and returns the command and remaining arguments.
 func splitLeadingGlobals(args []string, gf *globalFlags) (string, []string, error) {
 	i := 0
@@ -114,6 +130,15 @@ func splitLeadingGlobals(args []string, gf *globalFlags) (string, []string, erro
 			i += 2
 		case strings.HasPrefix(a, "--data="):
 			gf.dataDir = strings.TrimPrefix(a, "--data=")
+			i++
+		case a == "--now":
+			if i+1 >= len(args) {
+				return "", nil, fmt.Errorf("--now requires a value")
+			}
+			gf.now = args[i+1]
+			i += 2
+		case strings.HasPrefix(a, "--now="):
+			gf.now = strings.TrimPrefix(a, "--now=")
 			i++
 		default:
 			return a, args[i+1:], nil

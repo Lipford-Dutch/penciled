@@ -9,12 +9,14 @@ shop who would otherwise pay for Calendly.
 `scripts/accept.sh` on Linux and macOS.
 
 ## Status
-M1 done: config and event-type TOML loader/validator (`internal/config`), pure
-UTC/DST slot engine for exact times and arrival windows (`internal/slots`), and
-CLI commands (`init`, `check`, `types`, `slots`). Remaining commands answer
-"not implemented yet" (exit 1). Last touched 2026-12-03. Next is M2 (#3):
-SQLite store, booking lifecycle and remaining CLI commands. Issues #1 to #9 are
-M0 to M8.
+M2 done: SQLite store with migrations recorded by name (`internal/store`),
+booking lifecycle where one write transaction decides each booking
+(`internal/booking`), `[server]` settings and secret references in
+`internal/config`, and CLI commands `book`, `bookings`, `cancel`, `reschedule`
+on top of M1's `init`, `check`, `types`, `slots`. Remaining commands answer
+"not implemented yet" (exit 1). Last touched 2026-12-03. Next are M3 (#4, public
+pages), M4 (#5, calendars) and M5 (#6, mail), which can run in parallel.
+Issues #1 to #9 are M0 to M8.
 
 ## Commands
 ```bash
@@ -26,6 +28,11 @@ go install honnef.co/go/tools/cmd/staticcheck@2026.2.2   # the version CI pins
 ./penciled check                  # validate config and event types
 ./penciled types --json           # list event types
 ./penciled slots estimate-visit --from 2027-03-12 --to 2027-03-16 --json
+./penciled book intro-call 2027-03-12T14:00:00Z --name Ann --email ann@example.com
+./penciled bookings --json        # upcoming confirmed; --all adds past and cancelled
+./penciled reschedule 1 2027-03-12T16:00:00Z
+./penciled cancel 1
+# --now <RFC3339> pins the clock on slots, book, bookings, cancel, reschedule
 ```
 
 ## Pointers
@@ -43,6 +50,12 @@ go install honnef.co/go/tools/cmd/staticcheck@2026.2.2   # the version CI pins
 - Service areas and travel time use postal codes and tables the owner writes.
   Never call a geocoding or mapping service.
 - Pure Go only (`modernc.org/sqlite`, no CGO) so cross-compiles stay one command.
+- Bookings live in `<data>/penciled.db`; deleting it and running any command
+  recreates it. A new table or column is a new file in
+  `internal/store/migrations/` (`NNNN_name.sql`), recorded by name; never edit
+  an applied one.
+- The CLI and web pages go through `internal/booking` only. New busy sources and
+  notifiers are registered in `cmd/penciled/wire.go`.
 - Stands alone: it must install and run without any other project.
 - All slot arithmetic is done in UTC with IANA zone names at the edges; never
   store or compare local wall-clock times.
