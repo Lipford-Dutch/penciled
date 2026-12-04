@@ -12,6 +12,7 @@ import (
 
 	"github.com/Lipford-Dutch/penciled/internal/admin"
 	"github.com/Lipford-Dutch/penciled/internal/booking"
+	"github.com/Lipford-Dutch/penciled/internal/calendar"
 	"github.com/Lipford-Dutch/penciled/internal/config"
 	"github.com/Lipford-Dutch/penciled/internal/store"
 	"github.com/Lipford-Dutch/penciled/internal/web"
@@ -30,6 +31,10 @@ type testEnv struct {
 }
 
 func newTestEnv(t *testing.T, withPassword bool) *testEnv {
+	return newTestEnvWithGoogle(t, withPassword, calendar.Endpoints{})
+}
+
+func newTestEnvWithGoogle(t *testing.T, withPassword bool, ep calendar.Endpoints) *testEnv {
 	t.Helper()
 	dir := t.TempDir()
 	if err := config.Init(dir); err != nil {
@@ -63,10 +68,11 @@ func newTestEnv(t *testing.T, withPassword bool) *testEnv {
 		t.Fatalf("web.New: %v", err)
 	}
 	adm, err := admin.New(env.svc, admin.Options{
-		Now:       func() time.Time { return env.now },
-		Logf:      logf,
-		Assets:    ws,
-		SetupCode: func() string { return env.code },
+		Now:             func() time.Time { return env.now },
+		Logf:            logf,
+		Assets:          ws,
+		GoogleEndpoints: ep,
+		SetupCode:       func() string { return env.code },
 	})
 	if err != nil {
 		t.Fatalf("admin.New: %v", err)

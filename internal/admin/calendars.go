@@ -1,0 +1,424 @@
+package admin
+
+import (
+	"context"
+	"crypto/subtle"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"golang.org/x/oauth2"
+
+	"github.com/Lipford-Dutch/penciled/internal/calendar"
+	"github.com/Lipford-Dutch/penciled/internal/config"
+)
+
+type oauthPending struct {
+	verifier    string
+	sessionHash string
+	expiresAt   time.Time
+}
+
+type sourceRow struct {
+	Source   string
+	Status   string // "ok", "failing", "never_synced"
+	LastSync string
+	Detail   string
+}
+
+type icsRow struct {
+	Name string
+	Host string
+}
+
+type googleCalOption struct {
+	ID      string
+	Summary string
+	Primary bool
+	Busy    bool
+}
+
+type calendarsPageData struct {
+	shellData
+	FileHash          string
+	Sources           []sourceRow
+	ICSFeeds          []icsRow
+	GoogleClientID    string
+	GoogleHasSecret   bool
+	GoogleSecretHint  string
+	GoogleConnected   bool
+	GoogleRedirectURL string
+	GoogleCalendars   []googleCalOption
+	GoogleWrite       string
+	GoogleListErr     string
+	StaleConflict     bool
+	CurrentOnDisk     string
+}
+
+func (h *Handler) googleEndpoints() calendar.Endpoints {
+	if h.googleEP.AuthURL != "" {
+		return h.googleEP
+	}
+	return calendar.GoogleEndpoints
+}
+
+func (h *Handler) handleCalendarsGet(w http.ResponseWriter, r *http.Request) {
+	cfg, err := config.LoadConfig(h.svc.DataDir)
+	if err != nil {
+		h.renderAuthError(w, http.StatusInternalServerError, "Could not load config", err.Error())
+		return
+	}
+	fh, _ := config.ConfigHash(h.svc.DataDir)
+	d := h.buildCalendarsData(r, cfg, fh)
+	switch r.URL.Query().Get("flash") {
+	case "ics_added":
+		d.Flash = "ICS feed added to config.toml."
+	case "ics_removed":
+		d.Flash = "ICS feed removed from config.toml."
+	case "google_saved":
+		d.Flash = "Google Calendar credentials saved."
+	case "google_connected":
+		d.Flash = "Google Calendar connected."
+	case "google_disconnected":
+		d.Flash = "Google Calendar disconnected."
+	case "google_calendars":
+		d.Flash = "Google Calendar selection saved to config.toml."
+	case "synced":
+		d.Flash = "Calendars synced."
+	}
+	if errMsg := r.URL.Query().Get("err"); errMsg != "" {
+		d.Error = errMsg
+	}
+	h.render(w, http.StatusOK, "calendars.html", d)
+}
+
+func (h *Handler) buildCalendarsData(r *http.Request, cfg *config.Config, hash string) calendarsPageData {
+	d := calendarsPageData{
+		shellData:         h.newShell(r, "Calendars", "calendars"),
+		FileHash:          hash,
+		GoogleRedirectURL: cfg.Server.BaseURL + "/admin/calendars/google/callback",
+		GoogleConnected:   calendar.Connected(h.svc.DataDir),
+	}
+
+	loc := cfg.Business.Location
+	if loc == nil {
+		loc = time.UTC
+	}
+	if states, err := calendar.States(r.Context(), cfg, h.svc.Store); err == nil {
+		for _, st := range states {
+			last := "Never"
+			if !st.LastOK.IsZero() {
+				lt := st.LastOK.In(loc)
+				last = lt.Format("2006-01-02") + " " + config.FormatClock(lt, cfg.Business.TimeFormat) + " (" + loc.String() + ")"
+			}
+			detail := "Synced."
+			switch st.Status {
+			case calendar.StatusNeverSynced:
+				if st.Error != "" {
+					detail = "Never synced, so online booking is paused: " + st.Error
+				} else {
+					detail = "Never synced, so online booking is paused. Run Sync now."
+				}
+			case calendar.StatusFailing:
+				detail = "Last sync failed (using older busy time): " + st.Error
+			}
+			d.Sources = append(d.Sources, sourceRow{
+				Source:   st.Source,
+				Status:   st.Status,
+				LastSync: last,
+				Detail:   detail,
+			})
+		}
+	}
+
+	for _, f := range cfg.Calendar.ICS {
+		host := ""
+		if u, err := url.Parse(f.URL); err == nil {
+			host = u.Host
+		}
+		d.ICSFeeds = append(d.ICSFeeds, icsRow{Name: f.Name, Host: host})
+	}
+
+	if g := cfg.Calendar.Google; g != nil {
+		d.GoogleClientID = g.ClientID
+		d.GoogleWrite = g.Write
+		if g.ClientSecretFile != "" {
+			d.GoogleHasSecret = true
+			d.GoogleSecretHint = "Saved in " + g.ClientSecretFile + ". Leave blank to keep it."
+		} else if g.ClientSecretEnv != "" {
+			d.GoogleHasSecret = true
+			d.GoogleSecretHint = "Read from environment variable " + g.ClientSecretEnv + ". Enter a new value to store in secrets/google_client_secret instead."
+		}
+		if d.GoogleConnected {
+			client, err := calendar.OpenGoogle(h.svc.DataDir, g, h.googleEndpoints())
+			if err != nil {
+				d.GoogleListErr = err.Error()
+			} else if cals, err := client.Calendars(r.Context()); err != nil {
+				d.GoogleListErr = err.Error()
+			} else {
+				busySet := map[string]bool{}
+				for _, id := range g.Busy {
+					busySet[id] = true
+				}
+				for _, c := range cals {
+					d.GoogleCalendars = append(d.GoogleCalendars, googleCalOption{
+						ID:      c.ID,
+						Summary: c.Summary,
+						Primary: c.Primary,
+						Busy:    busySet[c.ID],
+					})
+				}
+			}
+		}
+	}
+	return d
+}
+
+func (h *Handler) handleICSAddPost(w http.ResponseWriter, r *http.Request) {
+	cfg, err := config.LoadConfig(h.svc.DataDir)
+	if err != nil {
+		h.renderAuthError(w, http.StatusInternalServerError, "Could not load config", err.Error())
+		return
+	}
+	fh := r.FormValue("file_hash")
+	next := *cfg
+	next.Calendar.ICS = append(append([]config.ICSFeed(nil), cfg.Calendar.ICS...), config.ICSFeed{
+		Name: strings.TrimSpace(r.FormValue("ics_name")),
+		URL:  strings.TrimSpace(r.FormValue("ics_url")),
+	})
+	if err := h.saveCalendarsConfig(w, r, &next, fh); err != nil {
+		return
+	}
+	http.Redirect(w, r, "/admin/calendars?flash=ics_added", http.StatusSeeOther)
+}
+
+func (h *Handler) handleICSRemovePost(w http.ResponseWriter, r *http.Request) {
+	cfg, err := config.LoadConfig(h.svc.DataDir)
+	if err != nil {
+		h.renderAuthError(w, http.StatusInternalServerError, "Could not load config", err.Error())
+		return
+	}
+	name := strings.TrimSpace(r.FormValue("ics_name"))
+	fh := r.FormValue("file_hash")
+	next := *cfg
+	var kept []config.ICSFeed
+	for _, f := range cfg.Calendar.ICS {
+		if f.Name != name {
+			kept = append(kept, f)
+		}
+	}
+	next.Calendar.ICS = kept
+	if err := h.saveCalendarsConfig(w, r, &next, fh); err != nil {
+		return
+	}
+	http.Redirect(w, r, "/admin/calendars?flash=ics_removed", http.StatusSeeOther)
+}
+
+func (h *Handler) handleGoogleCredsPost(w http.ResponseWriter, r *http.Request) {
+	cfg, err := config.LoadConfig(h.svc.DataDir)
+	if err != nil {
+		h.renderAuthError(w, http.StatusInternalServerError, "Could not load config", err.Error())
+		return
+	}
+	fh := r.FormValue("file_hash")
+	clientID := strings.TrimSpace(r.FormValue("client_id"))
+	clientSecret := strings.TrimSpace(r.FormValue("client_secret"))
+
+	next := *cfg
+	var g config.Google
+	if cfg.Calendar.Google != nil {
+		g = *cfg.Calendar.Google
+	} else {
+		g = config.Google{Busy: []string{"primary"}, Write: "primary"}
+	}
+	g.ClientID = clientID
+	if clientSecret != "" {
+		rel, err := config.WriteSecret(h.svc.DataDir, "google_client_secret", clientSecret)
+		if err != nil {
+			d := h.buildCalendarsData(r, cfg, fh)
+			d.Error = "Could not save client secret."
+			h.render(w, http.StatusInternalServerError, "calendars.html", d)
+			return
+		}
+		g.ClientSecretFile = rel
+		g.ClientSecretEnv = ""
+	}
+	next.Calendar.Google = &g
+	if err := h.saveCalendarsConfig(w, r, &next, fh); err != nil {
+		return
+	}
+	http.Redirect(w, r, "/admin/calendars?flash=google_saved", http.StatusSeeOther)
+}
+
+func (h *Handler) handleGoogleStartPost(w http.ResponseWriter, r *http.Request) {
+	cfg, err := config.LoadConfig(h.svc.DataDir)
+	if err != nil || cfg.Calendar.Google == nil {
+		http.Redirect(w, r, "/admin/calendars?err="+url.QueryEscape("Save your Google client ID and secret first."), http.StatusSeeOther)
+		return
+	}
+	secret, err := cfg.Calendar.Google.ClientSecret(h.svc.DataDir)
+	if err != nil {
+		http.Redirect(w, r, "/admin/calendars?err="+url.QueryEscape("Google client secret is missing or unreadable."), http.StatusSeeOther)
+		return
+	}
+	state, err := randomToken(24)
+	if err != nil {
+		h.renderAuthError(w, http.StatusInternalServerError, "Something went wrong", "Please try again.")
+		return
+	}
+	verifier := oauth2.GenerateVerifier()
+	sessHash := hashSessionToken(sessionFromContext(r.Context()))
+	h.putOAuthState(state, oauthPending{
+		verifier:    verifier,
+		sessionHash: sessHash,
+		expiresAt:   h.now().Add(10 * time.Minute),
+	})
+
+	redirect := cfg.Server.BaseURL + "/admin/calendars/google/callback"
+	conf := calendar.OAuthConfig(cfg.Calendar.Google, secret, h.googleEndpoints(), redirect)
+	authURL := conf.AuthCodeURL(state, oauth2.AccessTypeOffline,
+		oauth2.S256ChallengeOption(verifier), oauth2.SetAuthURLParam("prompt", "consent"))
+	http.Redirect(w, r, authURL, http.StatusSeeOther)
+}
+
+func (h *Handler) handleGoogleCallbackGet(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	state := q.Get("state")
+	pending, ok := h.takeOAuthState(state)
+	sessHash := hashSessionToken(sessionFromContext(r.Context()))
+	if !ok || subtle.ConstantTimeCompare([]byte(pending.sessionHash), []byte(sessHash)) != 1 || h.now().After(pending.expiresAt) {
+		http.Redirect(w, r, "/admin/calendars?err="+url.QueryEscape("Google sign-in state did not match this session. Try again."), http.StatusSeeOther)
+		return
+	}
+	if errParam := q.Get("error"); errParam != "" {
+		http.Redirect(w, r, "/admin/calendars?err="+url.QueryEscape("Google sign-in was not completed: "+errParam), http.StatusSeeOther)
+		return
+	}
+	code := q.Get("code")
+	if code == "" {
+		http.Redirect(w, r, "/admin/calendars?err="+url.QueryEscape("Google returned no authorization code."), http.StatusSeeOther)
+		return
+	}
+
+	cfg, err := config.LoadConfig(h.svc.DataDir)
+	if err != nil || cfg.Calendar.Google == nil {
+		http.Redirect(w, r, "/admin/calendars?err="+url.QueryEscape("Google credentials are not configured."), http.StatusSeeOther)
+		return
+	}
+	secret, err := cfg.Calendar.Google.ClientSecret(h.svc.DataDir)
+	if err != nil {
+		http.Redirect(w, r, "/admin/calendars?err="+url.QueryEscape("Google client secret is unreadable."), http.StatusSeeOther)
+		return
+	}
+	redirect := cfg.Server.BaseURL + "/admin/calendars/google/callback"
+	conf := calendar.OAuthConfig(cfg.Calendar.Google, secret, h.googleEndpoints(), redirect)
+	hctx := context.WithValue(r.Context(), oauth2.HTTPClient, &http.Client{Timeout: 30 * time.Second})
+	tok, err := conf.Exchange(hctx, code, oauth2.VerifierOption(pending.verifier))
+	if err != nil {
+		http.Redirect(w, r, "/admin/calendars?err="+url.QueryEscape("Google sign-in failed during token exchange."), http.StatusSeeOther)
+		return
+	}
+	if tok.RefreshToken == "" {
+		http.Redirect(w, r, "/admin/calendars?err="+url.QueryEscape("Google did not send a refresh token. Remove penciled in your Google account permissions and connect again."), http.StatusSeeOther)
+		return
+	}
+	if err := calendar.SaveToken(h.svc.DataDir, tok); err != nil {
+		http.Redirect(w, r, "/admin/calendars?err="+url.QueryEscape("Could not save Google token."), http.StatusSeeOther)
+		return
+	}
+	http.Redirect(w, r, "/admin/calendars?flash=google_connected", http.StatusSeeOther)
+}
+
+func (h *Handler) handleGoogleCalendarsPost(w http.ResponseWriter, r *http.Request) {
+	cfg, err := config.LoadConfig(h.svc.DataDir)
+	if err != nil || cfg.Calendar.Google == nil {
+		http.Redirect(w, r, "/admin/calendars", http.StatusSeeOther)
+		return
+	}
+	fh := r.FormValue("file_hash")
+	next := *cfg
+	g := *cfg.Calendar.Google
+	busy := r.Form["busy"]
+	if busy == nil {
+		busy = []string{}
+	}
+	g.Busy = busy
+	g.Write = strings.TrimSpace(r.FormValue("write"))
+	next.Calendar.Google = &g
+	if err := h.saveCalendarsConfig(w, r, &next, fh); err != nil {
+		return
+	}
+	http.Redirect(w, r, "/admin/calendars?flash=google_calendars", http.StatusSeeOther)
+}
+
+func (h *Handler) handleGoogleDisconnectPost(w http.ResponseWriter, r *http.Request) {
+	if err := calendar.DeleteToken(h.svc.DataDir); err != nil {
+		http.Redirect(w, r, "/admin/calendars?err="+url.QueryEscape("Could not remove Google token."), http.StatusSeeOther)
+		return
+	}
+	http.Redirect(w, r, "/admin/calendars?flash=google_disconnected", http.StatusSeeOther)
+}
+
+func (h *Handler) handleCalendarsSyncPost(w http.ResponseWriter, r *http.Request) {
+	syncer := &calendar.Syncer{
+		DataDir:   h.svc.DataDir,
+		Store:     h.svc.Store,
+		Endpoints: h.googleEndpoints(),
+		Now:       h.now,
+		Logf:      h.logf,
+	}
+	if err := syncer.SyncOnce(r.Context()); err != nil {
+		http.Redirect(w, r, "/admin/calendars?err="+url.QueryEscape(fmt.Sprintf("Sync completed with errors: %v", err)), http.StatusSeeOther)
+		return
+	}
+	http.Redirect(w, r, "/admin/calendars?flash=synced", http.StatusSeeOther)
+}
+
+func (h *Handler) saveCalendarsConfig(w http.ResponseWriter, r *http.Request, next *config.Config, fh string) error {
+	_, err := config.SaveConfig(h.svc.DataDir, next, fh)
+	if errors.Is(err, config.ErrStale) {
+		cur, _ := config.LoadConfig(h.svc.DataDir)
+		fresh, _ := config.ConfigHash(h.svc.DataDir)
+		d := h.buildCalendarsData(r, cur, fresh)
+		d.StaleConflict = true
+		if cur != nil {
+			d.CurrentOnDisk = string(config.FormatConfig(cur))
+		}
+		d.Error = "config.toml changed on disk since you opened this page. Review and try again."
+		h.render(w, http.StatusConflict, "calendars.html", d)
+		return err
+	}
+	if err != nil {
+		cur, _ := config.LoadConfig(h.svc.DataDir)
+		d := h.buildCalendarsData(r, cur, fh)
+		d.Error = err.Error()
+		h.render(w, http.StatusBadRequest, "calendars.html", d)
+		return err
+	}
+	return nil
+}
+
+func (h *Handler) putOAuthState(state string, p oauthPending) {
+	h.oauthMu.Lock()
+	defer h.oauthMu.Unlock()
+	now := h.now()
+	for k, v := range h.oauthStates {
+		if now.After(v.expiresAt) {
+			delete(h.oauthStates, k)
+		}
+	}
+	h.oauthStates[state] = p
+}
+
+func (h *Handler) takeOAuthState(state string) (oauthPending, bool) {
+	h.oauthMu.Lock()
+	defer h.oauthMu.Unlock()
+	p, ok := h.oauthStates[state]
+	if ok {
+		delete(h.oauthStates, state)
+	}
+	return p, ok
+}

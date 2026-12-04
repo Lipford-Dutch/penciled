@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Lipford-Dutch/penciled/internal/booking"
@@ -52,8 +53,10 @@ type Handler struct {
 	assets    Assets
 	googleEP  calendar.Endpoints
 	setupCode func() string
-	limiter   *rateLimiter
-	templates map[string]*template.Template
+	limiter     *rateLimiter
+	oauthMu     sync.Mutex
+	oauthStates map[string]oauthPending
+	templates   map[string]*template.Template
 	mux       *http.ServeMux
 	protected http.Handler
 	routes    []RouteInfo
@@ -88,9 +91,10 @@ func New(svc *booking.Service, opts Options) (*Handler, error) {
 		logf:      logf,
 		assets:    opts.Assets,
 		googleEP:  opts.GoogleEndpoints,
-		setupCode: setupCode,
-		limiter:   newRateLimiter(),
-		templates: make(map[string]*template.Template),
+		setupCode:   setupCode,
+		limiter:     newRateLimiter(),
+		oauthStates: make(map[string]oauthPending),
+		templates:   make(map[string]*template.Template),
 		mux:       http.NewServeMux(),
 	}
 	if err := h.loadTemplates(); err != nil {
@@ -137,7 +141,7 @@ func (h *Handler) loadTemplates() error {
 		}
 		h.templates[p] = t
 	}
-	shellPages := []string{"dashboard.html", "password.html", "types.html", "type_form.html", "business.html"}
+	shellPages := []string{"dashboard.html", "password.html", "types.html", "type_form.html", "business.html", "calendars.html", "mail.html"}
 	for _, p := range shellPages {
 		t, err := template.New("layout.html").Funcs(funcs).ParseFS(templateFS, "templates/layout.html", "templates/"+p)
 		if err != nil {
@@ -172,6 +176,18 @@ func (h *Handler) registerRoutes() {
 	h.addRoute("POST", "/admin/event-types/{slug}/toggle", false, h.handleTypeTogglePost)
 	h.addRoute("GET", "/admin/business", false, h.handleBusinessGet)
 	h.addRoute("POST", "/admin/business", false, h.handleBusinessPost)
+	h.addRoute("GET", "/admin/calendars", false, h.handleCalendarsGet)
+	h.addRoute("POST", "/admin/calendars/ics", false, h.handleICSAddPost)
+	h.addRoute("POST", "/admin/calendars/ics/remove", false, h.handleICSRemovePost)
+	h.addRoute("POST", "/admin/calendars/google/credentials", false, h.handleGoogleCredsPost)
+	h.addRoute("POST", "/admin/calendars/google/start", false, h.handleGoogleStartPost)
+	h.addRoute("GET", "/admin/calendars/google/callback", false, h.handleGoogleCallbackGet)
+	h.addRoute("POST", "/admin/calendars/google/calendars", false, h.handleGoogleCalendarsPost)
+	h.addRoute("POST", "/admin/calendars/google/disconnect", false, h.handleGoogleDisconnectPost)
+	h.addRoute("POST", "/admin/calendars/sync", false, h.handleCalendarsSyncPost)
+	h.addRoute("GET", "/admin/mail", false, h.handleMailGet)
+	h.addRoute("POST", "/admin/mail", false, h.handleMailPost)
+	h.addRoute("POST", "/admin/mail/test", false, h.handleMailTestPost)
 }
 
 // RegisteredRoutes returns every route registered on the admin handler.

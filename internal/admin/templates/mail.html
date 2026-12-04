@@ -1,0 +1,100 @@
+{{define "content"}}
+<div class="page-heading">
+  <div>
+    <h1>Mail (SMTP)</h1>
+    <p>Send confirmation, reschedule and cancellation messages through your own mailbox.</p>
+  </div>
+  <span class="file-path">{{iconSm "file-text"}}config.toml</span>
+</div>
+
+{{if .StaleConflict}}
+<section class="admin-card">
+  <h2>Current config.toml on disk</h2>
+  <pre class="mono">{{.CurrentOnDisk}}</pre>
+</section>
+{{end}}
+
+{{if .TestResult}}
+<div class="notice {{if .TestOK}}notice--confirmed{{else}}notice--danger{{end}}" role="status">
+  {{if .TestOK}}{{iconSm "circle-check"}}{{else}}{{iconSm "circle-alert"}}{{end}}
+  <span>{{.TestResult}}</span>
+</div>
+{{end}}
+
+<section class="admin-card">
+  <h2>SMTP server</h2>
+  <form class="form-stack" method="post" action="/admin/mail">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <input type="hidden" name="file_hash" value="{{.FileHash}}">
+    <div class="field-grid">
+      <div class="field">
+        <label class="label" for="host">SMTP host</label>
+        <input class="input" id="host" name="host" type="text" value="{{.Host}}" placeholder="smtp.fastmail.com" required>
+      </div>
+      <div class="field">
+        <label class="label" for="port">Port</label>
+        <input class="input" id="port" name="port" type="number" min="1" max="65535" value="{{.Port}}" required>
+      </div>
+      <div class="field">
+        <label class="label" for="security">Security</label>
+        <select class="input" id="security" name="security">
+          <option value="starttls"{{if eq .Security "starttls"}} selected{{end}}>STARTTLS (port 587)</option>
+          <option value="tls"{{if eq .Security "tls"}} selected{{end}}>TLS (port 465)</option>
+          <option value="none"{{if eq .Security "none"}} selected{{end}}>None (loopback only)</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="field-grid">
+      <div class="field">
+        <label class="label" for="username">Username (optional for local relay)</label>
+        <input class="input" id="username" name="username" type="text" value="{{.Username}}" autocomplete="username">
+      </div>
+      <div class="field">
+        <label class="label" for="password">Password or app password</label>
+        <input class="input" id="password" name="password" type="password" value="" autocomplete="new-password">
+        {{if .PasswordHint}}
+        <p class="hint">{{.PasswordHint}}</p>
+        {{else}}
+        <p class="hint">Saved with mode 0600 in <span class="mono">secrets/smtp_password</span>. Never shown again.</p>
+        {{end}}
+      </div>
+    </div>
+
+    <div class="field-grid">
+      <div class="field">
+        <label class="label" for="from">From address</label>
+        <input class="input" id="from" name="from" type="text" value="{{.From}}" placeholder="Shop Name &lt;bookings@example.com&gt;" required>
+      </div>
+      <div class="field">
+        <label class="label" for="owner_to">Owner notification address</label>
+        <input class="input" id="owner_to" name="owner_to" type="text" value="{{.OwnerTo}}" placeholder="owner@example.com">
+        <p class="hint">Defaults to the From address if left blank.</p>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button class="btn btn--primary" type="submit">Save mail settings</button>
+      {{if .Configured}}
+      <button class="btn btn--ghost" type="submit" name="action" value="disable" formnovalidate>Turn mail off</button>
+      {{end}}
+    </div>
+  </form>
+</section>
+
+{{if .Configured}}
+<section class="admin-card">
+  <h2>Send a test message</h2>
+  <form class="form-stack" method="post" action="/admin/mail/test">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <div class="field">
+      <label class="label" for="test_to">Recipient address</label>
+      <input class="input" id="test_to" name="test_to" type="email" value="{{.TestTo}}" placeholder="owner@example.com">
+    </div>
+    <div class="actions">
+      <button class="btn btn--secondary" type="submit">{{iconSm "mail"}} Send test message</button>
+    </div>
+  </form>
+</section>
+{{end}}
+{{end}}
