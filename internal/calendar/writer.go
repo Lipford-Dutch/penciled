@@ -146,7 +146,7 @@ func (w *Writer) event(b store.Booking, id string) gEvent {
 		lines = append(lines, "Note: "+b.Note)
 	}
 	return gEvent{
-		ID: id, Status: "confirmed", Summary: summary, Description: strings.Join(lines, "\n"),
+		ID: id, Status: "confirmed", Summary: summary, Description: strings.Join(lines, "\n"), Location: b.Address(),
 		Start:              gTime{DateTime: b.Start.UTC().Format(time.RFC3339), TimeZone: loc.String()},
 		End:                gTime{DateTime: b.End.UTC().Format(time.RFC3339), TimeZone: loc.String()},
 		ExtendedProperties: privateProps(b.ID),

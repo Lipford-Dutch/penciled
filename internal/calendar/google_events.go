@@ -23,6 +23,7 @@ type gEvent struct {
 	Status             string       `json:"status,omitempty"`
 	Summary            string       `json:"summary,omitempty"`
 	Description        string       `json:"description,omitempty"`
+	Location           string       `json:"location,omitempty"`
 	Transparency       string       `json:"transparency,omitempty"`
 	Start              gTime        `json:"start"`
 	End                gTime        `json:"end"`
