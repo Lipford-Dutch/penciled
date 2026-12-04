@@ -1,0 +1,25 @@
+# Fixture data folder for service-business mode (M6): a service area with
+# two zones and a travel table, a visit type and a meeting type.
+
+[business]
+name = "Fixture Plumbing & Heating"
+time_zone = "America/New_York"
+
+[service_area]
+# Postal codes served: whole codes or prefixes. 321 covers 32101, 32110, ...
+postal_codes = ["321"]
+outside_message = "We do not travel to that area yet. Call us on 555 0142."
+
+[[service_area.zones]]
+name = "north"
+postal_codes = ["3210"]
+
+[[service_area.zones]]
+name = "south"
+postal_codes = ["3211"]
+
+# Minutes between zones; one row covers both directions.
+[[service_area.travel]]
+from = "north"
+to = "south"
+minutes = 90

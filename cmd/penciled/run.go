@@ -25,10 +25,12 @@ commands:
   serve [--addr <host:port>]  run the web server and calendar sync
   init <dir>                  create a data folder with a sample config and event type
   types [--json]              list event types
-  slots <type> [--from --to] [--json]
-                              show open slots
-  book <type> <start> --name <n> --email <e> [--zone <iana>] [--note <t>] [--json]
-                              book an open slot (<start> is RFC 3339)
+  slots <type> [--from --to] [--postal <code>] [--json]
+                              show open slots (--postal: a visitor's postal code)
+  book <type> <start> --name <n> --email <e> [--zone <iana>] [--note <t>]
+       [--street <s> --city <c> --postal <code>] [--json]
+                              book an open slot (<start> is RFC 3339; a visit
+                              type needs the address)
   bookings [--all] [--json]   list upcoming bookings (--all: past and cancelled too)
   cancel <id>                 cancel a booking
   reschedule <id> <start> [--json]
@@ -37,7 +39,9 @@ commands:
                               one-time browser sign-in; stores the refresh token
   sync                        read busy time from every calendar once; retry calendar writes
   mail test [<address>]       send a test message over SMTP
-  day [<date>] [--json]       the day sheet: jobs in order with windows and addresses
+  day [<date>] [--json] [--link]
+                              the day sheet: jobs in order with windows, addresses
+                              and travel (--link: the page's address)
   check                       validate config, event types, calendar and SMTP settings
   version                     print the version
   help                        show this help
@@ -46,13 +50,11 @@ global flags:
   --data <dir>                data folder (env PENCILED_DATA)
   --json                      machine-readable output on read commands
   --now <RFC3339>             pin the clock (testing aid; slots, book, bookings,
-                              cancel, reschedule, serve, sync, check)
+                              cancel, reschedule, serve, sync, check, day)
 `
 
 // planned lists the commands that later milestones implement.
-var planned = map[string]bool{
-	"day": true,
-}
+var planned = map[string]bool{}
 
 type globalFlags struct {
 	dataDir string
@@ -114,6 +116,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return cmdConnect(gf, rest, stdout, stderr)
 	case cmd == "mail":
 		return cmdMail(gf, rest, stdout, stderr)
+	case cmd == "day":
+		return cmdDay(gf, rest, stdout, stderr)
 	case planned[cmd]:
 		fmt.Fprintf(stderr, "penciled: %s: not implemented yet\n", cmd)
 		return exitError

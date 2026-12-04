@@ -69,6 +69,9 @@ func BuildICS(p ICSParams) ([]byte, error) {
 		summary = p.EventName + " — " + p.BusinessName
 	}
 	ev.Props.SetText(ical.PropSummary, sanitizeLine(summary))
+	if addr := p.Booking.Address(); addr != "" {
+		ev.Props.SetText(ical.PropLocation, sanitizeLine(addr))
+	}
 	if p.Description != "" {
 		ev.Props.SetText(ical.PropDescription, p.Description)
 	}

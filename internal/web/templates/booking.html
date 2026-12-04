@@ -43,6 +43,12 @@
     <div class="summary__row">
       <span>{{.Booking.Name}} ({{.Booking.Email}})</span>
     </div>
+    {{if .Booking.HasAddress}}
+    <div class="summary__row">
+      {{icon "map-pin"}}
+      <span>{{.Booking.Address}}</span>
+    </div>
+    {{end}}
     {{if .Booking.Note}}
     <div class="summary__row">
       <span>Note: {{.Booking.Note}}</span>

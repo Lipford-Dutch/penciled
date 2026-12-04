@@ -549,4 +549,103 @@ grep -q "calendar ics:work: failing: feed answered 503" "$scratch/out" || {
   exit 1
 }
 
+# Service-business mode on its own fixture (testdata/service): a service
+# area 321*, zones north (3210*) and south (3211*) 90 minutes apart, and a
+# visit type with 08:00, 10:00 and 13:00 windows. Friday 2027-03-12 is EST.
+echo "== service"
+svc_data="$scratch/svc-data"
+cp -R testdata/service "$svc_data"
+V8=2027-03-12T13:00:00Z  # 08:00 to 10:00
+V10=2027-03-12T15:00:00Z # 10:00 to 12:00
+V13=2027-03-12T18:00:00Z # 13:00 to 15:00
+visit() {
+  "$bin" book --data "$svc_data" "$now" service-visit "$1" --name "$2" --email "$3" \
+    --street "$4" --city "$5" --postal "$6" --note "${7:-}" >/dev/null
+}
+visit "$V13" "Cy South" cy@example.com "9 Pine Rd" Southtown 32110
+visit "$V8" "Ann North" ann@example.com "1 Main St" Northtown "32101-1234" "Gate code 12"
+visit "$V10" "Ben North" ben@example.com "4 Elm St" Northtown 32102
+visit "$V13" "Dee Edge" dee@example.com "7 Far Ln" Edgeville "321 99"
+"$bin" book --data "$svc_data" "$now" intro-call 2027-03-12T21:00:00Z --name "Eve Call" --email eve@example.com >/dev/null
+check_golden day "$bin" day 2027-03-12 --data "$svc_data" "$now" --json
+
+# Out of the area: exit 1 with the owner's message, and nothing stored.
+live_data="$scratch/svc-live"
+cp -R testdata/service "$live_data"
+expect_exit 1 "book outside the service area" "$bin" book --data "$live_data" "$now" service-visit "$V8" \
+  --name F --email f@example.com --street "1 Main St" --city Town --postal 90210
+grep -q "We do not travel to that area yet. Call us on 555 0142." "$scratch/out" || {
+  echo "accept: out-of-area book did not print the owner's message:" >&2
+  cat "$scratch/out" >&2
+  exit 1
+}
+if [ "$("$bin" bookings --data "$live_data" "$now" --all --json | tr -d ' \n')" != "[]" ]; then
+  echo "accept: out-of-area book stored a booking" >&2
+  exit 1
+fi
+
+# After a north job at 08:00, the far (south) 10:00 window is gone and the
+# near (north) one stays.
+expect_exit 0 "book north" "$bin" book --data "$live_data" "$now" service-visit "$V8" \
+  --name N --email n@example.com --street "1 Main St" --city Town --postal 32101
+window_listed() {
+  if "$bin" slots service-visit --data "$live_data" --from 2027-03-12 --to 2027-03-12 \
+    --postal "$1" "$now" --json 2>/dev/null | grep -q "\"start\": \"$2\""; then
+    echo yes
+  else
+    echo no
+  fi
+}
+if [ "$(window_listed 32110 "$V10")" != no ] || [ "$(window_listed 32101 "$V10")" != yes ] ||
+  [ "$(window_listed 32110 "$V13")" != yes ]; then
+  echo "accept: travel between zones: far 10:00 window must be gone, near 10:00 and far 13:00 listed" >&2
+  exit 1
+fi
+
+# The day sheet page: 404 without a secret configured and with a wrong one,
+# 200 with the right one.
+day_secret="day-sheet-secret-for-accept-0123"
+serve_on "$svc_data" svc-serve
+code="$(curl -s -o /dev/null -w '%{http_code}' "$web_url/day/$day_secret")"
+if [ "$code" != "404" ]; then
+  echo "accept: day sheet without a configured secret: status $code, want 404" >&2
+  exit 1
+fi
+stop_serve
+mkdir -p "$svc_data/secrets"
+chmod 700 "$svc_data/secrets"
+printf '%s\n' "$day_secret" > "$svc_data/secrets/day_sheet"
+chmod 600 "$svc_data/secrets/day_sheet"
+printf '[server]\nday_sheet_secret_file = "secrets/day_sheet"\n' > "$scratch/svc-config.toml"
+cat "$svc_data/config.toml" >> "$scratch/svc-config.toml"
+mv "$scratch/svc-config.toml" "$svc_data/config.toml"
+"$bin" check --data "$svc_data" | grep -q "day sheet: ok" || {
+  echo "accept: check does not report the day sheet secret as ok" >&2
+  exit 1
+}
+serve_on "$svc_data" svc-serve2
+code="$(curl -s -o /dev/null -w '%{http_code}' "$web_url/day/wrong-secret-for-accept-0123")"
+if [ "$code" != "404" ]; then
+  echo "accept: day sheet with a wrong secret: status $code, want 404" >&2
+  exit 1
+fi
+code="$(curl -s -o "$scratch/day.html" -w '%{http_code}' "$web_url/day/$day_secret?date=2027-03-12")"
+if [ "$code" != "200" ] || ! grep -q "Ann North" "$scratch/day.html" || ! grep -q "90 min · zone table" "$scratch/day.html"; then
+  echo "accept: day sheet with the right secret: status $code, want 200 with the jobs" >&2
+  exit 1
+fi
+if grep -q "$day_secret" "$scratch/svc-serve2.err"; then
+  echo "accept: serve logged the day sheet secret" >&2
+  exit 1
+fi
+link="$("$bin" day --link --data "$svc_data")"
+case "$link" in
+  */day/"$day_secret") ;;
+  *)
+    echo "accept: day --link printed $link" >&2
+    exit 1
+    ;;
+esac
+stop_serve
+
 echo "accept: ok"

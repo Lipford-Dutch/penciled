@@ -9,20 +9,24 @@ shop who would otherwise pay for Calendly.
 `scripts/accept.sh` on Linux and macOS.
 
 ## Status
-M0 to M5 done (2026-12-03), with M4 (#5, calendars) in review: public booking
-pages (`internal/web`, `penciled serve`); confirmation, reschedule and
-cancellation mail over the owner's SMTP mailbox (`internal/mail`, `[mail]`
-config, migration `0005_mail.sql`, `penciled mail test`, SMTP verification in
-`penciled check`, mail status in `penciled bookings`, `internal/testutil/fakesmtp`);
-and calendars: `[calendar]` config, busy time from ICS feeds and Google Calendar
-cached in the store (`internal/calendar`, migration `0004_calendar.sql`), Google
-write-back as a notifier, `connect google` and `sync`, calendar states in
-`check`. `serve` syncs calendars before listening and in the background,
-`/healthz` reports each calendar (ok/degraded 200, unavailable 503), and pages
-show "Online booking is paused" (503) while a calendar has never synced
-(`booking.ErrUnavailable`). All on top of M2's store/booking lifecycle and M1's
-config/slot engine. `day` answers "not implemented yet" (exit 1). Last touched
-2026-12-03. Next is M6 (#7, service-business mode).
+M0 to M5 done (2026-12-03); M6 (#7, service-business mode) in review. M6: visit event types (`needs_address`,
+`travel_buffer`), `[service_area]` with postal codes, zones and a travel
+table (`internal/config/service.go`), travel time in the slot engine
+(`internal/slots/travel.go`, worst case for arrival windows), addresses stored
+by migration `0006_service.sql`, `booking.ErrOutsideArea` (not an error page:
+the owner's message, status 200, CLI exit 1), the postal-code step on visit
+pages, the address in mail, `.ics` `LOCATION` and the Google event, and the
+day sheet (`penciled day`, `/day/<secret>` with `[server]
+day_sheet_secret_file`/`_env`). Fixture `testdata/service/`. Before that:
+public booking pages (`internal/web`, `penciled serve`); confirmation,
+reschedule and cancellation mail over the owner's SMTP mailbox
+(`internal/mail`, `[mail]`, `penciled mail test`, `internal/testutil/fakesmtp`);
+calendars: busy time from ICS feeds and Google Calendar cached in the store
+(`internal/calendar`), Google write-back as a notifier, `connect google` and
+`sync`, calendar states in `check` and `/healthz`, and the "Online booking is
+paused" page (503) while a calendar has never synced. All on top of M2's
+store/booking lifecycle and M1's config/slot engine. Last touched 2026-12-03.
+Next is M7 (#8, web admin).
 Issues #1 to #9 are M0 to M8.
 
 ## Commands
@@ -35,7 +39,10 @@ go install honnef.co/go/tools/cmd/staticcheck@2026.2.2   # the version CI pins
 ./penciled check                  # validate config and event types
 ./penciled types --json           # list event types
 ./penciled slots estimate-visit --from 2027-03-12 --to 2027-03-16 --json
+./penciled slots service-visit --postal 32110   # a visit type (testdata/service): area and travel
 ./penciled book intro-call 2027-03-12T14:00:00Z --name Ann --email ann@example.com
+./penciled book service-visit 2027-03-12T13:00:00Z --name Ann --email ann@example.com \
+  --street "1 Main St" --city Town --postal 32101   # a visit needs the address
 ./penciled bookings --json        # upcoming confirmed; --all adds past and cancelled
 ./penciled reschedule 1 2027-03-12T16:00:00Z
 ./penciled cancel 1
@@ -43,13 +50,15 @@ go install honnef.co/go/tools/cmd/staticcheck@2026.2.2   # the version CI pins
 ./penciled connect google         # one-time browser sign-in (see docs/google-calendar.md)
 ./penciled sync                   # read every calendar once; retry calendar writes
 ./penciled mail test              # send a test message over SMTP (defaults to owner_to)
-# --now <RFC3339> pins the clock on slots, book, bookings, cancel, reschedule, serve, sync, check
+./penciled day 2027-03-12 --json  # the day sheet; --link prints the page's secret address
+# --now <RFC3339> pins the clock on slots, book, bookings, cancel, reschedule, serve, sync, check, day
 ```
 
 ## Pointers
 - `docs/PLAN.md` — goal, feature matrix, architecture, contract, milestones, open decisions.
 - `docs/config.md` — reference for `config.toml` and `types/<slug>.toml`.
 - `docs/operations.md` — what `serve` does with calendars, and the `/healthz` contract.
+- `docs/service-business.md` — owner's walk-through of visits, service area, travel and the day sheet.
 - `docs/google-calendar.md` — owner's guide to the Google OAuth client and sign-in, with sources.
 - `docs/DESIGN.md` — visual design system, layouts, tokens, and component patterns (`docs/design/` holds the staged CSS, fonts, icons, and logos).
 - `docs/RESEARCH.md` — background, with a list of what was and was not checked.

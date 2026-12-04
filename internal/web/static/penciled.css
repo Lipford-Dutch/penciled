@@ -1268,6 +1268,10 @@ textarea.input {
   list-style: none;
 }
 
+.job + .job {
+  margin-top: var(--space-3);
+}
+
 .job {
   display: grid;
   grid-template-columns: 1fr;

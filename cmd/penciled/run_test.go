@@ -167,7 +167,7 @@ func fixtureCopy(t *testing.T) string {
 }
 
 func TestUsageListsEveryCommand(t *testing.T) {
-	implemented := []string{"serve", "init", "types", "slots", "book", "bookings", "cancel", "reschedule", "connect", "sync", "mail", "check", "version"}
+	implemented := []string{"serve", "init", "types", "slots", "book", "bookings", "cancel", "reschedule", "connect", "sync", "mail", "day", "check", "version"}
 	for _, cmd := range implemented {
 		if !strings.Contains(usage, "\n  "+cmd) {
 			t.Errorf("usage does not list %q", cmd)

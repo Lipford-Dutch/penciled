@@ -21,6 +21,12 @@ type Request struct {
 	Email    string
 	TimeZone string // visitor's IANA zone; empty means the event type's zone
 	Note     string
+
+	// The customer's address, required for a visit (needs_address) and
+	// ignored otherwise.
+	Street     string
+	City       string
+	PostalCode string
 }
 
 const (
@@ -29,14 +35,18 @@ const (
 )
 
 // Book books req.Start if it is still offered at now. One write transaction
-// decides, so concurrent requests for the last place get ErrSlotTaken.
+// decides, so concurrent requests for the last place get ErrSlotTaken. A
+// visit outside the service area is an *OutsideAreaError and books nothing.
 func (s *Service) Book(ctx context.Context, req Request, now time.Time) (Booking, error) {
-	et, err := s.eventType(req.Type)
+	cfg, et, err := s.eventType(req.Type)
 	if err != nil {
 		return Booking{}, err
 	}
 	b, err := validate(req)
 	if err != nil {
+		return Booking{}, err
+	}
+	if b, err = withAddress(b, req, cfg, et); err != nil {
 		return Booking{}, err
 	}
 	if b.TimeZone == "" {
@@ -56,7 +66,7 @@ func (s *Service) Book(ctx context.Context, req Request, now time.Time) (Booking
 		return Booking{}, err
 	}
 	err = s.Store.WithTx(ctx, func(tx *store.Tx) error {
-		sl, ok, err := offered(ctx, tx, et, start, now, external, 0)
+		sl, ok, err := s.offered(ctx, tx, cfg, et, b.Zone, start, now, external, 0)
 		if err != nil {
 			return err
 		}
@@ -106,13 +116,14 @@ func (s *Service) Cancel(ctx context.Context, ref Ref, now time.Time) (Booking, 
 
 // Reschedule moves a confirmed booking (by id or reschedule token) to
 // newStart, which must be offered at now with the booking's own place freed.
-// The id and both tokens stay the same.
+// The id, both tokens and the address stay the same; travel is checked again
+// from the address's zone.
 func (s *Service) Reschedule(ctx context.Context, ref Ref, newStart, now time.Time) (Booking, error) {
 	cur, err := s.Get(ctx, ref)
 	if err != nil {
 		return Booking{}, err
 	}
-	et, err := s.eventType(cur.EventType)
+	cfg, et, err := s.eventType(cur.EventType)
 	if err != nil {
 		return Booking{}, err
 	}
@@ -132,7 +143,7 @@ func (s *Service) Reschedule(ctx context.Context, ref Ref, newStart, now time.Ti
 		if old.Status != StatusConfirmed {
 			return &ValidationError{Field: "booking", Msg: "is cancelled"}
 		}
-		sl, ok, err := offered(ctx, tx, et, start, now, external, old.ID)
+		sl, ok, err := s.offered(ctx, tx, cfg, et, old.Zone, start, now, external, old.ID)
 		if err != nil {
 			return err
 		}

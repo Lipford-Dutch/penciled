@@ -1,6 +1,12 @@
 # penciled — Build Plan
 
-Status: **M0 to M5 done** (2026-12-03), M4 in review: public booking pages
+Status: **M0 to M5 done** (2026-12-03), **M6 in review**: service-business
+mode, with visit event types (`needs_address`, `travel_buffer`), a
+`[service_area]` of postal codes with zones and a travel table, travel time in
+the slot engine (worst case for arrival windows), addresses on bookings
+(`0006_service.sql`), the postal-code step on visit pages, the address in
+mail, `.ics` and the Google event, and the day sheet (`penciled day`,
+`/day/<secret>`). Before that: public booking pages
 (`internal/web`, `penciled serve`); confirmation, reschedule and cancellation
 mail over SMTP with `.ics` invites, `mail_log` and `booking_ics` tables
 (`0005_mail.sql`), `penciled mail test`, SMTP check in `penciled check`, and
@@ -100,7 +106,7 @@ Rules:
 - `internal/store` alone imports `database/sql`. Migrations are embedded
   `internal/store/migrations/NNNN_name.sql` files, applied in name order, each in
   its own transaction, and recorded by name in `schema_migrations`. 0002 is
-  bookings, 0004 calendar, 0005 mail; 0006 service and 0007 admin are reserved.
+  bookings, 0004 calendar, 0005 mail, 0006 service; 0007 admin is reserved.
 - `internal/booking` is the only way to change bookings; the CLI and the web pages
   call it. `Book` and `Reschedule` run in one `BEGIN IMMEDIATE` transaction that
   reloads the bookings, asks `slots.Open` whether the start is still offered and
@@ -150,10 +156,20 @@ HTTP, templates and SMTP use the standard library.
   `penciled<booking id>t<created unix time>`, which Google accepts as a
   client-chosen id and an ICS feed of the same calendar shows as
   `<id>@google.com`, so penciled's own events are never read back as busy.
+- **Address**: a visit's street, city and postal code, in its own table
+  (`booking_addresses`: booking id, street, city, postal code, zone) so the
+  bookings table is unchanged. The zone is the service-area zone the postal
+  code was in when it was booked; moving the booking keeps address and zone.
+  A booking without a row is a meeting.
 - **What blocks a slot**: the event type's own confirmed bookings (with its
   buffers, and counted against window capacity and the daily cap), confirmed
-  bookings of other event types for their stored `[start, end)`, and external
-  busy time.
+  bookings of other event types for their stored `[start, end)`, external
+  busy time, and for a visit type the travel time to and from every other
+  visit (the zone table, else the type's `travel_buffer`; worst case for
+  arrival windows, see `docs/config.md`).
+- **Service area**: postal codes or prefixes, zones and a symmetric table of
+  travel minutes, all in `config.toml`. Postal codes are compared upper-cased
+  without spaces or hyphens. Nothing is geocoded.
 - **Busy interval**: source id (`ics:<name>`, `google:<calendar id>`), start and
   end in UTC. A cache, replaced per source in one transaction on each successful
   sync. Each source's last good sync, last try and last error are kept beside it
@@ -167,10 +183,17 @@ Times are stored in UTC. Zone names are IANA (`America/New_York`).
 penciled serve [--addr <host:port>] run the web server and calendar sync
 penciled init <dir>                 create a data folder with a sample config and event type
 penciled types [--json]             list event types
-penciled slots <type> [--from --to] [--json]   show open slots
-penciled book <type> <start> --name <n> --email <e> [--zone <iana>] [--note <t>] [--json]
+penciled slots <type> [--from --to] [--postal <code>] [--json]
+                                    show open slots; for a visit type --postal checks
+                                    the service area (exit 1 with the owner's message
+                                    outside it) and sets travel from its zone; without
+                                    it travel is the flat buffer and stderr says so
+penciled book <type> <start> --name <n> --email <e> [--zone <iana>] [--note <t>]
+              [--street <s> --city <c> --postal <code>] [--json]
                                     book an open slot; <start> is RFC 3339; --json
-                                    prints the cancel and reschedule tokens, once
+                                    prints the cancel and reschedule tokens, once; a
+                                    visit type needs the address, and one outside the
+                                    service area exits 1 with the owner's message
 penciled bookings [--all] [--json]  list upcoming confirmed bookings (--all: past and
                                     cancelled too); never prints tokens
 penciled cancel <id>                cancel a booking; cancelling twice is exit 0
@@ -181,27 +204,37 @@ penciled connect google [--disconnect] [--no-browser]
 penciled sync                       read every calendar once and retry calendar writes;
                                     exit 1 if a source failed
 penciled mail test [<address>]      send a test message over SMTP (defaults to owner_to)
-penciled day [<date>] [--json]      the day sheet: jobs in order with windows and addresses
+penciled day [<date>] [--json] [--link]
+                                    the day sheet for <date> (YYYY-MM-DD in the
+                                    business zone, default today): jobs in order with
+                                    windows, addresses, notes and the travel between
+                                    them; --link prints <base_url>/day/<secret>
 penciled check                      validate config, event types, calendar and SMTP settings;
                                     one line each, in this order: config and event types,
-                                    each calendar's state, mail; exit 1 when a calendar
-                                    is failing or has never synced, or mail fails
+                                    each calendar's state, mail, then the day sheet secret
+                                    when one is set; exit 1 when a calendar is failing or
+                                    has never synced, mail fails, or the secret is unreadable
+                                    or shorter than 24 characters
 penciled version
 
 GET  /                              event types
-GET  /<type>                        slot picker
+GET  /<type>[?postal=<code>]        slot picker; a visit type asks for the postal code
+                                    first and shows the owner's message (200) outside
+                                    the service area
 POST /<type>                        create a booking
 GET  /b/<token>                     booking page (cancel or reschedule)
 POST /b/<token>/cancel
 POST /b/<token>/reschedule
 GET  /healthz                        JSON; 200 ok or degraded, 503 unavailable (docs/operations.md)
+GET  /day/<secret>[?date=YYYY-MM-DD] the owner's day sheet, printable; no-store, noindex;
+                                    404 like any unknown page without the configured secret
 GET  /static/<hash>/…               embedded stylesheet, font and icons
 ```
 
 Exit codes: 0 ok, 1 error, 2 usage, 3 not found, 4 slot no longer open.
 Global flags: `--data <dir>`, `--json`, and `--now <RFC3339>` (a testing aid that
 pins the clock on `slots`, `book`, `bookings`, `cancel`, `reschedule`, `serve`,
-`sync` and `check`). Config
+`sync`, `check` and `day`). Config
 precedence: flag > env > file > default. JSON keys are lower_snake, times RFC 3339
 UTC, and arrays are never null.
 
@@ -232,7 +265,11 @@ detector, gofmt, vet, staticcheck), builds, seeds a scratch data folder from
 `testdata/`, diffs each read command's `--json` against `testdata/golden/`, then the
 live checks goldens cannot express: a double booking is refused with exit 4, a
 cancelled slot reopens, and a booking across a DST change lands at the right
-instant. Calendar and mail are tested against local fakes started by the script;
+instant. On the service fixture (`testdata/service/`) it pins `day --json` by a
+golden and checks that an out-of-area booking exits 1 with the owner's message
+and stores nothing, that a far-zone window disappears after a booking in the
+other zone while a near one stays, and that the day sheet page is 404 without
+its secret and 200 with it. Calendar and mail are tested against local fakes started by the script;
 no test touches a real calendar or mailbox.
 
 ## 9. Decisions

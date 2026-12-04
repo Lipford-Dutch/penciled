@@ -56,6 +56,7 @@ type pickerParams struct {
 	DayParam      string
 	MonthParam    string
 	SelectedStart string // UTC RFC 3339
+	Postal        string // the visitor's checked postal code, carried in links
 	Zone          string
 	Loc           *time.Location
 	Now           time.Time
@@ -121,11 +122,11 @@ func buildPicker(et *config.EventType, open []slots.Slot, p pickerParams) picker
 
 	prevMonth := viewMonth.AddDate(0, -1, 0)
 	if !prevMonth.Before(firstMonth) {
-		pv.PrevMonthHref = pickerURL(p.BasePath, p.ActionParam, "", prevMonth.Format("2006-01"), p.Zone, "")
+		pv.PrevMonthHref = pickerURL(p, "", prevMonth.Format("2006-01"), "")
 	}
 	nextMonth := viewMonth.AddDate(0, 1, 0)
 	if !nextMonth.After(lastMonth) {
-		pv.NextMonthHref = pickerURL(p.BasePath, p.ActionParam, "", nextMonth.Format("2006-01"), p.Zone, "")
+		pv.NextMonthHref = pickerURL(p, "", nextMonth.Format("2006-01"), "")
 	}
 
 	// Default selectedDay to the first open day in viewMonth if none requested.
@@ -175,7 +176,7 @@ func buildPicker(et *config.EventType, open []slots.Slot, p pickerParams) picker
 			AriaLabel: label,
 		}
 		if hasOpen {
-			cell.Href = pickerURL(p.BasePath, p.ActionParam, dateStr, "", p.Zone, "slots")
+			cell.Href = pickerURL(p, dateStr, "", "slots")
 		}
 		pv.Days = append(pv.Days, cell)
 	}
@@ -191,7 +192,7 @@ func buildPicker(et *config.EventType, open []slots.Slot, p pickerParams) picker
 		}
 		if t, err := time.ParseInLocation("2006-01-02", nextDay, p.Loc); err == nil {
 			pv.NextAvailableText = formatDateLong(t)
-			pv.NextAvailableHref = pickerURL(p.BasePath, p.ActionParam, nextDay, "", p.Zone, "slots")
+			pv.NextAvailableHref = pickerURL(p, nextDay, "", "slots")
 		}
 	}
 
@@ -230,10 +231,13 @@ func buildPicker(et *config.EventType, open []slots.Slot, p pickerParams) picker
 	return pv
 }
 
-func pickerURL(basePath, action, day, month, tz, fragment string) string {
+func pickerURL(p pickerParams, day, month, fragment string) string {
 	q := url.Values{}
-	if action != "" {
-		q.Set("action", action)
+	if p.ActionParam != "" {
+		q.Set("action", p.ActionParam)
+	}
+	if p.Postal != "" {
+		q.Set("postal", p.Postal)
 	}
 	if day != "" {
 		q.Set("day", day)
@@ -241,10 +245,10 @@ func pickerURL(basePath, action, day, month, tz, fragment string) string {
 	if month != "" {
 		q.Set("month", month)
 	}
-	if tz != "" {
-		q.Set("tz", tz)
+	if p.Zone != "" {
+		q.Set("tz", p.Zone)
 	}
-	u := basePath
+	u := p.BasePath
 	if enc := q.Encode(); enc != "" {
 		u += "?" + enc
 	}

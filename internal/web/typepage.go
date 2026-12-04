@@ -1,0 +1,203 @@
+package web
+
+import (
+	"errors"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/Lipford-Dutch/penciled/internal/booking"
+	"github.com/Lipford-Dutch/penciled/internal/config"
+)
+
+type formValues struct {
+	Start      string
+	Name       string
+	Email      string
+	Note       string
+	Street     string
+	City       string
+	PostalCode string
+}
+
+type pickerPageData struct {
+	Title        string
+	BusinessName string
+	EventType    *config.EventType
+	IsWindow     bool
+	WindowLabel  string
+	LengthLabel  string
+	Picker       pickerView
+	Form         formValues
+	FieldErrors  map[string]string
+	BannerError  string
+
+	// A visit asks for the postal code first; the picker shows once it is
+	// in the service area.
+	NeedsAddress bool
+	Postal       string // the checked postal code
+	PostalError  string
+	Outside      string // the owner's message for a code outside the area
+	ShowPicker   bool
+}
+
+// loadEnabledType loads an enabled event type, or answers the request with
+// a not-found or error page and returns false.
+func (s *Server) loadEnabledType(w http.ResponseWriter, r *http.Request) (*config.Config, *config.EventType, bool) {
+	slug := r.PathValue("slug")
+	cfg, et, err := config.LoadType(s.svc.DataDir, slug)
+	if err != nil {
+		if errors.Is(err, config.ErrNotFound) {
+			s.handleNotFound(w, r)
+			return nil, nil, false
+		}
+		s.logf("web: load type %q: %v", slug, err)
+		s.renderError(w, http.StatusInternalServerError, "", "Something went wrong", "Please try again in a moment.")
+		return nil, nil, false
+	}
+	if !et.Enabled {
+		s.handleNotFound(w, r)
+		return nil, nil, false
+	}
+	return cfg, et, true
+}
+
+func (s *Server) handleEventTypeGet(w http.ResponseWriter, r *http.Request) {
+	cfg, et, ok := s.loadEnabledType(w, r)
+	if !ok {
+		return
+	}
+	q := r.URL.Query()
+	postal := strings.TrimSpace(q.Get("postal"))
+	s.renderPicker(w, r, http.StatusOK, cfg, et, q.Get("tz"), q.Get("day"), q.Get("month"), postal, formValues{}, nil, "")
+}
+
+func (s *Server) handleEventTypePost(w http.ResponseWriter, r *http.Request) {
+	cfg, et, ok := s.loadEnabledType(w, r)
+	if !ok {
+		return
+	}
+	if !s.parseBody(w, r, cfg.Business.Name) {
+		return
+	}
+
+	tz, loc := resolveZone(strings.TrimSpace(r.FormValue("tz")), et.TimeZone)
+	fv := formValues{
+		Start: strings.TrimSpace(r.FormValue("start")),
+		Name:  strings.TrimSpace(r.FormValue("name")),
+		Email: strings.TrimSpace(r.FormValue("email")),
+		Note:  strings.TrimSpace(r.FormValue("note")),
+	}
+	if et.NeedsAddress {
+		fv.Street = strings.TrimSpace(r.FormValue("street"))
+		fv.City = strings.TrimSpace(r.FormValue("city"))
+		fv.PostalCode = strings.TrimSpace(r.FormValue("postal_code"))
+	}
+	dayParam := strings.TrimSpace(r.FormValue("day"))
+	retry := func(status int, errs map[string]string, banner string) {
+		s.renderPicker(w, r, status, cfg, et, tz, dayParam, "", fv.PostalCode, fv, errs, banner)
+	}
+
+	startTime, fieldErrs := validateBookingForm(fv, et.NeedsAddress)
+	if !startTime.IsZero() {
+		dayParam = startTime.In(loc).Format("2006-01-02")
+	}
+	if len(fieldErrs) > 0 {
+		retry(http.StatusBadRequest, fieldErrs, "Check the fields marked below and try again.")
+		return
+	}
+
+	b, err := s.svc.Book(r.Context(), booking.Request{
+		Type:       et.Slug,
+		Start:      startTime,
+		Name:       fv.Name,
+		Email:      fv.Email,
+		TimeZone:   tz,
+		Note:       fv.Note,
+		Street:     fv.Street,
+		City:       fv.City,
+		PostalCode: fv.PostalCode,
+	}, s.now())
+	if err != nil {
+		var ve *booking.ValidationError
+		switch {
+		case s.paused(w, cfg.Business.Name, "book "+et.Slug, err):
+		case errors.Is(err, booking.ErrOutsideArea):
+			retry(http.StatusOK, nil, "") // the page shows the owner's message
+		case errors.Is(err, booking.ErrSlotTaken):
+			retry(http.StatusConflict, nil, takenMessage(et.Kind))
+		case errors.As(err, &ve):
+			retry(http.StatusBadRequest, map[string]string{ve.Field: ve.Msg}, "Check the fields marked below and try again.")
+		default:
+			s.logf("web: book %q: %v", et.Slug, err)
+			s.renderError(w, http.StatusInternalServerError, cfg.Business.Name, "Something went wrong", "We could not save your booking. Please try again.")
+		}
+		return
+	}
+
+	http.Redirect(w, r, "/b/"+b.RescheduleToken, http.StatusSeeOther)
+}
+
+func (s *Server) renderPicker(
+	w http.ResponseWriter,
+	r *http.Request,
+	status int,
+	cfg *config.Config,
+	et *config.EventType,
+	reqTZ, dayParam, monthParam, postal string,
+	fv formValues,
+	fieldErrs map[string]string,
+	bannerErr string,
+) {
+	now := s.now()
+	tz, loc := resolveZone(reqTZ, et.TimeZone)
+	data := pickerPageData{
+		Title:        et.Name + " — " + cfg.Business.Name,
+		BusinessName: cfg.Business.Name,
+		EventType:    et,
+		IsWindow:     et.Kind == "window",
+		WindowLabel:  windowLabel(et),
+		LengthLabel:  formatDuration(et.Length),
+		Form:         fv,
+		FieldErrors:  fieldErrs,
+		BannerError:  bannerErr,
+		NeedsAddress: et.NeedsAddress,
+		Postal:       postal,
+		ShowPicker:   !et.NeedsAddress || postal != "",
+	}
+	if !et.NeedsAddress {
+		postal = ""
+	}
+	if data.ShowPicker {
+		to := now.Add(time.Duration(et.HowFarAhead+2) * 24 * time.Hour)
+		open, err := s.svc.OpenFor(r.Context(), et.Slug, postal, now, to, now)
+		var oa *booking.OutsideAreaError
+		var ve *booking.ValidationError
+		switch {
+		case s.paused(w, cfg.Business.Name, "open slots "+et.Slug, err):
+			return
+		case errors.As(err, &oa):
+			data.Outside, data.ShowPicker = oa.Message, false
+		case errors.As(err, &ve):
+			data.PostalError, data.ShowPicker = "Enter a postal code (letters and digits).", false
+		case err != nil:
+			s.logf("web: open slots %q: %v", et.Slug, err)
+			s.renderError(w, http.StatusInternalServerError, cfg.Business.Name, "Something went wrong", "Please try again in a moment.")
+			return
+		}
+		data.Picker = buildPicker(et, open, pickerParams{
+			BasePath:      "/" + et.Slug,
+			DayParam:      dayParam,
+			MonthParam:    monthParam,
+			SelectedStart: fv.Start,
+			Postal:        postal,
+			Zone:          tz,
+			Loc:           loc,
+			Now:           now,
+		})
+	}
+	if data.Form.PostalCode == "" {
+		data.Form.PostalCode = postal
+	}
+	s.render(w, status, "picker.html", data)
+}

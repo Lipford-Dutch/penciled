@@ -9,15 +9,18 @@ import (
 )
 
 type rawConfig struct {
-	Business rawBusiness `toml:"business"`
-	Server   rawServer   `toml:"server"`
-	Calendar rawCalendar `toml:"calendar"`
-	Mail     *rawMail    `toml:"mail"`
+	Business rawBusiness    `toml:"business"`
+	Server   rawServer      `toml:"server"`
+	Calendar rawCalendar    `toml:"calendar"`
+	Mail     *rawMail       `toml:"mail"`
+	Service  rawServiceArea `toml:"service_area"`
 }
 
 type rawServer struct {
-	Addr    string `toml:"addr"`
-	BaseURL string `toml:"base_url"`
+	Addr               string `toml:"addr"`
+	BaseURL            string `toml:"base_url"`
+	DaySheetSecretFile string `toml:"day_sheet_secret_file"`
+	DaySheetSecretEnv  string `toml:"day_sheet_secret_env"`
 }
 
 type rawBusiness struct {
@@ -39,6 +42,8 @@ type rawEventType struct {
 	Enabled       *bool       `toml:"enabled"`
 	Hours         rawHours    `toml:"hours"`
 	Windows       []rawWindow `toml:"windows"`
+	NeedsAddress  bool        `toml:"needs_address"`
+	TravelBuffer  string      `toml:"travel_buffer"`
 }
 
 type rawHours struct {
@@ -85,6 +90,8 @@ func loadConfigFile(path, rel string) (*Config, []FieldError) {
 	errs = append(errs, calErrs...)
 	mailCfg, mailErrs := parseMail(rel, raw.Mail)
 	errs = append(errs, mailErrs...)
+	area, areaErrs := parseServiceArea(rel, raw.Service)
+	errs = append(errs, areaErrs...)
 	if len(errs) > 0 {
 		return nil, errs
 	}
@@ -97,6 +104,7 @@ func loadConfigFile(path, rel string) (*Config, []FieldError) {
 		Server:   server,
 		Calendar: cal,
 		Mail:     mailCfg,
+		Service:  area,
 	}, nil
 }
 
@@ -145,6 +153,12 @@ func loadEventTypeFile(path, rel, slug, defaultTZ string, defaultLoc *time.Locat
 	horizonDays, msg := parseDays(raw.HowFarAhead)
 	if msg != "" {
 		errs = append(errs, FieldError{File: rel, Key: "how_far_ahead", Msg: msg})
+	}
+	travelBuf, msg := parseDurationMinutes(raw.TravelBuffer, false)
+	if msg != "" {
+		errs = append(errs, FieldError{File: rel, Key: "travel_buffer", Msg: msg})
+	} else if travelBuf > 0 && !raw.NeedsAddress {
+		errs = append(errs, FieldError{File: rel, Key: "travel_buffer", Msg: "only applies with needs_address = true"})
 	}
 	if raw.DailyCap < 0 {
 		errs = append(errs, FieldError{File: rel, Key: "daily_cap", Msg: "must be 0 or greater"})
@@ -216,5 +230,7 @@ func loadEventTypeFile(path, rel, slug, defaultTZ string, defaultLoc *time.Locat
 		Enabled:       enabled,
 		Hours:         hours,
 		Windows:       windows,
+		NeedsAddress:  raw.NeedsAddress,
+		TravelBuffer:  travelBuf,
 	}, nil
 }

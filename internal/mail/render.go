@@ -59,6 +59,7 @@ type tmplData struct {
 	OldTimeLine   string
 	VisitorName   string
 	VisitorEmail  string
+	Address       string
 	Note          string
 	CancelURL     string
 	RescheduleURL string
@@ -138,6 +139,7 @@ func Render(in RenderInput) (Rendered, error) {
 		OldTimeLine:  oldTimeLine,
 		VisitorName:  in.Booking.Name,
 		VisitorEmail: in.Booking.Email,
+		Address:      in.Booking.Address(),
 		Note:         in.Booking.Note,
 		IsOwner:      in.Role == RoleOwner,
 		IsCancelled:  in.Kind == KindCancellation,
@@ -221,6 +223,9 @@ func renderPlain(d tmplData) string {
 	if d.OldTimeLine != "" {
 		fmt.Fprintf(&b, "Previous time: %s\n", d.OldTimeLine)
 	}
+	if d.Address != "" {
+		fmt.Fprintf(&b, "Address: %s\n", d.Address)
+	}
 	if d.Note != "" {
 		fmt.Fprintf(&b, "\nNote:\n%s\n", d.Note)
 	}
@@ -285,6 +290,9 @@ var emailHTMLTmpl = template.Must(template.New("mail").Parse(`<!DOCTYPE html>
       {{- end}}
       {{- if .OldTimeLine}}
       <div class="row"><span class="label">Previous time:</span> {{.OldTimeLine}}</div>
+      {{- end}}
+      {{- if .Address}}
+      <div class="row"><span class="label">Address:</span> {{.Address}}</div>
       {{- end}}
     </div>
     {{- if .Note}}

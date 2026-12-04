@@ -34,6 +34,23 @@ type Booking struct {
 	RescheduleToken string
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+
+	// The customer's address on a visit; all empty for a meeting.
+	Street     string
+	City       string
+	PostalCode string
+	Zone       string // service-area zone at booking time; "" when in none
+}
+
+// HasAddress reports whether the booking is a visit to an address.
+func (b Booking) HasAddress() bool { return b.PostalCode != "" }
+
+// Address is the address on one line ("1 Main St, Town 32101"), or "".
+func (b Booking) Address() string {
+	if !b.HasAddress() {
+		return ""
+	}
+	return b.Street + ", " + b.City + " " + b.PostalCode
 }
 
 // ListFilter selects bookings for List. The zero value lists everything.
@@ -54,7 +71,11 @@ type querier interface {
 }
 
 const bookingCols = `id, event_type, kind, start_utc, end_utc, name, email, time_zone, note,
-	status, cancel_token, reschedule_token, created_at, updated_at`
+	status, cancel_token, reschedule_token, created_at, updated_at,
+	coalesce(street, ''), coalesce(city, ''), coalesce(postal_code, ''), coalesce(zone, '')`
+
+// bookingFrom joins each booking to its address, if it has one.
+const bookingFrom = ` FROM bookings LEFT JOIN booking_addresses ON booking_addresses.booking_id = bookings.id`
 
 // formatTime is the one time encoding used in the database: RFC 3339 in UTC,
 // whole seconds, so text order equals time order.
@@ -82,7 +103,7 @@ func (s *Store) List(ctx context.Context, f ListFilter) ([]Booking, error) {
 		where = append(where, "status = ?")
 		args = append(args, StatusConfirmed)
 	}
-	q := "SELECT " + bookingCols + " FROM bookings"
+	q := "SELECT " + bookingCols + bookingFrom
 	if len(where) > 0 {
 		q += " WHERE " + strings.Join(where, " AND ")
 	}
@@ -109,7 +130,7 @@ func (s *Store) ConfirmedOverlapping(ctx context.Context, from, to time.Time) ([
 }
 
 func confirmedOverlapping(ctx context.Context, q querier, from, to time.Time) ([]Booking, error) {
-	return queryBookings(ctx, q, "SELECT "+bookingCols+` FROM bookings
+	return queryBookings(ctx, q, "SELECT "+bookingCols+bookingFrom+`
 		WHERE status = ? AND start_utc < ? AND end_utc > ? ORDER BY start_utc, id`,
 		StatusConfirmed, formatTime(to), formatTime(from))
 }
@@ -124,11 +145,16 @@ func (tx *Tx) Insert(ctx context.Context, b Booking) (Booking, error) {
 	if err != nil {
 		return Booking{}, err
 	}
-	b.ID, err = res.LastInsertId()
+	if b.ID, err = res.LastInsertId(); err != nil || !b.HasAddress() {
+		return b, err
+	}
+	_, err = tx.q.ExecContext(ctx, `INSERT INTO booking_addresses (booking_id, street, city, postal_code, zone)
+		VALUES (?, ?, ?, ?, ?)`, b.ID, b.Street, b.City, b.PostalCode, b.Zone)
 	return b, err
 }
 
 // Update writes the mutable fields of b (start, end, status, updated_at).
+// The address never changes.
 func (tx *Tx) Update(ctx context.Context, b Booking) error {
 	res, err := tx.q.ExecContext(ctx, `UPDATE bookings SET start_utc = ?, end_utc = ?, status = ?,
 		updated_at = ? WHERE id = ?`,
@@ -143,7 +169,7 @@ func (tx *Tx) Update(ctx context.Context, b Booking) error {
 }
 
 func byID(ctx context.Context, q querier, id int64) (Booking, error) {
-	return oneBooking(ctx, q, "SELECT "+bookingCols+" FROM bookings WHERE id = ?", id)
+	return oneBooking(ctx, q, "SELECT "+bookingCols+bookingFrom+" WHERE id = ?", id)
 }
 
 func byToken(ctx context.Context, q querier, token string) (Booking, error) {
@@ -151,7 +177,7 @@ func byToken(ctx context.Context, q querier, token string) (Booking, error) {
 		return Booking{}, ErrNoBooking
 	}
 	return oneBooking(ctx, q, "SELECT "+bookingCols+
-		" FROM bookings WHERE cancel_token = ? OR reschedule_token = ?", token, token)
+		bookingFrom+" WHERE cancel_token = ? OR reschedule_token = ?", token, token)
 }
 
 func oneBooking(ctx context.Context, q querier, query string, args ...any) (Booking, error) {
@@ -176,7 +202,8 @@ func queryBookings(ctx context.Context, q querier, query string, args ...any) ([
 		var b Booking
 		var start, end, created, updated string
 		if err := rows.Scan(&b.ID, &b.EventType, &b.Kind, &start, &end, &b.Name, &b.Email,
-			&b.TimeZone, &b.Note, &b.Status, &b.CancelToken, &b.RescheduleToken, &created, &updated); err != nil {
+			&b.TimeZone, &b.Note, &b.Status, &b.CancelToken, &b.RescheduleToken, &created, &updated,
+			&b.Street, &b.City, &b.PostalCode, &b.Zone); err != nil {
 			return nil, err
 		}
 		for _, p := range []struct {

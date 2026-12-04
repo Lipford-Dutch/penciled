@@ -31,8 +31,14 @@ type testEnv struct {
 
 func newTestEnv(t *testing.T) *testEnv {
 	t.Helper()
+	return newEnvFrom(t, "data")
+}
+
+// newEnvFrom serves a copy of testdata/<fixture>.
+func newEnvFrom(t *testing.T, fixture string) *testEnv {
+	t.Helper()
 	dir := t.TempDir()
-	if err := os.CopyFS(dir, os.DirFS(filepath.Join("..", "..", "testdata", "data"))); err != nil {
+	if err := os.CopyFS(dir, os.DirFS(filepath.Join("..", "..", "testdata", fixture))); err != nil {
 		t.Fatal(err)
 	}
 	st, err := store.Open(context.Background(), dir)
