@@ -89,15 +89,12 @@ func (h *Handler) handleMailPost(w http.ResponseWriter, r *http.Request) {
 		}
 
 		// Write-only password: empty on save keeps what is already configured.
+		// Validate and save config.toml BEFORE writing the secret file so a
+		// refused save (400 or 409) leaves any existing secret byte-identical.
 		pw := r.FormValue("password")
 		if pw != "" {
-			rel, err := config.WriteSecret(h.svc.DataDir, "smtp_password", pw)
-			if err != nil {
-				d.Error = "Could not save SMTP password."
-				h.render(w, http.StatusInternalServerError, "mail.html", d)
-				return
-			}
-			m.PasswordFile = rel
+			m.PasswordFile = "secrets/smtp_password"
+			m.PasswordEnv = ""
 		} else if m.Username != "" && cfg.Mail != nil {
 			m.PasswordFile = cfg.Mail.PasswordFile
 			m.PasswordEnv = cfg.Mail.PasswordEnv
@@ -123,6 +120,16 @@ func (h *Handler) handleMailPost(w http.ResponseWriter, r *http.Request) {
 		d.Error = err.Error()
 		h.render(w, http.StatusBadRequest, "mail.html", d)
 		return
+	}
+	if r.FormValue("action") != "disable" {
+		if pw := r.FormValue("password"); pw != "" {
+			if _, werr := config.WriteSecret(h.svc.DataDir, "smtp_password", pw); werr != nil {
+				d := parseMailForm(r, h.newShell(r, "Mail", "mail"), cfg)
+				d.Error = "Could not save SMTP password."
+				h.render(w, http.StatusInternalServerError, "mail.html", d)
+				return
+			}
+		}
 	}
 	http.Redirect(w, r, "/admin/mail?saved=1", http.StatusSeeOther)
 }
@@ -189,7 +196,7 @@ func configToMailForm(sh shellData, cfg *config.Config, hash string) mailPageDat
 		d.TestTo = m.OwnerTo.Address
 		if m.PasswordFile != "" {
 			d.HasPassword = true
-			d.PasswordHint = "A password is saved in " + m.PasswordFile + ". Leave blank to keep it."
+			d.PasswordHint = "Stored in a file only this computer's penciled can read (" + m.PasswordFile + "). Leave blank to keep it."
 		} else if m.PasswordEnv != "" {
 			d.HasPassword = true
 			d.PasswordHint = "Read from environment variable " + m.PasswordEnv + ". Enter a new password to store in secrets/smtp_password instead."

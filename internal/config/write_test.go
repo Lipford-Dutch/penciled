@@ -331,3 +331,48 @@ func TestWriteSecretAndFormatClock(t *testing.T) {
 		t.Fatalf("UniqueSlug(admin) = %q", s)
 	}
 }
+
+func TestControlCharsRejectedAndTOMLEscaped(t *testing.T) {
+	dir := t.TempDir()
+	if err := config.Init(dir); err != nil {
+		t.Fatalf("Init: %v", err)
+	}
+	cfg, _ := config.LoadConfig(dir)
+	fh, _ := config.ConfigHash(dir)
+
+	// Business name with vertical tab or newline fails with business.name, not a TOML parse error.
+	bad1 := *cfg
+	bad1.Business.Name = "Shop\vName"
+	if _, err := config.SaveConfig(dir, &bad1, fh); err == nil || !strings.Contains(err.Error(), "business.name") || strings.Contains(err.Error(), ": toml:") {
+		t.Fatalf("business.name with \\v: got %v, want business.name field error", err)
+	}
+	bad2 := *cfg
+	bad2.Business.Name = "Line1\nLine2"
+	if _, err := config.SaveConfig(dir, &bad2, fh); err == nil || !strings.Contains(err.Error(), "business.name") {
+		t.Fatalf("business.name with \\n: got %v, want business.name field error", err)
+	}
+
+	// Event type name with control char fails with name field error.
+	_, et, _ := config.LoadType(dir, "intro-call")
+	etHash, _ := config.EventTypeHash(dir, "intro-call")
+	et.Name = "Intro\vCall"
+	if _, err := config.SaveEventType(dir, et, etHash); err == nil || !strings.Contains(err.Error(), "name:") || strings.Contains(err.Error(), ": toml:") {
+		t.Fatalf("event type name with \\v: got %v, want name field error", err)
+	}
+
+	// Outside message allows newlines, rejects other control chars like \v.
+	bad3 := *cfg
+	bad3.Service.OutsideMessage = "Sorry\vno service"
+	if _, err := config.SaveConfig(dir, &bad3, fh); err == nil || !strings.Contains(err.Error(), "outside_message") {
+		t.Fatalf("outside_message with \\v: got %v, want outside_message error", err)
+	}
+	good := *cfg
+	good.Service.OutsideMessage = "We do not travel there yet.\nCall us on 555-0142."
+	if _, err := config.SaveConfig(dir, &good, fh); err != nil {
+		t.Fatalf("outside_message with newline should succeed, got %v", err)
+	}
+	reloaded, err := config.LoadConfig(dir)
+	if err != nil || reloaded.Service.OutsideMessage != good.Service.OutsideMessage {
+		t.Fatalf("round-trip multi-line outside_message: got %q, err %v", reloaded.Service.OutsideMessage, err)
+	}
+}

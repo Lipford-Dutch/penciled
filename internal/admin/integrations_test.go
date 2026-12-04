@@ -283,7 +283,7 @@ func TestMailSettingsTestMessageAndSecretScan(t *testing.T) {
 			}
 		}
 	}
-	logOut := env.logs.String()
+	logOut := env.logText()
 	for _, sec := range secrets {
 		if sec != "" && strings.Contains(logOut, sec) {
 			t.Errorf("logs leaked secret %q: %s", sec, fmt.Sprintf("%.200s", logOut))

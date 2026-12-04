@@ -105,6 +105,58 @@ func HasPassword(dataDir string) bool {
 	return err == nil && info.Mode().IsRegular()
 }
 
+// ErrPasswordExists is returned by CreatePasswordExclusive when a password file
+// already exists on disk.
+var ErrPasswordExists = errors.New("owner password already exists")
+
+// CreatePasswordExclusive creates <dataDir>/secrets/admin-password with O_EXCL
+// (mode 0600, dir 0700) so two concurrent setups cannot both succeed.
+func CreatePasswordExclusive(ctx context.Context, dataDir string, st *store.Store, password string) error {
+	encoded, err := HashPassword(password)
+	if err != nil {
+		return err
+	}
+	secDir := filepath.Join(dataDir, "secrets")
+	if err := os.MkdirAll(secDir, 0o700); err != nil {
+		return err
+	}
+	if err := os.Chmod(secDir, 0o700); err != nil {
+		return err
+	}
+	path := PasswordFilePath(dataDir)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if errors.Is(err, os.ErrExist) {
+		return ErrPasswordExists
+	}
+	if err != nil {
+		return err
+	}
+	ok := false
+	defer func() {
+		if !ok {
+			_ = os.Remove(path)
+		}
+	}()
+	if _, err := f.Write([]byte(encoded + "\n")); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	ok = true
+	if st != nil {
+		if err := st.DeleteAllAdminSessions(ctx); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // SetPassword validates, hashes and writes the owner password (mode 0600),
 // then signs out every active admin session.
 func SetPassword(ctx context.Context, dataDir string, st *store.Store, password string) error {

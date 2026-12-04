@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/subtle"
 	"errors"
-	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -89,8 +88,27 @@ func (h *Handler) handleCalendarsGet(w http.ResponseWriter, r *http.Request) {
 	case "synced":
 		d.Flash = "Calendars synced."
 	}
-	if errMsg := r.URL.Query().Get("err"); errMsg != "" {
-		d.Error = errMsg
+	switch r.URL.Query().Get("err") {
+	case "missing_creds":
+		d.Error = "Save your Google client ID and secret first."
+	case "secret_unreadable":
+		d.Error = "Google client secret is missing or unreadable."
+	case "state_mismatch":
+		d.Error = "Google sign-in state did not match this session. Try again."
+	case "oauth_denied":
+		d.Error = "Google sign-in was not completed. Try again when ready."
+	case "no_code":
+		d.Error = "Google returned no authorization code. Try again."
+	case "exchange_failed":
+		d.Error = "Google sign-in failed during token exchange. Check your client ID, client secret and redirect URI."
+	case "no_refresh_token":
+		d.Error = "Google did not send a refresh token. Remove penciled in your Google account permissions and connect again."
+	case "token_save_failed":
+		d.Error = "Could not save the Google token on disk."
+	case "disconnect_failed":
+		d.Error = "Could not remove the Google token."
+	case "sync_failed":
+		d.Error = "Sync finished with errors. See each calendar's status below."
 	}
 	h.render(w, http.StatusOK, "calendars.html", d)
 }
@@ -147,7 +165,7 @@ func (h *Handler) buildCalendarsData(r *http.Request, cfg *config.Config, hash s
 		d.GoogleWrite = g.Write
 		if g.ClientSecretFile != "" {
 			d.GoogleHasSecret = true
-			d.GoogleSecretHint = "Saved in " + g.ClientSecretFile + ". Leave blank to keep it."
+			d.GoogleSecretHint = "Stored in a file only this computer's penciled can read (" + g.ClientSecretFile + "). Leave blank to keep it."
 		} else if g.ClientSecretEnv != "" {
 			d.GoogleHasSecret = true
 			d.GoogleSecretHint = "Read from environment variable " + g.ClientSecretEnv + ". Enter a new value to store in secrets/google_client_secret instead."
@@ -236,19 +254,20 @@ func (h *Handler) handleGoogleCredsPost(w http.ResponseWriter, r *http.Request) 
 	}
 	g.ClientID = clientID
 	if clientSecret != "" {
-		rel, err := config.WriteSecret(h.svc.DataDir, "google_client_secret", clientSecret)
-		if err != nil {
-			d := h.buildCalendarsData(r, cfg, fh)
-			d.Error = "Could not save client secret."
-			h.render(w, http.StatusInternalServerError, "calendars.html", d)
-			return
-		}
-		g.ClientSecretFile = rel
+		g.ClientSecretFile = "secrets/google_client_secret"
 		g.ClientSecretEnv = ""
 	}
 	next.Calendar.Google = &g
 	if err := h.saveCalendarsConfig(w, r, &next, fh); err != nil {
 		return
+	}
+	if clientSecret != "" {
+		if _, err := config.WriteSecret(h.svc.DataDir, "google_client_secret", clientSecret); err != nil {
+			d := h.buildCalendarsData(r, cfg, fh)
+			d.Error = "Could not save client secret."
+			h.render(w, http.StatusInternalServerError, "calendars.html", d)
+			return
+		}
 	}
 	http.Redirect(w, r, "/admin/calendars?flash=google_saved", http.StatusSeeOther)
 }
@@ -256,12 +275,12 @@ func (h *Handler) handleGoogleCredsPost(w http.ResponseWriter, r *http.Request) 
 func (h *Handler) handleGoogleStartPost(w http.ResponseWriter, r *http.Request) {
 	cfg, err := config.LoadConfig(h.svc.DataDir)
 	if err != nil || cfg.Calendar.Google == nil {
-		http.Redirect(w, r, "/admin/calendars?err="+url.QueryEscape("Save your Google client ID and secret first."), http.StatusSeeOther)
+		http.Redirect(w, r, "/admin/calendars?err=missing_creds", http.StatusSeeOther)
 		return
 	}
 	secret, err := cfg.Calendar.Google.ClientSecret(h.svc.DataDir)
 	if err != nil {
-		http.Redirect(w, r, "/admin/calendars?err="+url.QueryEscape("Google client secret is missing or unreadable."), http.StatusSeeOther)
+		http.Redirect(w, r, "/admin/calendars?err=secret_unreadable", http.StatusSeeOther)
 		return
 	}
 	state, err := randomToken(24)
@@ -290,27 +309,27 @@ func (h *Handler) handleGoogleCallbackGet(w http.ResponseWriter, r *http.Request
 	pending, ok := h.takeOAuthState(state)
 	sessHash := hashSessionToken(sessionFromContext(r.Context()))
 	if !ok || subtle.ConstantTimeCompare([]byte(pending.sessionHash), []byte(sessHash)) != 1 || h.now().After(pending.expiresAt) {
-		http.Redirect(w, r, "/admin/calendars?err="+url.QueryEscape("Google sign-in state did not match this session. Try again."), http.StatusSeeOther)
+		http.Redirect(w, r, "/admin/calendars?err=state_mismatch", http.StatusSeeOther)
 		return
 	}
-	if errParam := q.Get("error"); errParam != "" {
-		http.Redirect(w, r, "/admin/calendars?err="+url.QueryEscape("Google sign-in was not completed: "+errParam), http.StatusSeeOther)
+	if q.Get("error") != "" {
+		http.Redirect(w, r, "/admin/calendars?err=oauth_denied", http.StatusSeeOther)
 		return
 	}
 	code := q.Get("code")
 	if code == "" {
-		http.Redirect(w, r, "/admin/calendars?err="+url.QueryEscape("Google returned no authorization code."), http.StatusSeeOther)
+		http.Redirect(w, r, "/admin/calendars?err=no_code", http.StatusSeeOther)
 		return
 	}
 
 	cfg, err := config.LoadConfig(h.svc.DataDir)
 	if err != nil || cfg.Calendar.Google == nil {
-		http.Redirect(w, r, "/admin/calendars?err="+url.QueryEscape("Google credentials are not configured."), http.StatusSeeOther)
+		http.Redirect(w, r, "/admin/calendars?err=missing_creds", http.StatusSeeOther)
 		return
 	}
 	secret, err := cfg.Calendar.Google.ClientSecret(h.svc.DataDir)
 	if err != nil {
-		http.Redirect(w, r, "/admin/calendars?err="+url.QueryEscape("Google client secret is unreadable."), http.StatusSeeOther)
+		http.Redirect(w, r, "/admin/calendars?err=secret_unreadable", http.StatusSeeOther)
 		return
 	}
 	redirect := cfg.Server.BaseURL + "/admin/calendars/google/callback"
@@ -318,15 +337,15 @@ func (h *Handler) handleGoogleCallbackGet(w http.ResponseWriter, r *http.Request
 	hctx := context.WithValue(r.Context(), oauth2.HTTPClient, &http.Client{Timeout: 30 * time.Second})
 	tok, err := conf.Exchange(hctx, code, oauth2.VerifierOption(pending.verifier))
 	if err != nil {
-		http.Redirect(w, r, "/admin/calendars?err="+url.QueryEscape("Google sign-in failed during token exchange."), http.StatusSeeOther)
+		http.Redirect(w, r, "/admin/calendars?err=exchange_failed", http.StatusSeeOther)
 		return
 	}
 	if tok.RefreshToken == "" {
-		http.Redirect(w, r, "/admin/calendars?err="+url.QueryEscape("Google did not send a refresh token. Remove penciled in your Google account permissions and connect again."), http.StatusSeeOther)
+		http.Redirect(w, r, "/admin/calendars?err=no_refresh_token", http.StatusSeeOther)
 		return
 	}
 	if err := calendar.SaveToken(h.svc.DataDir, tok); err != nil {
-		http.Redirect(w, r, "/admin/calendars?err="+url.QueryEscape("Could not save Google token."), http.StatusSeeOther)
+		http.Redirect(w, r, "/admin/calendars?err=token_save_failed", http.StatusSeeOther)
 		return
 	}
 	http.Redirect(w, r, "/admin/calendars?flash=google_connected", http.StatusSeeOther)
@@ -356,7 +375,7 @@ func (h *Handler) handleGoogleCalendarsPost(w http.ResponseWriter, r *http.Reque
 
 func (h *Handler) handleGoogleDisconnectPost(w http.ResponseWriter, r *http.Request) {
 	if err := calendar.DeleteToken(h.svc.DataDir); err != nil {
-		http.Redirect(w, r, "/admin/calendars?err="+url.QueryEscape("Could not remove Google token."), http.StatusSeeOther)
+		http.Redirect(w, r, "/admin/calendars?err=disconnect_failed", http.StatusSeeOther)
 		return
 	}
 	http.Redirect(w, r, "/admin/calendars?flash=google_disconnected", http.StatusSeeOther)
@@ -371,7 +390,7 @@ func (h *Handler) handleCalendarsSyncPost(w http.ResponseWriter, r *http.Request
 		Logf:      h.logf,
 	}
 	if err := syncer.SyncOnce(r.Context()); err != nil {
-		http.Redirect(w, r, "/admin/calendars?err="+url.QueryEscape(fmt.Sprintf("Sync completed with errors: %v", err)), http.StatusSeeOther)
+		http.Redirect(w, r, "/admin/calendars?err=sync_failed", http.StatusSeeOther)
 		return
 	}
 	http.Redirect(w, r, "/admin/calendars?flash=synced", http.StatusSeeOther)

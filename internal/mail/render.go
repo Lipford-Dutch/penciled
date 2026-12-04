@@ -79,13 +79,6 @@ func formatClock(t time.Time, loc *time.Location, timeFormat string) string {
 	return config.FormatClock(t.In(loc), timeFormat)
 }
 
-// FormatBookingTime formats the booking's time or arrival window in zoneName.
-// Windows always say the full window ("between 8:00 and 10:00 on ..."); exact
-// slots say "8:00 to 8:30 on ...". The zone is always named.
-func FormatBookingTime(b booking.Booking, zoneName string, loc *time.Location) string {
-	return formatBookingTime(b, zoneName, loc, config.TimeFormat24h)
-}
-
 func formatBookingTime(b booking.Booking, zoneName string, loc *time.Location, timeFormat string) string {
 	startStr := formatClock(b.Start, loc, timeFormat)
 	endStr := formatClock(b.End, loc, timeFormat)

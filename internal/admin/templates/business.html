@@ -2,7 +2,7 @@
 <div class="page-heading">
   <div>
     <h1>Business and service area</h1>
-    <p>Changes write directly to <span class="mono">config.toml</span>. Comments written by hand are not preserved on save.</p>
+    <p>Changes write directly to <span class="mono">config.toml</span>. Comments written by hand are not kept on save.</p>
   </div>
   <span class="file-path">{{iconSm "file-text"}}config.toml</span>
 </div>
@@ -23,11 +23,11 @@
     <h2>Business</h2>
     <div class="field-grid">
       <div class="field">
-        <label class="label" for="business_name">Business name</label>
+        <label for="business_name">Business name</label>
         <input class="input" id="business_name" name="business_name" type="text" value="{{.BusinessName}}" required>
       </div>
       <div class="field">
-        <label class="label" for="time_zone">Default time zone</label>
+        <label for="time_zone">Default time zone</label>
         <select class="input" id="time_zone" name="time_zone">
           {{range .ZonesList}}
           <option value="{{.}}"{{if eq . $.TimeZone}} selected{{end}}>{{.}}</option>
@@ -35,26 +35,31 @@
         </select>
       </div>
       <div class="field">
-        <label class="label" for="time_format">Clock format</label>
+        <label for="time_format">Clock format</label>
         <select class="input" id="time_format" name="time_format">
           <option value="24h"{{if eq .TimeFormat "24h"}} selected{{end}}>24-hour (13:30)</option>
           <option value="12h"{{if eq .TimeFormat "12h"}} selected{{end}}>12-hour (1:30 PM)</option>
         </select>
       </div>
     </div>
+    <div class="field">
+      <label for="base_url">Public booking address</label>
+      <input class="input" id="base_url" name="base_url" type="url" value="{{.BaseURL}}" placeholder="https://book.example.com">
+      <p class="hint">The full web address visitors use to reach penciled, with no trailing slash. Used in emails and Google Calendar sign-in.</p>
+    </div>
   </section>
 
   <section class="admin-card">
     <h2>Service area</h2>
     <div class="field">
-      <label class="label" for="postal_codes">Served postal codes or prefixes</label>
+      <label for="postal_codes">Served postal codes or prefixes</label>
       <input class="input" id="postal_codes" name="postal_codes" type="text" value="{{.PostalCodes}}" placeholder="e.g. 321, 32204 (leave blank for no limit)">
-      <p class="hint">Comma-separated whole codes or prefixes. Leave blank to accept any postal code.</p>
+      <p class="hint">Comma-separated whole codes or prefixes (321 covers every code starting with 321). Leave blank to accept any postal code.</p>
     </div>
     <div class="field">
-      <label class="label" for="outside_message">Outside-area message</label>
+      <label for="outside_message">Outside-area message</label>
       <input class="input" id="outside_message" name="outside_message" type="text" value="{{.OutsideMessage}}" maxlength="500">
-      <p class="hint">Shown calmly to visitors outside your service area.</p>
+      <p class="hint">Shown calmly to visitors outside your service area. Include a phone number if you want them to call.</p>
     </div>
   </section>
 
@@ -64,18 +69,20 @@
         <h2>Zones</h2>
         <p class="hint">Group postal codes into zones to set travel minutes between them. Clear a row to remove it.</p>
       </div>
-      <button class="btn btn--secondary btn--sm" type="submit" name="action" value="add_zone" formnovalidate>Add zone</button>
+      <button class="button button--small" type="submit" name="action" value="add_zone" formnovalidate>Add zone</button>
     </div>
     <div class="zone-list">
       {{range .ServiceZones}}
       <div class="window-row">
         <div class="field">
-          <label class="label">Zone name</label>
+          <label>Zone name</label>
           <input class="input" name="zone_name" type="text" value="{{.Name}}" placeholder="north">
+          <p class="hint">Lowercase letters, numbers and dashes.</p>
         </div>
         <div class="field">
-          <label class="label">Postal codes or prefixes</label>
+          <label>Postal codes or prefixes</label>
           <input class="input" name="zone_codes" type="text" value="{{.Codes}}" placeholder="3210, 32101">
+          <p class="hint">Comma-separated codes in this zone.</p>
         </div>
       </div>
       {{end}}
@@ -88,21 +95,21 @@
         <h2>Travel table</h2>
         <p class="hint">Minutes of travel between two zones (one row covers both directions). Clear a row to remove it.</p>
       </div>
-      <button class="btn btn--secondary btn--sm" type="submit" name="action" value="add_travel" formnovalidate>Add travel row</button>
+      <button class="button button--small" type="submit" name="action" value="add_travel" formnovalidate>Add travel row</button>
     </div>
     <div class="zone-list">
       {{range .TravelRows}}
       <div class="window-row">
         <div class="field">
-          <label class="label">From zone</label>
+          <label>From zone</label>
           <input class="input" name="travel_from" type="text" value="{{.From}}" placeholder="north">
         </div>
         <div class="field">
-          <label class="label">To zone</label>
+          <label>To zone</label>
           <input class="input" name="travel_to" type="text" value="{{.To}}" placeholder="south">
         </div>
         <div class="field">
-          <label class="label">Minutes</label>
+          <label>Minutes</label>
           <input class="input" name="travel_minutes" type="number" min="0" max="1440" value="{{.Minutes}}" placeholder="45">
         </div>
       </div>
@@ -111,7 +118,17 @@
   </section>
 
   <div class="actions">
-    <button class="btn btn--primary" type="submit">Save business settings</button>
+    <button class="button button--primary" type="submit">Save business settings</button>
   </div>
 </form>
+
+<section class="admin-card">
+  <div class="admin-card__head">
+    <div>
+      <h2>Owner password</h2>
+      <p class="hint">Update the password used to sign in to this admin.</p>
+    </div>
+    <a class="button button--small" href="/admin/password">Change password</a>
+  </div>
+</section>
 {{end}}

@@ -2,11 +2,13 @@ package admin_test
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -26,8 +28,15 @@ type testEnv struct {
 	adm     *admin.Handler
 	now     time.Time
 	code    string
+	logsMu  sync.Mutex
 	logs    strings.Builder
 	cookies []*http.Cookie
+}
+
+func (e *testEnv) logText() string {
+	e.logsMu.Lock()
+	defer e.logsMu.Unlock()
+	return e.logs.String()
 }
 
 func newTestEnv(t *testing.T, withPassword bool) *testEnv {
@@ -52,8 +61,11 @@ func newTestEnvWithGoogle(t *testing.T, withPassword bool, ep calendar.Endpoints
 		now: time.Date(2027, 3, 1, 12, 0, 0, 0, time.UTC),
 	}
 	logf := func(format string, args ...any) {
-		env.logs.WriteString(format)
+		e := fmt.Sprintf(format, args...)
+		env.logsMu.Lock()
+		env.logs.WriteString(e)
 		env.logs.WriteByte('\n')
+		env.logsMu.Unlock()
 	}
 	env.svc = &booking.Service{
 		DataDir: dir,

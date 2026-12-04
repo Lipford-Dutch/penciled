@@ -10,7 +10,7 @@
     {{else}}
     <span class="status status--cancelled">{{iconSm "calendar-x"}} Cancelled</span>
     {{end}}
-    <a class="btn btn--secondary btn--sm" href="/admin/bookings">Back to bookings</a>
+    <a class="button button--small" href="/admin/bookings">Back to bookings</a>
   </div>
 </div>
 
@@ -55,7 +55,7 @@
   <form class="form-stack" method="post" action="/admin/bookings/{{.Booking.ID}}/reschedule">
     <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
     <div class="field">
-      <label class="label" for="start">New time ({{.TimeZone}})</label>
+      <label for="start">New time ({{.TimeZone}})</label>
       <select class="input" id="start" name="start" required>
         {{range .OpenSlots}}
         <option value="{{.Value}}">{{.Label}}</option>
@@ -63,7 +63,7 @@
       </select>
     </div>
     <div class="actions">
-      <button class="btn btn--primary btn--sm" type="submit">Reschedule booking</button>
+      <button class="button button--primary button--small" type="submit">Reschedule booking</button>
     </div>
   </form>
   {{else}}
@@ -76,7 +76,7 @@
   <p class="hint">Cancelling notifies the customer by email (if configured) and removes the Google Calendar event.</p>
   <form method="post" action="/admin/bookings/{{.Booking.ID}}/cancel">
     <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-    <button class="btn btn--danger btn--sm" type="submit">Cancel booking</button>
+    <button class="button button--danger button--small" type="submit">Cancel booking</button>
   </form>
 </section>
 {{end}}

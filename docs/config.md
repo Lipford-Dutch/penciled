@@ -24,7 +24,7 @@ time_format = "24h"
 |---|---|---|
 | `business.name` | yes | Display name for the business or owner. |
 | `business.time_zone` | yes | Default IANA time zone (for example `America/New_York`, `Europe/London`, `UTC`). `"Local"` is rejected. |
-| `business.time_format` | no | `"24h"` (default, e.g. `13:30`) or `"12h"` (e.g. `1:30 PM`). Used on public pages, mail, the day sheet and the admin. `--json` output is unaffected. |
+| `business.time_format` | no | `"24h"` (default, e.g. `13:30`) or `"12h"` (e.g. `1:30 PM`). Used on public pages, mail, the day sheet (`penciled day` text output and `/admin/day`) and the admin. Other CLI text output stays 24-hour, and `--json` output is unaffected. |
 
 ### `[server]` (optional)
 

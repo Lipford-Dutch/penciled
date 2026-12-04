@@ -24,10 +24,9 @@
       <a href="/admin/business"{{if eq .Section "settings"}} aria-current="page"{{end}}>Settings</a>
     </nav>
     <div class="admin-header__end">
-      <a class="btn btn--ghost btn--sm" href="/admin/password">Password</a>
       <form class="inline-form" method="post" action="/admin/sign-out">
         <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-        <button class="btn btn--ghost btn--sm" type="submit">Sign out</button>
+        <button class="button button--quiet button--small" type="submit">Sign out</button>
       </form>
     </div>
   </header>

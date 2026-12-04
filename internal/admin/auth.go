@@ -1,10 +1,15 @@
 package admin
 
 import (
+	"crypto/sha256"
 	"crypto/subtle"
+	"errors"
 	"fmt"
 	"math"
+	"net"
 	"net/http"
+	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -184,9 +189,30 @@ func (h *Handler) handleSetupPost(w http.ResponseWriter, r *http.Request) {
 		h.render(w, status, "setup.html", d)
 	}
 
+	now := h.now()
+	if allowed, retryAfter := h.limiter.Allow(r.RemoteAddr, now); !allowed {
+		secs := int(math.Ceil(retryAfter.Seconds()))
+		if secs < 1 {
+			secs = 1
+		}
+		w.Header().Set("Retry-After", strconv.Itoa(secs))
+		fail(http.StatusTooManyRequests, fmt.Sprintf("Too many attempts. Wait %d seconds and try again.", secs))
+		return
+	}
+
+	h.setupMu.Lock()
+	defer h.setupMu.Unlock()
+
+	if HasPassword(h.svc.DataDir) {
+		h.renderAuthError(w, http.StatusNotFound, "Page not found", "That page is not available.")
+		return
+	}
+
 	if wantCode := h.setupCode(); wantCode != "" {
-		gotCode := r.FormValue("setup_code")
-		if subtle.ConstantTimeCompare([]byte(gotCode), []byte(wantCode)) != 1 {
+		gotSum := sha256.Sum256([]byte(r.FormValue("setup_code")))
+		wantSum := sha256.Sum256([]byte(wantCode))
+		if subtle.ConstantTimeCompare(gotSum[:], wantSum[:]) != 1 {
+			h.limiter.RecordFailure(r.RemoteAddr, now)
 			fail(http.StatusForbidden, "The setup code does not match.")
 			return
 		}
@@ -203,7 +229,7 @@ func (h *Handler) handleSetupPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Load existing config if present so we keep server/service_area settings, or start fresh.
+	// Build and validate config and first event type BEFORE writing anything.
 	cfg, err := config.LoadConfig(h.svc.DataDir)
 	if err != nil {
 		cfg = &config.Config{}
@@ -213,24 +239,25 @@ func (h *Handler) handleSetupPost(w http.ResponseWriter, r *http.Request) {
 	if cfg.Business.TimeFormat == "" {
 		cfg.Business.TimeFormat = config.TimeFormat24h
 	}
-	if _, err := config.SaveConfig(h.svc.DataDir, cfg, ""); err != nil {
+	if err := config.ValidateConfig(h.svc.DataDir, cfg); err != nil {
 		fail(http.StatusBadRequest, err.Error())
 		return
 	}
 
-	// Create or update the first event type if a name was given.
+	var firstET *config.EventType
+	var existingHash string
 	if d.TypeName != "" {
 		dur, msg := config.ParseDurationMinutes(d.TypeLength, true)
 		if msg != "" {
-			fail(http.StatusBadRequest, "First event type length: "+msg)
+			fail(http.StatusBadRequest, "First event type length: enter a whole number of minutes or hours, like 30m, 1h or 1h30m.")
 			return
 		}
 		slug := config.Slugify(d.TypeName)
 		if slug == "" || config.IsReservedSlug(slug) {
 			slug = config.UniqueSlug(h.svc.DataDir, d.TypeName)
 		}
-		existingHash, _ := config.EventTypeHash(h.svc.DataDir, slug)
-		et := &config.EventType{
+		existingHash, _ = config.EventTypeHash(h.svc.DataDir, slug)
+		firstET = &config.EventType{
 			Slug:          slug,
 			Name:          d.TypeName,
 			Kind:          d.TypeKind,
@@ -241,28 +268,47 @@ func (h *Handler) handleSetupPost(w http.ResponseWriter, r *http.Request) {
 			NeedsAddress:  d.NeedsAddress,
 			Hours:         defaultWeekdayHours(),
 		}
-		if et.Kind == "window" {
-			et.Windows = []config.Window{
+		if firstET.Kind == "window" {
+			firstET.Windows = []config.Window{
 				{Start: 8 * 60, End: 10 * 60, Capacity: 2},
 				{Start: 13 * 60, End: 15 * 60, Capacity: 2},
 			}
-			if et.NeedsAddress {
-				et.TravelBuffer = 30 * time.Minute
+			if firstET.NeedsAddress {
+				firstET.TravelBuffer = 30 * time.Minute
 			}
 		} else {
-			et.Step = dur
+			firstET.Step = dur
 		}
-		if _, err := config.SaveEventType(h.svc.DataDir, et, existingHash); err != nil {
+		if err := config.ValidateEventType(cfg, firstET); err != nil {
 			fail(http.StatusBadRequest, err.Error())
 			return
 		}
 	}
 
-	if err := SetPassword(r.Context(), h.svc.DataDir, h.svc.Store, pw); err != nil {
+	// Create password hash exclusively first; remove it if a subsequent file write fails.
+	if err := CreatePasswordExclusive(r.Context(), h.svc.DataDir, h.svc.Store, pw); err != nil {
+		if errors.Is(err, ErrPasswordExists) {
+			h.renderAuthError(w, http.StatusNotFound, "Page not found", "That page is not available.")
+			return
+		}
 		h.logf("admin: set password during setup: %v", err)
 		fail(http.StatusInternalServerError, "Could not save the owner password.")
 		return
 	}
+
+	if _, err := config.SaveConfig(h.svc.DataDir, cfg, ""); err != nil {
+		_ = os.Remove(PasswordFilePath(h.svc.DataDir))
+		fail(http.StatusBadRequest, err.Error())
+		return
+	}
+	if firstET != nil {
+		if _, err := config.SaveEventType(h.svc.DataDir, firstET, existingHash); err != nil {
+			_ = os.Remove(PasswordFilePath(h.svc.DataDir))
+			fail(http.StatusBadRequest, err.Error())
+			return
+		}
+	}
+
 	if _, err := h.createSession(r.Context(), w, h.secureCookies()); err != nil {
 		h.logf("admin: create session after setup: %v", err)
 		h.renderAuthError(w, http.StatusInternalServerError, "Something went wrong", "Please sign in.")
@@ -326,21 +372,40 @@ func (h *Handler) handlePasswordPost(w http.ResponseWriter, r *http.Request) {
 
 type dashboardData struct {
 	shellData
-	SetupDone     bool
-	PublicURL     string
-	TodayCount    int
-	UpcomingCount int
-	TypesCount    int
-	CalendarState string
-	CalendarOK    bool
-	MailState     string
-	MailOK        bool
+	SetupDone      bool
+	PublicURL      string
+	BaseURLWarning string
+	TodayCount     int
+	UpcomingCount  int
+	TypesCount     int
+	CalendarState  string
+	CalendarStatus string // "active", "attention", "paused" (neutral)
+	MailState      string
+	MailStatus     string // "active", "attention", "paused" (neutral)
+}
+
+func hostWithoutPort(hostport string) string {
+	h, _, err := net.SplitHostPort(hostport)
+	if err != nil {
+		return hostport
+	}
+	return h
+}
+
+func isLoopbackBaseURL(baseURL string) bool {
+	u, err := url.Parse(baseURL)
+	if err != nil {
+		return false
+	}
+	return config.IsLoopbackHost(u.Hostname())
 }
 
 func (h *Handler) handleDashboard(w http.ResponseWriter, r *http.Request) {
 	d := dashboardData{
-		shellData: h.newShell(r, "Dashboard", "dashboard"),
-		SetupDone: r.URL.Query().Get("setup") == "done",
+		shellData:      h.newShell(r, "Dashboard", "dashboard"),
+		SetupDone:      r.URL.Query().Get("setup") == "done",
+		CalendarStatus: "paused",
+		MailStatus:     "paused",
 	}
 	cfg, types, err := config.Load(h.svc.DataDir)
 	if err != nil {
@@ -349,6 +414,10 @@ func (h *Handler) handleDashboard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d.PublicURL = cfg.Server.BaseURL
+	reqHost := hostWithoutPort(r.Host)
+	if reqHost != "" && !config.IsLoopbackHost(reqHost) && isLoopbackBaseURL(cfg.Server.BaseURL) {
+		d.BaseURLWarning = fmt.Sprintf("Your public booking link is still set to %s, while you opened this page at %s. Set the public address in Settings so booking links, emails and Google sign-in use the right URL.", cfg.Server.BaseURL, r.Host)
+	}
 	d.TypesCount = len(types)
 
 	now := h.now()
@@ -362,7 +431,7 @@ func (h *Handler) handleDashboard(w http.ResponseWriter, r *http.Request) {
 	sources := cfg.Calendar.Sources()
 	if len(sources) == 0 {
 		d.CalendarState = "Not connected"
-		d.CalendarOK = true
+		d.CalendarStatus = "paused"
 	} else if states, err := calendar.States(r.Context(), cfg, h.svc.Store); err == nil {
 		bad := 0
 		for _, st := range states {
@@ -372,18 +441,19 @@ func (h *Handler) handleDashboard(w http.ResponseWriter, r *http.Request) {
 		}
 		if bad == 0 {
 			d.CalendarState = fmt.Sprintf("%d connected, all synced", len(states))
-			d.CalendarOK = true
+			d.CalendarStatus = "active"
 		} else {
 			d.CalendarState = fmt.Sprintf("%d of %d need attention", bad, len(states))
+			d.CalendarStatus = "attention"
 		}
 	}
 
 	if cfg.Mail == nil {
 		d.MailState = "Not configured"
-		d.MailOK = true
+		d.MailStatus = "paused"
 	} else {
 		d.MailState = "Configured (" + cfg.Mail.Host + ")"
-		d.MailOK = true
+		d.MailStatus = "active"
 	}
 	h.render(w, http.StatusOK, "dashboard.html", d)
 }

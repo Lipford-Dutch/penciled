@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Lipford-Dutch/penciled/internal/booking"
+	"github.com/Lipford-Dutch/penciled/internal/config"
 )
 
 // jsonDay is `penciled day --json`.
@@ -104,9 +105,15 @@ func printDay(w io.Writer, sheet booking.DaySheet) {
 			fmt.Fprintf(w, "    travel %d min (%s)\n", int(j.Travel/time.Minute), src)
 		}
 		st, en := j.Start.In(sheet.Location), j.End.In(sheet.Location)
-		when := st.Format("15:04") + " to " + en.Format("15:04")
+		fmtTime := func(t time.Time) string {
+			if sheet.TimeFormat == config.TimeFormat12h {
+				return config.FormatClock(t, config.TimeFormat12h)
+			}
+			return t.Format("15:04")
+		}
+		when := fmtTime(st) + " to " + fmtTime(en)
 		if j.Kind != "window" {
-			when = st.Format("15:04")
+			when = fmtTime(st)
 		}
 		fmt.Fprintf(w, "%-14s  %s  %s <%s>\n", when, j.EventName, j.Name, j.Email)
 		if j.HasAddress() {

@@ -2,10 +2,10 @@
 <div class="page-heading">
   <div>
     <h1>Event types</h1>
-    <p>Each event type is stored as its own TOML file under <span class="mono">types/</span>.</p>
+    <p>Each event type is stored as its own file under <span class="mono">types/</span>.</p>
   </div>
   <div class="actions">
-    <a class="btn btn--primary btn--sm" href="/admin/event-types/new">{{iconSm "plus"}} New event type</a>
+    <a class="button button--primary button--small" href="/admin/event-types/new">{{iconSm "plus"}} New event type</a>
   </div>
 </div>
 
@@ -32,11 +32,11 @@
     <div class="type-card__foot">
       <span class="file-path">{{iconSm "file-text"}}{{.FilePath}}</span>
       <div class="actions">
-        <a class="btn btn--secondary btn--sm" href="/admin/event-types/{{.Slug}}">Edit</a>
+        <a class="button button--small" href="/admin/event-types/{{.Slug}}">Edit</a>
         <form class="inline-form" method="post" action="/admin/event-types/{{.Slug}}/toggle">
           <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
           <input type="hidden" name="file_hash" value="{{.FileHash}}">
-          <button class="btn btn--ghost btn--sm" type="submit">{{if .Enabled}}Pause{{else}}Resume{{end}}</button>
+          <button class="button button--quiet button--small" type="submit">{{if .Enabled}}Pause{{else}}Resume{{end}}</button>
         </form>
       </div>
     </div>

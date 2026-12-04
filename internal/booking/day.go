@@ -17,9 +17,10 @@ const (
 
 // DaySheet is one day's confirmed jobs, in order, in the business's zone.
 type DaySheet struct {
-	Date     time.Time // local midnight
-	Location *time.Location
-	Jobs     []DayJob
+	Date       time.Time // local midnight
+	Location   *time.Location
+	TimeFormat string // "24h" or "12h"
+	Jobs       []DayJob
 }
 
 // DayJob is one job on a day sheet, with the travel allowed for from the
@@ -61,7 +62,7 @@ func (s *Service) Day(ctx context.Context, date string, now time.Time) (DaySheet
 			types[et.Slug] = et
 		}
 	}
-	sheet := DaySheet{Date: from, Location: loc, Jobs: []DayJob{}}
+	sheet := DaySheet{Date: from, Location: loc, TimeFormat: cfg.Business.TimeFormat, Jobs: []DayJob{}}
 	for _, b := range existing {
 		if b.Start.Before(from) || !b.Start.Before(to) {
 			continue

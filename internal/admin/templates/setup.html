@@ -21,18 +21,18 @@
       </div>
       {{if .NeedCode}}
       <div class="field">
-        <label class="label" for="setup_code">Setup code</label>
+        <label for="setup_code">Setup code</label>
         <input class="input" id="setup_code" name="setup_code" type="password" required>
         <p class="hint">Enter the code from PENCILED_SETUP_CODE.</p>
       </div>
       {{end}}
       <div class="field-grid">
         <div class="field">
-          <label class="label" for="password">Password (at least 12 characters)</label>
+          <label for="password">Password (at least 12 characters)</label>
           <input class="input" id="password" name="password" type="password" minlength="12" autocomplete="new-password" required>
         </div>
         <div class="field">
-          <label class="label" for="password_confirm">Confirm password</label>
+          <label for="password_confirm">Confirm password</label>
           <input class="input" id="password_confirm" name="password_confirm" type="password" minlength="12" autocomplete="new-password" required>
         </div>
       </div>
@@ -45,11 +45,11 @@
       </div>
       <div class="field-grid">
         <div class="field">
-          <label class="label" for="business_name">Business name</label>
+          <label for="business_name">Business name</label>
           <input class="input" id="business_name" name="business_name" type="text" value="{{.BusinessName}}" required>
         </div>
         <div class="field">
-          <label class="label" for="time_zone">Time zone</label>
+          <label for="time_zone">Time zone</label>
           <select class="input" id="time_zone" name="time_zone">
             {{range .Zones}}
             <option value="{{.}}"{{if eq . $.TimeZone}} selected{{end}}>{{.}}</option>
@@ -66,19 +66,20 @@
       </div>
       <div class="field-grid">
         <div class="field">
-          <label class="label" for="type_name">Service name</label>
+          <label for="type_name">Service name</label>
           <input class="input" id="type_name" name="type_name" type="text" value="{{.TypeName}}" required>
         </div>
         <div class="field">
-          <label class="label" for="type_kind">Booking style</label>
+          <label for="type_kind">Booking style</label>
           <select class="input" id="type_kind" name="type_kind">
             <option value="window"{{if eq .TypeKind "window"}} selected{{end}}>Arrival windows (e.g. 8:00 to 10:00)</option>
             <option value="exact"{{if eq .TypeKind "exact"}} selected{{end}}>Exact start times</option>
           </select>
         </div>
         <div class="field">
-          <label class="label" for="type_length">Job or meeting length</label>
+          <label for="type_length">Job or meeting length</label>
           <input class="input" id="type_length" name="type_length" type="text" value="{{.TypeLength}}" required>
+          <p class="hint">How long the job takes. Examples: 30m, 1h, 1h30m.</p>
         </div>
       </div>
       <label class="checkbox-row">
@@ -88,7 +89,7 @@
     </div>
 
     <div class="setup-step__actions">
-      <button class="btn btn--primary" type="submit">Finish setup</button>
+      <button class="button button--primary" type="submit">Finish setup</button>
     </div>
   </form>
 </section>

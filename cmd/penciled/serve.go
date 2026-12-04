@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"os"
 	"os/signal"
 	"syscall"
 	"time"
@@ -74,6 +75,27 @@ func serve(ctx context.Context, addrFlag, dataDir string, nowFn func() time.Time
 	defer closeSvc()
 
 	logf := func(format string, args ...any) { fmt.Fprintf(stderr, format+"\n", args...) }
+	// Sweep expired admin sessions at startup and hourly while running.
+	sweepNow := func() time.Time {
+		if nowFn != nil {
+			return nowFn().UTC()
+		}
+		return time.Now().UTC()
+	}
+	_ = svc.Store.DeleteExpiredAdminSessions(ctx, sweepNow())
+	go func() {
+		ticker := time.NewTicker(time.Hour)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				_ = svc.Store.DeleteExpiredAdminSessions(ctx, sweepNow())
+			}
+		}
+	}()
+
 	// The first calendar sync runs before the listener accepts requests.
 	stopCalendars := startCalendars(ctx, svc, nowFn, logf)
 	defer stopCalendars()
@@ -100,7 +122,11 @@ func serve(ctx context.Context, addrFlag, dataDir string, nowFn func() time.Time
 
 	fmt.Fprintf(stderr, "penciled: listening on http://%s\n", ln.Addr().String())
 	if !admin.HasPassword(dir) {
-		fmt.Fprintf(stderr, "penciled: admin setup is open at /admin/setup (set PENCILED_SETUP_CODE or run 'penciled admin password' to lock it)\n")
+		if os.Getenv("PENCILED_SETUP_CODE") != "" {
+			fmt.Fprintf(stderr, "penciled: admin setup is open at /admin/setup and requires PENCILED_SETUP_CODE\n")
+		} else {
+			fmt.Fprintf(stderr, "penciled: admin setup is open at /admin/setup (set PENCILED_SETUP_CODE or run 'penciled admin password' to lock it)\n")
+		}
 	}
 	if onReady != nil {
 		onReady(ln.Addr().String())

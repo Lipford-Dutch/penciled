@@ -63,4 +63,18 @@ func TestCLIServiceVisitAndDay(t *testing.T) {
 		t.Errorf("day text: %s", out)
 	}
 	expect(t, exitUsage, "day", "tomorrow")
+
+	// With time_format = "12h", `penciled day` text follows 12h while --json stays RFC 3339 UTC.
+	cfgPath := filepath.Join(dir, "config.toml")
+	raw, _ := os.ReadFile(cfgPath)
+	updated := strings.Replace(string(raw), "time_zone = \"America/New_York\"", "time_zone = \"America/New_York\"\ntime_format = \"12h\"", 1)
+	if err := os.WriteFile(cfgPath, []byte(updated), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out := expect(t, exitOK, "day", "2027-03-12", fixedNow); !strings.Contains(out, "8:00 AM to 10:00 AM") {
+		t.Errorf("day 12h text = %s, want 8:00 AM to 10:00 AM", out)
+	}
+	if out := expect(t, exitOK, "day", "2027-03-12", "--json", fixedNow); !strings.Contains(out, `"start": "2027-03-12T13:00:00Z"`) {
+		t.Errorf("day 12h json should stay RFC 3339 UTC: %s", out)
+	}
 }

@@ -54,6 +54,7 @@ type Handler struct {
 	googleEP    calendar.Endpoints
 	setupCode   func() string
 	limiter     *rateLimiter
+	setupMu     sync.Mutex
 	oauthMu     sync.Mutex
 	oauthStates map[string]oauthPending
 	templates   map[string]*template.Template

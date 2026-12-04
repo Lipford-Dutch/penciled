@@ -161,3 +161,9 @@ func parseMailAddress(raw string) (mail.Address, string) {
 func hasControl(s string) bool {
 	return strings.IndexFunc(s, unicode.IsControl) >= 0
 }
+
+func hasNonNewlineControl(s string) bool {
+	return strings.IndexFunc(s, func(r rune) bool {
+		return unicode.IsControl(r) && r != '\n' && r != '\r'
+	}) >= 0
+}

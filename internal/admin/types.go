@@ -36,6 +36,12 @@ func (h *Handler) handleTypesList(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("saved") == "1" {
 		d.Flash = "Event type saved."
 	}
+	switch r.URL.Query().Get("err") {
+	case "stale":
+		d.Error = "That event type file changed on disk since you loaded this page. Reloaded with the latest state; try again."
+	case "save_failed":
+		d.Error = "Could not update that event type. Open it to check for errors."
+	}
 	_, types, err := config.Load(h.svc.DataDir)
 	if err != nil {
 		d.Error = err.Error()
@@ -250,7 +256,11 @@ func (h *Handler) handleTypeTogglePost(w http.ResponseWriter, r *http.Request) {
 	fh := r.FormValue("file_hash")
 	et.Enabled = !et.Enabled
 	if _, err := config.SaveEventType(h.svc.DataDir, et, fh); err != nil {
-		http.Redirect(w, r, "/admin/event-types", http.StatusSeeOther)
+		if errors.Is(err, config.ErrStale) {
+			http.Redirect(w, r, "/admin/event-types?err=stale", http.StatusSeeOther)
+			return
+		}
+		http.Redirect(w, r, "/admin/event-types?err=save_failed", http.StatusSeeOther)
 		return
 	}
 	http.Redirect(w, r, "/admin/event-types?saved=1", http.StatusSeeOther)
@@ -377,29 +387,29 @@ func buildEventTypeFromForm(d typeFormData, cfg *config.Config, isNew bool, data
 	}
 	length, msg := config.ParseDurationMinutes(d.Length, true)
 	if msg != "" {
-		return nil, "length: " + msg
+		return nil, "length: enter a whole number of minutes or hours, like 30m, 1h or 1h30m"
 	}
 	bufBefore, msg := config.ParseDurationMinutes(d.BufferBefore, false)
 	if msg != "" {
-		return nil, "buffer_before: " + msg
+		return nil, "buffer_before: enter 0m or a whole number of minutes or hours, like 15m"
 	}
 	bufAfter, msg := config.ParseDurationMinutes(d.BufferAfter, false)
 	if msg != "" {
-		return nil, "buffer_after: " + msg
+		return nil, "buffer_after: enter 0m or a whole number of minutes or hours, like 15m"
 	}
 	minNotice, msg := config.ParseDurationMinutes(d.MinimumNotice, false)
 	if msg != "" {
-		return nil, "minimum_notice: " + msg
+		return nil, "minimum_notice: enter 0m or a whole number of hours or minutes, like 4h or 24h"
 	}
 	horizon, err := strconv.Atoi(strings.TrimSuffix(d.HowFarAhead, "d"))
 	if err != nil || horizon <= 0 {
-		return nil, "how_far_ahead: must be a positive whole number of days"
+		return nil, "how_far_ahead: enter a whole number of days greater than 0, like 21"
 	}
 	dailyCap := 0
 	if d.DailyCap != "" {
 		v, err := strconv.Atoi(d.DailyCap)
 		if err != nil || v < 0 {
-			return nil, "daily_cap: must be 0 or greater"
+			return nil, "daily_cap: enter 0 for no cap, or a whole number of bookings per day"
 		}
 		dailyCap = v
 	}
@@ -407,14 +417,14 @@ func buildEventTypeFromForm(d typeFormData, cfg *config.Config, isNew bool, data
 	if d.NeedsAddress && d.TravelBuffer != "" {
 		travelBuf, msg = config.ParseDurationMinutes(d.TravelBuffer, false)
 		if msg != "" {
-			return nil, "travel_buffer: " + msg
+			return nil, "travel_buffer: enter 0m or a whole number of minutes, like 30m"
 		}
 	}
 	var step time.Duration
 	if d.Kind == "exact" && d.Step != "" {
 		step, msg = config.ParseDurationMinutes(d.Step, true)
 		if msg != "" {
-			return nil, "step: " + msg
+			return nil, "step: enter a whole number of minutes, like 15m or 30m"
 		}
 	}
 

@@ -5,8 +5,8 @@
     <p>Times are shown in {{.TimeZone}}.</p>
   </div>
   <div class="actions">
-    <a class="btn {{if eq .Tab "upcoming"}}btn--primary{{else}}btn--secondary{{end}} btn--sm" href="/admin/bookings?tab=upcoming">Upcoming</a>
-    <a class="btn {{if eq .Tab "past"}}btn--primary{{else}}btn--secondary{{end}} btn--sm" href="/admin/bookings?tab=past">Past</a>
+    <a class="button {{if eq .Tab "upcoming"}}button--primary{{end}} button--small" href="/admin/bookings?tab=upcoming">Upcoming</a>
+    <a class="button {{if eq .Tab "past"}}button--primary{{end}} button--small" href="/admin/bookings?tab=past">Past</a>
   </div>
 </div>
 
@@ -52,13 +52,13 @@
 <div class="pagination">
   <div>
     {{if .HasPrev}}
-    <a class="btn btn--secondary btn--sm" href="/admin/bookings?tab={{.Tab}}&page={{.PrevPage}}">Previous</a>
+    <a class="button button--small" href="/admin/bookings?tab={{.Tab}}&page={{.PrevPage}}">Previous</a>
     {{end}}
   </div>
   <span class="hint">Page {{.Page}} ({{.Total}} total)</span>
   <div>
     {{if .HasNext}}
-    <a class="btn btn--secondary btn--sm" href="/admin/bookings?tab={{.Tab}}&page={{.NextPage}}">Next</a>
+    <a class="button button--small" href="/admin/bookings?tab={{.Tab}}&page={{.NextPage}}">Next</a>
     {{end}}
   </div>
 </div>

@@ -47,6 +47,44 @@ func hashBytes(b []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// ValidateConfig checks cfg (including cross-file checks against existing
+// event types in dir) without writing any file.
+func ValidateConfig(dir string, cfg *Config) error {
+	content := FormatConfig(cfg)
+	parsed, errs := parseConfigBytes(content, "config.toml")
+	if len(errs) > 0 {
+		return Errors(errs)
+	}
+	if crossErrs := validateExistingTypes(dir, parsed.Business.TimeZone, parsed.Business.Location); len(crossErrs) > 0 {
+		return Errors(crossErrs)
+	}
+	return nil
+}
+
+// ValidateEventType checks et against cfg without writing any file.
+func ValidateEventType(cfg *Config, et *EventType) error {
+	rel := "types/" + et.Slug + ".toml"
+	if !validSlug(et.Slug) {
+		return Errors{{File: rel, Key: "slug", Msg: "must match [a-z0-9][a-z0-9-]*"}}
+	}
+	if isReservedSlug(et.Slug) {
+		return Errors{{File: rel, Key: "slug", Msg: "is reserved"}}
+	}
+	loc := cfg.Business.Location
+	if loc == nil {
+		var msg string
+		loc, msg = parseLocation(cfg.Business.TimeZone)
+		if msg != "" {
+			return Errors{{File: "config.toml", Key: "business.time_zone", Msg: msg}}
+		}
+	}
+	content := FormatEventType(et, cfg.Business.TimeZone)
+	if _, errs := parseEventTypeBytes(content, rel, et.Slug, cfg.Business.TimeZone, loc); len(errs) > 0 {
+		return Errors(errs)
+	}
+	return nil
+}
+
 // SaveConfig validates cfg (including cross-file rules with existing event
 // types) and atomically writes <dir>/config.toml. If expectedHash is non-empty
 // and does not match the current file on disk, ErrStale is returned without

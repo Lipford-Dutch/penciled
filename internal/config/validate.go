@@ -82,6 +82,8 @@ func parseConfigBytes(data []byte, rel string) (*Config, []FieldError) {
 	name := strings.TrimSpace(raw.Business.Name)
 	if name == "" {
 		errs = append(errs, FieldError{File: rel, Key: "business.name", Msg: "must not be empty"})
+	} else if hasControl(name) {
+		errs = append(errs, FieldError{File: rel, Key: "business.name", Msg: "must be a single line of text"})
 	}
 	loc, msg := parseLocation(raw.Business.TimeZone)
 	if msg != "" {
@@ -149,6 +151,8 @@ func parseEventTypeBytes(data []byte, rel, slug, defaultTZ string, defaultLoc *t
 	name := strings.TrimSpace(raw.Name)
 	if name == "" {
 		errs = append(errs, FieldError{File: rel, Key: "name", Msg: "must not be empty"})
+	} else if hasControl(name) {
+		errs = append(errs, FieldError{File: rel, Key: "name", Msg: "must be a single line of text"})
 	}
 	if raw.Kind != "exact" && raw.Kind != "window" {
 		errs = append(errs, FieldError{File: rel, Key: "kind", Msg: `must be "exact" or "window"`})

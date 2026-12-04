@@ -10,6 +10,7 @@ const (
 	rateWindow      = 15 * time.Minute
 	rateLimitPerIP  = 5
 	rateLimitGlobal = 30
+	rateSweepLimit  = 1000
 )
 
 // rateLimiter tracks failed sign-in attempts in memory: 5 per client address
@@ -73,6 +74,16 @@ func (rl *rateLimiter) RecordFailure(remoteAddr string, now time.Time) {
 	defer rl.mu.Unlock()
 
 	cutoff := now.Add(-rateWindow)
+	if len(rl.perIP) > rateSweepLimit {
+		for k, ts := range rl.perIP {
+			kept := pruneTimes(ts, cutoff)
+			if len(kept) == 0 {
+				delete(rl.perIP, k)
+			} else {
+				rl.perIP[k] = kept
+			}
+		}
+	}
 	ip := clientAddr(remoteAddr)
 	rl.global = append(pruneTimes(rl.global, cutoff), now)
 	rl.perIP[ip] = append(pruneTimes(rl.perIP[ip], cutoff), now)

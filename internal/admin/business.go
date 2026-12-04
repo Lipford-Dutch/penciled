@@ -28,6 +28,7 @@ type businessFormData struct {
 	BusinessName   string
 	TimeZone       string
 	TimeFormat     string
+	BaseURL        string
 	ZonesList      []string
 	PostalCodes    string
 	OutsideMessage string
@@ -74,6 +75,9 @@ func (h *Handler) handleBusinessPost(w http.ResponseWriter, r *http.Request) {
 	nextCfg.Business.Name = d.BusinessName
 	nextCfg.Business.TimeZone = d.TimeZone
 	nextCfg.Business.TimeFormat = d.TimeFormat
+	if d.BaseURL != "" {
+		nextCfg.Server.BaseURL = d.BaseURL
+	}
 
 	area := config.ServiceArea{
 		PostalCodes:    splitCodes(d.PostalCodes),
@@ -148,6 +152,7 @@ func configToBusinessForm(sh shellData, cfg *config.Config, hash string) busines
 		BusinessName:   cfg.Business.Name,
 		TimeZone:       cfg.Business.TimeZone,
 		TimeFormat:     cfg.Business.TimeFormat,
+		BaseURL:        cfg.Server.BaseURL,
 		ZonesList:      web.ZoneOptions(cfg.Business.TimeZone),
 		PostalCodes:    strings.Join(cfg.Service.PostalCodes, ", "),
 		OutsideMessage: cfg.Service.OutsideMessage,
@@ -208,6 +213,7 @@ func parseBusinessForm(r *http.Request, sh shellData) businessFormData {
 		BusinessName:   strings.TrimSpace(r.FormValue("business_name")),
 		TimeZone:       tz,
 		TimeFormat:     tf,
+		BaseURL:        strings.TrimSpace(r.FormValue("base_url")),
 		ZonesList:      web.ZoneOptions(tz),
 		PostalCodes:    strings.TrimSpace(r.FormValue("postal_codes")),
 		OutsideMessage: strings.TrimSpace(r.FormValue("outside_message")),

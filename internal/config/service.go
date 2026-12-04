@@ -137,8 +137,8 @@ func parseServiceArea(rel string, raw rawServiceArea) (ServiceArea, []FieldError
 	a := ServiceArea{OutsideMessage: strings.TrimSpace(raw.OutsideMessage), travel: map[[2]string]time.Duration{}}
 	if a.OutsideMessage == "" {
 		a.OutsideMessage = DefaultOutsideMessage
-	} else if hasControl(a.OutsideMessage) || len(a.OutsideMessage) > 500 {
-		bad("outside_message", "must be one line of at most 500 characters")
+	} else if hasNonNewlineControl(a.OutsideMessage) || len(a.OutsideMessage) > 500 {
+		bad("outside_message", "must be at most 500 characters with no control characters")
 	}
 	var msg string
 	if a.PostalCodes, msg = postalList(raw.PostalCodes); msg != "" {

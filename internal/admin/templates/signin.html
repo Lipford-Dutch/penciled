@@ -12,10 +12,10 @@
     <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
     {{if .Next}}<input type="hidden" name="next" value="{{.Next}}">{{end}}
     <div class="field">
-      <label class="label" for="password">Owner password</label>
+      <label for="password">Owner password</label>
       <input class="input" id="password" name="password" type="password" autocomplete="current-password" required autofocus>
     </div>
-    <button class="btn btn--primary btn--full" type="submit">Sign in</button>
+    <button class="button button--primary button--wide" type="submit">Sign in</button>
   </form>
 </section>
 {{end}}
