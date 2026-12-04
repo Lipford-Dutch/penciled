@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Lipford-Dutch/penciled/internal/config"
+	"github.com/Lipford-Dutch/penciled/internal/mail"
 )
 
 type jsonEventType struct {
@@ -57,12 +59,31 @@ func cmdCheck(gf globalFlags, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "usage: penciled check [--data <dir>]")
 		return exitUsage
 	}
-	_, types, err := config.Load(config.DataDir(gf.dataDir))
+	dir := config.DataDir(gf.dataDir)
+	cfg, types, err := config.Load(dir)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return exitError
 	}
-	fmt.Fprintf(stdout, "ok (%d event types)\n", len(types))
+	if cfg.Mail == nil {
+		fmt.Fprintf(stdout, "ok (%d event types)\nmail: not configured\n", len(types))
+		return exitOK
+	}
+	password, err := cfg.Mail.Password(dir)
+	if err != nil {
+		fmt.Fprintf(stderr, "mail: %v\n", err)
+		return exitError
+	}
+	sender := &mail.Sender{Config: cfg.Mail, Password: password}
+	if err := sender.Check(context.Background()); err != nil {
+		fmt.Fprintf(stderr, "mail: %v\n", err)
+		return exitError
+	}
+	if !cfg.Mail.HasAuth() {
+		fmt.Fprintf(stdout, "ok (%d event types)\nmail: ok (no authentication)\n", len(types))
+		return exitOK
+	}
+	fmt.Fprintf(stdout, "ok (%d event types)\nmail: ok\n", len(types))
 	return exitOK
 }
 

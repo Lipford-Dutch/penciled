@@ -1,11 +1,12 @@
 # penciled — Build Plan
 
-Status: **M3 done** (2026-12-03): public booking pages (`internal/web`),
-embedded stylesheet/font/icons, `/healthz` and `penciled serve [--addr]`. M2
-(2026-12-03) gave the SQLite store, booking lifecycle, CLI (`book`, `bookings`,
-`cancel`, `reschedule`), `[server]` settings and secret references. M1
-(2026-12-03) gave the config and event-type loader, the slot engine and
-`init`, `check`, `types`, `slots`. Written from
+Status: **M3 and M5 done** (2026-12-03): public booking pages (`internal/web`,
+`penciled serve`) and confirmation, reschedule and cancellation mail over SMTP
+with `.ics` invites, `mail_log` and `booking_ics` tables (`0005_mail.sql`),
+`penciled mail test`, SMTP check in `penciled check`, and mail status in
+`penciled bookings`. M2 (2026-12-03) gave the SQLite store, booking lifecycle
+and CLI; M1 (2026-12-03) gave the config and event-type loader, the slot engine
+and `init`, `check`, `types`, `slots`. Written from
 the original idea brief,
 the decisions made the same day (§9) and the research in `docs/RESEARCH.md`, which
 says what was checked and what was not.
@@ -116,7 +117,7 @@ first uses it.
 |---|---|---|
 | `modernc.org/sqlite` | in `go.mod` (v1.64.0) | SQLite without CGO, so one command cross-compiles. A store test opens an in-memory database to prove it |
 | `github.com/BurntSushi/toml` | in `go.mod` (v1.6.0) | Config and event-type files |
-| `github.com/emersion/go-ical` | chosen; M4 adds it | Read and write iCalendar; not worth hand-rolling. Chosen over `arran4/golang-ical` because it expands recurrence (RRULE, RDATE, EXDATE) into occurrences through `Component.RecurrenceSet` (backed by `teambition/rrule-go`), which reading busy time from feeds needs; `arran4/golang-ical` only parses and prints RRULE and would leave expansion to us. It is MIT like penciled (`arran4` is Apache-2.0), has one small dependency, and was last committed 2026-11-12 with input-hardening fixes. It has no tagged releases, so M4 pins a pseudo-version |
+| `github.com/emersion/go-ical` | in `go.mod` (`v0.0.0-20261112170022-46c5b53a1723`) | Read and write iCalendar; not worth hand-rolling. Chosen over `arran4/golang-ical` because it expands recurrence (RRULE, RDATE, EXDATE) into occurrences through `Component.RecurrenceSet` (backed by `teambition/rrule-go`), which reading busy time from feeds needs; `arran4/golang-ical` only parses and prints RRULE and would leave expansion to us. It is MIT like penciled (`arran4` is Apache-2.0), has one small dependency, and was last committed 2026-11-12 with input-hardening fixes. It has no tagged releases, so M4/M5 pin a pseudo-version |
 | `golang.org/x/oauth2` | M4 adds it | Google sign-in for calendar access; the Calendar API itself is plain HTTP |
 
 HTTP, templates and SMTP use the standard library.
@@ -154,6 +155,7 @@ penciled bookings [--all] [--json]  list upcoming confirmed bookings (--all: pas
 penciled cancel <id>                cancel a booking; cancelling twice is exit 0
 penciled reschedule <id> <start> [--json]   move a booking to another open slot
 penciled connect google             one-time browser sign-in; stores the refresh token
+penciled mail test [<address>]      send a test message over SMTP (defaults to owner_to)
 penciled day [<date>] [--json]      the day sheet: jobs in order with windows and addresses
 penciled check                      validate config, event types, calendar and SMTP settings
 penciled version

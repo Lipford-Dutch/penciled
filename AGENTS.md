@@ -9,12 +9,13 @@ shop who would otherwise pay for Calendly.
 `scripts/accept.sh` on Linux and macOS.
 
 ## Status
-M3 done: public booking pages (`internal/web`, server-rendered without
-JavaScript, embedded CSS/font/icons, security headers, `/healthz`) and
-`penciled serve [--addr <host:port>]` on top of M2's store/booking lifecycle
-and M1's config/slot engine. Remaining commands (`connect`, `day`) answer "not
-implemented yet" (exit 1). Last touched 2026-12-03. Next are M4 (#5,
-calendars), M5 (#6, mail) and M6 (#7, service-business mode).
+M3 and M5 done (2026-12-03): public booking pages (`internal/web`, `penciled serve`)
+and confirmation, reschedule and cancellation mail over the owner's SMTP mailbox
+(`internal/mail`, `[mail]` config, migration `0005_mail.sql`, `penciled mail test`,
+SMTP verification in `penciled check`, mail status in `penciled bookings`, and
+`internal/testutil/fakesmtp`) on top of M2's store/booking lifecycle and M1's
+config/slot engine. Remaining commands (`connect`, `day`) answer "not implemented
+yet" (exit 1). Next are M4 (#5, calendars) and M6 (#7, service-business mode).
 Issues #1 to #9 are M0 to M8.
 
 ## Commands
@@ -32,6 +33,7 @@ go install honnef.co/go/tools/cmd/staticcheck@2026.2.2   # the version CI pins
 ./penciled reschedule 1 2027-03-12T16:00:00Z
 ./penciled cancel 1
 ./penciled serve --addr 127.0.0.1:8080
+./penciled mail test              # send a test message over SMTP (defaults to owner_to)
 # --now <RFC3339> pins the clock on slots, book, bookings, cancel, reschedule, serve
 ```
 
