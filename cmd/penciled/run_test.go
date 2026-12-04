@@ -25,7 +25,8 @@ func TestRun(t *testing.T) {
 		{"version extra arg", []string{"version", "x"}, exitUsage, "", "takes no arguments"},
 		{"unknown", []string{"nope"}, exitUsage, "", `unknown command "nope"`},
 		{"unknown flag", []string{"--bogus"}, exitUsage, "", "unknown command"},
-		{"connect planned", []string{"connect", "google"}, exitError, "", "connect: not implemented yet"},
+		{"connect usage", []string{"connect", "outlook"}, exitUsage, "", "usage: penciled connect google"},
+		{"sync usage", []string{"sync", "x"}, exitUsage, "", "usage: penciled sync"},
 		{"init missing arg", []string{"init"}, exitUsage, "", "usage: penciled init"},
 		{"slots missing arg", []string{"slots"}, exitUsage, "", "usage: penciled slots"},
 	}
@@ -166,7 +167,7 @@ func fixtureCopy(t *testing.T) string {
 }
 
 func TestUsageListsEveryCommand(t *testing.T) {
-	implemented := []string{"serve", "init", "types", "slots", "book", "bookings", "cancel", "reschedule", "mail", "check", "version"}
+	implemented := []string{"serve", "init", "types", "slots", "book", "bookings", "cancel", "reschedule", "connect", "sync", "mail", "check", "version"}
 	for _, cmd := range implemented {
 		if !strings.Contains(usage, "\n  "+cmd) {
 			t.Errorf("usage does not list %q", cmd)

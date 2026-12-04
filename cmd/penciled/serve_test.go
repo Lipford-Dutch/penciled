@@ -49,6 +49,9 @@ func TestServeHealthz(t *testing.T) {
 	if strings.TrimSpace(string(body)) != `{"status":"ok"}` {
 		t.Errorf("body = %q, want {\"status\":\"ok\"}", string(body))
 	}
+	if strings.Contains(stderr.String(), "calendar") {
+		t.Errorf("serve without calendars logged calendar work:\n%s", stderr.String())
+	}
 
 	cancel()
 	select {

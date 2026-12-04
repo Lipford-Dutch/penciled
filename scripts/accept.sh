@@ -7,8 +7,12 @@ set -eu
 cd "$(dirname "$0")/.."
 scratch="$(mktemp -d)"
 web_pid=""
+fake_pid=""
 smtp_pid=""
 cleanup() {
+  if [ -n "$fake_pid" ]; then
+    kill "$fake_pid" 2>/dev/null || true
+  fi
   if [ -n "$web_pid" ]; then
     kill "$web_pid" 2>/dev/null || true
     wait "$web_pid" 2>/dev/null || true
@@ -423,4 +427,126 @@ expect_exit 0 "book with smtp down" "$bin" book --data "$mail_data" "$now" \
   echo "accept: bookings text did not show failed mail error" >&2
   exit 1
 }
+# Calendar: a local ICS feed server on a scratch port (testdata/feeds). The
+# feed has a weekly 09:00-09:20 New York event from Wednesday 2027-03-17.
+echo "== calendar"
+go build -o "$scratch/fakeics" ./internal/testutil/fakeics/server
+feeds="$scratch/feeds"
+cp -R testdata/feeds "$feeds"
+"$scratch/fakeics" -dir "$feeds" >"$scratch/fakeics.url" 2>"$scratch/fakeics.log" &
+fake_pid=$!
+i=0
+while [ ! -s "$scratch/fakeics.url" ] && [ "$i" -lt 100 ]; do
+  sleep 0.1
+  i=$((i + 1))
+done
+ics_url="$(head -1 "$scratch/fakeics.url")"
+case "$ics_url" in
+  http://127.0.0.1:*) ;;
+  *)
+    echo "accept: fake ICS server did not start" >&2
+    cat "$scratch/fakeics.log" >&2
+    exit 1
+    ;;
+esac
+export PENCILED_DATA="$scratch/cal-data"
+cp -R testdata/data "$PENCILED_DATA"
+printf '\n[[calendar.ics]]\nname = "work"\nurl = "%s/work.ics"\n' "$ics_url" >>"$PENCILED_DATA/config.toml"
+C1=2027-03-17T13:00:00Z # intro-call Wednesday 09:00 EDT, under the feed event
+C2=2027-03-17T14:00:00Z # intro-call Wednesday 10:00 EDT, free
+C3=2027-03-24T13:00:00Z # the next week's 09:00, under the recurrence
+
+# A source that has never synced offers nothing, and check says why.
+expect_exit 1 "slots before the first sync" "$bin" slots intro-call --from 2027-03-17 --to 2027-03-17 "$now"
+grep -q "never synced" "$scratch/out" || {
+  echo "accept: slots before the first sync did not say the calendar never synced" >&2
+  cat "$scratch/out" >&2
+  exit 1
+}
+expect_exit 1 "book before the first sync" "$bin" book intro-call "$C2" --name N --email n@example.com "$now"
+expect_exit 1 "check before the first sync" "$bin" check "$now"
+grep -q "calendar ics:work: never synced" "$scratch/out" || {
+  echo "accept: check before the first sync:" >&2
+  cat "$scratch/out" >&2
+  exit 1
+}
+
+# After a sync the feed's events close the slots they overlap.
+expect_exit 0 "sync" "$bin" sync "$now"
+slots_has no intro-call 2027-03-17 "$C1"
+slots_has yes intro-call 2027-03-17 "$C2"
+slots_has no intro-call 2027-03-24 "$C3"
+expect_exit 0 "check after sync" "$bin" check "$now"
+
+# serve_on <data> <name>: start serve on a free port, set web_pid and web_url.
+serve_on() {
+  "$bin" serve --data "$1" --addr 127.0.0.1:0 "$now" >"$scratch/$2.out" 2>"$scratch/$2.err" &
+  web_pid=$!
+  web_url=""
+  i=0
+  while [ -z "$web_url" ] && [ "$i" -lt 400 ]; do
+    web_url="$(sed -n 's/.*listening on \(http:\/\/[^ ]*\).*/\1/p' "$scratch/$2.err" | head -1)"
+    if [ -z "$web_url" ]; then
+      sleep 0.1
+      i=$((i + 1))
+    fi
+  done
+  if [ -z "$web_url" ]; then
+    echo "accept: serve ($2) did not report its address" >&2
+    cat "$scratch/$2.err" >&2
+    exit 1
+  fi
+}
+stop_serve() {
+  kill "$web_pid" 2>/dev/null || true
+  wait "$web_pid" 2>/dev/null || true
+  web_pid=""
+}
+
+# serve syncs on its own: the feed's slot is gone from the type page and
+# /healthz names the source as ok.
+serve_on "$PENCILED_DATA" cal-serve
+curl -s "$web_url/intro-call?day=2027-03-17" >"$scratch/cal-page.html"
+if grep -q "$C1" "$scratch/cal-page.html" || ! grep -q "$C2" "$scratch/cal-page.html"; then
+  echo "accept: serve type page lists the busy slot or misses the free one" >&2
+  exit 1
+fi
+curl -s "$web_url/healthz" >"$scratch/cal-health.json"
+grep -q '"calendar ics:work":{"ok":true' "$scratch/cal-health.json" || {
+  echo "accept: /healthz does not report ics:work as ok:" >&2
+  cat "$scratch/cal-health.json" >&2
+  exit 1
+}
+stop_serve
+
+# A feed that cannot be reached and has never synced pauses booking.
+dead_data="$scratch/dead-data"
+cp -R testdata/data "$dead_data"
+printf '\n[[calendar.ics]]\nname = "work"\nurl = "http://127.0.0.1:1/work.ics"\n' >>"$dead_data/config.toml"
+serve_on "$dead_data" dead-serve
+code="$(curl -s -o "$scratch/dead-page.html" -w '%{http_code}' "$web_url/intro-call")"
+if [ "$code" != "503" ] || ! grep -q "Online booking is paused" "$scratch/dead-page.html"; then
+  echo "accept: never-synced type page: status $code, want 503 with the paused page" >&2
+  exit 1
+fi
+code="$(curl -s -o "$scratch/dead-health.json" -w '%{http_code}' "$web_url/healthz")"
+if [ "$code" != "503" ] || ! grep -q '"status":"unavailable"' "$scratch/dead-health.json"; then
+  echo "accept: never-synced /healthz: status $code" >&2
+  cat "$scratch/dead-health.json" >&2
+  exit 1
+fi
+stop_serve
+
+# With the feed failing, the last busy time is kept and check reports it.
+touch "$feeds/work.ics.fail"
+expect_exit 1 "sync with a failing feed" "$bin" sync "$now"
+slots_has no intro-call 2027-03-17 "$C1"
+slots_has yes intro-call 2027-03-17 "$C2"
+expect_exit 1 "check with a failing feed" "$bin" check "$now"
+grep -q "calendar ics:work: failing: feed answered 503" "$scratch/out" || {
+  echo "accept: check did not report the failing feed:" >&2
+  cat "$scratch/out" >&2
+  exit 1
+}
+
 echo "accept: ok"

@@ -6,6 +6,7 @@ import (
 	"io"
 
 	"github.com/Lipford-Dutch/penciled/internal/booking"
+	"github.com/Lipford-Dutch/penciled/internal/calendar"
 	"github.com/Lipford-Dutch/penciled/internal/config"
 	"github.com/Lipford-Dutch/penciled/internal/mail"
 	"github.com/Lipford-Dutch/penciled/internal/store"
@@ -27,8 +28,9 @@ func openService(ctx context.Context, dataDir string, stderr io.Writer) (*bookin
 		Store:   st,
 		Logf:    func(format string, args ...any) { fmt.Fprintf(stderr, format+"\n", args...) },
 	}
-	// svc.Busy = append(svc.Busy, ...)           // calendar busy time
-	svc.Notifiers = append(svc.Notifiers, mail.NewNotifier(dir, st))
+	svc.Busy = append(svc.Busy, calendar.NewBusy(dir, st))                              // calendar busy time
+	svc.Notifiers = append(svc.Notifiers, calendar.NewWriter(dir, st, googleEndpoints)) // calendar write-back
+	svc.Notifiers = append(svc.Notifiers, mail.NewNotifier(dir, st))                    // mail
 	return svc, func() { st.Close() }, nil
 }
 
@@ -38,6 +40,6 @@ func newWebServer(svc *booking.Service, opts web.Options) (*web.Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	// srv.RegisterHealthCheck(...) // calendar sync, etc.
+	registerCalendarChecks(srv, svc, opts.Now) // calendar sources and write-back
 	return srv, nil
 }

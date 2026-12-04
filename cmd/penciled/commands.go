@@ -48,9 +48,7 @@ func cmdInit(args []string, stdout, stderr io.Writer) int {
 }
 
 func cmdCheck(gf globalFlags, args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("check", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	fs.StringVar(&gf.dataDir, "data", gf.dataDir, "data folder")
+	fs := newFlagSet("check", &gf, stderr)
 	pos, err := parseInterspersed(fs, args)
 	if err != nil {
 		return exitUsage
@@ -59,31 +57,30 @@ func cmdCheck(gf globalFlags, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "usage: penciled check [--data <dir>]")
 		return exitUsage
 	}
+	now, err := gf.clock()
+	if err != nil {
+		fmt.Fprintf(stderr, "penciled: check: %v\n", err)
+		return exitUsage
+	}
 	dir := config.DataDir(gf.dataDir)
 	cfg, types, err := config.Load(dir)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return exitError
 	}
-	if cfg.Mail == nil {
-		fmt.Fprintf(stdout, "ok (%d event types)\nmail: not configured\n", len(types))
-		return exitOK
-	}
-	password, err := cfg.Mail.Password(dir)
+	fmt.Fprintf(stdout, "ok (%d event types)\n", len(types))
+	calendarsOK, err := checkCalendars(dir, cfg, now, stdout)
 	if err != nil {
-		fmt.Fprintf(stderr, "mail: %v\n", err)
+		fmt.Fprintf(stderr, "penciled: check: %v\n", err)
 		return exitError
 	}
-	sender := &mail.Sender{Config: cfg.Mail, Password: password}
-	if err := sender.Check(context.Background()); err != nil {
-		fmt.Fprintf(stderr, "mail: %v\n", err)
+	mailOK := checkMail(dir, cfg, stdout, stderr)
+	if !calendarsOK {
+		fmt.Fprintln(stderr, "penciled: check: calendar problems (see above)")
+	}
+	if !calendarsOK || !mailOK {
 		return exitError
 	}
-	if !cfg.Mail.HasAuth() {
-		fmt.Fprintf(stdout, "ok (%d event types)\nmail: ok (no authentication)\n", len(types))
-		return exitOK
-	}
-	fmt.Fprintf(stdout, "ok (%d event types)\nmail: ok\n", len(types))
 	return exitOK
 }
 
@@ -151,4 +148,29 @@ func writeJSON(stdout, stderr io.Writer, v any) int {
 		return exitError
 	}
 	return exitOK
+}
+
+// checkMail is the mail part of `penciled check`: one line on stdout, or the
+// problem on stderr and false.
+func checkMail(dir string, cfg *config.Config, stdout, stderr io.Writer) bool {
+	if cfg.Mail == nil {
+		fmt.Fprintln(stdout, "mail: not configured")
+		return true
+	}
+	password, err := cfg.Mail.Password(dir)
+	if err != nil {
+		fmt.Fprintf(stderr, "mail: %v\n", err)
+		return false
+	}
+	sender := &mail.Sender{Config: cfg.Mail, Password: password}
+	if err := sender.Check(context.Background()); err != nil {
+		fmt.Fprintf(stderr, "mail: %v\n", err)
+		return false
+	}
+	if !cfg.Mail.HasAuth() {
+		fmt.Fprintln(stdout, "mail: ok (no authentication)")
+		return true
+	}
+	fmt.Fprintln(stdout, "mail: ok")
+	return true
 }

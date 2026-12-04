@@ -231,15 +231,29 @@ func TestHealthzAndStatic(t *testing.T) {
 		return "calendar", false, "sync failed"
 	})
 	rec2 := env.get("/healthz")
-	if rec2.Code != http.StatusServiceUnavailable {
-		t.Fatalf("degraded /healthz status = %d, want 503", rec2.Code)
+	if rec2.Code != http.StatusOK {
+		t.Fatalf("degraded /healthz status = %d, want 200", rec2.Code)
 	}
 	var hr healthResponse
 	if err := json.Unmarshal(rec2.Body.Bytes(), &hr); err != nil {
 		t.Fatal(err)
 	}
-	if hr.Status != "degraded" || hr.Checks["calendar"].OK || hr.Checks["calendar"].Detail != "sync failed" {
+	if c := hr.Checks["calendar"]; hr.Status != "degraded" || c.OK || c.Status != "degraded" || c.Detail != "sync failed" {
 		t.Errorf("degraded /healthz = %+v", hr)
+	}
+
+	// A check that says nothing can be booked makes the whole answer 503.
+	env.srv.RegisterStatusCheck(func() (string, string, string) {
+		return "calendar ics:work", HealthUnavailable, "never synced"
+	})
+	rec3 := env.get("/healthz")
+	hr = healthResponse{}
+	if err := json.Unmarshal(rec3.Body.Bytes(), &hr); err != nil {
+		t.Fatal(err)
+	}
+	if rec3.Code != http.StatusServiceUnavailable || hr.Status != "unavailable" || hr.Checks["calendar"].Status != "degraded" ||
+		hr.Checks["calendar ics:work"].Status != "unavailable" {
+		t.Errorf("unavailable /healthz = %d %+v", rec3.Code, hr)
 	}
 
 	cssURL := env.srv.AssetPath("penciled.css")

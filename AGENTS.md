@@ -9,13 +9,20 @@ shop who would otherwise pay for Calendly.
 `scripts/accept.sh` on Linux and macOS.
 
 ## Status
-M3 and M5 done (2026-12-03): public booking pages (`internal/web`, `penciled serve`)
-and confirmation, reschedule and cancellation mail over the owner's SMTP mailbox
-(`internal/mail`, `[mail]` config, migration `0005_mail.sql`, `penciled mail test`,
-SMTP verification in `penciled check`, mail status in `penciled bookings`, and
-`internal/testutil/fakesmtp`) on top of M2's store/booking lifecycle and M1's
-config/slot engine. Remaining commands (`connect`, `day`) answer "not implemented
-yet" (exit 1). Next are M4 (#5, calendars) and M6 (#7, service-business mode).
+M0 to M5 done (2026-12-03), with M4 (#5, calendars) in review: public booking
+pages (`internal/web`, `penciled serve`); confirmation, reschedule and
+cancellation mail over the owner's SMTP mailbox (`internal/mail`, `[mail]`
+config, migration `0005_mail.sql`, `penciled mail test`, SMTP verification in
+`penciled check`, mail status in `penciled bookings`, `internal/testutil/fakesmtp`);
+and calendars: `[calendar]` config, busy time from ICS feeds and Google Calendar
+cached in the store (`internal/calendar`, migration `0004_calendar.sql`), Google
+write-back as a notifier, `connect google` and `sync`, calendar states in
+`check`. `serve` syncs calendars before listening and in the background,
+`/healthz` reports each calendar (ok/degraded 200, unavailable 503), and pages
+show "Online booking is paused" (503) while a calendar has never synced
+(`booking.ErrUnavailable`). All on top of M2's store/booking lifecycle and M1's
+config/slot engine. `day` answers "not implemented yet" (exit 1). Last touched
+2026-12-03. Next is M6 (#7, service-business mode).
 Issues #1 to #9 are M0 to M8.
 
 ## Commands
@@ -33,13 +40,17 @@ go install honnef.co/go/tools/cmd/staticcheck@2026.2.2   # the version CI pins
 ./penciled reschedule 1 2027-03-12T16:00:00Z
 ./penciled cancel 1
 ./penciled serve --addr 127.0.0.1:8080
+./penciled connect google         # one-time browser sign-in (see docs/google-calendar.md)
+./penciled sync                   # read every calendar once; retry calendar writes
 ./penciled mail test              # send a test message over SMTP (defaults to owner_to)
-# --now <RFC3339> pins the clock on slots, book, bookings, cancel, reschedule, serve
+# --now <RFC3339> pins the clock on slots, book, bookings, cancel, reschedule, serve, sync, check
 ```
 
 ## Pointers
 - `docs/PLAN.md` — goal, feature matrix, architecture, contract, milestones, open decisions.
 - `docs/config.md` — reference for `config.toml` and `types/<slug>.toml`.
+- `docs/operations.md` — what `serve` does with calendars, and the `/healthz` contract.
+- `docs/google-calendar.md` — owner's guide to the Google OAuth client and sign-in, with sources.
 - `docs/DESIGN.md` — visual design system, layouts, tokens, and component patterns (`docs/design/` holds the staged CSS, fonts, icons, and logos).
 - `docs/RESEARCH.md` — background, with a list of what was and was not checked.
 
@@ -58,6 +69,11 @@ go install honnef.co/go/tools/cmd/staticcheck@2026.2.2   # the version CI pins
   an applied one.
 - The CLI and web pages go through `internal/booking` only. New busy sources and
   notifiers are registered in `cmd/penciled/wire.go`.
+- A calendar that fails keeps its last busy time; one that has never synced
+  blocks every slot. Never open times because a calendar is unreachable.
+- Tests never contact Google or a real feed: `internal/testutil/fakeics` and
+  `internal/testutil/fakegoogle` are the fakes (a handler for `httptest`, a
+  tiny server under `server/` for scripts).
 - Stands alone: it must install and run without any other project.
 - All slot arithmetic is done in UTC with IANA zone names at the edges; never
   store or compare local wall-clock times.

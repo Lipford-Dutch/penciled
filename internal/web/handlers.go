@@ -156,6 +156,9 @@ func (s *Server) handleEventTypePost(w http.ResponseWriter, r *http.Request) {
 		Note:     fv.Note,
 	}, s.now())
 	if err != nil {
+		if s.paused(w, cfg.Business.Name, "book "+slug, err) {
+			return
+		}
 		if errors.Is(err, booking.ErrSlotTaken) {
 			s.renderPicker(w, r, http.StatusConflict, cfg, et, tz, dayParam, "", fv, nil, takenMessage(et.Kind))
 			return
@@ -188,6 +191,9 @@ func (s *Server) renderPicker(
 	tz, loc := resolveZone(reqTZ, et.TimeZone)
 	to := now.Add(time.Duration(et.HowFarAhead+2) * 24 * time.Hour)
 	open, err := s.svc.Open(r.Context(), et.Slug, now, to, now)
+	if s.paused(w, cfg.Business.Name, "open slots "+et.Slug, err) {
+		return
+	}
 	if err != nil {
 		s.logf("web: open slots %q: %v", et.Slug, err)
 		s.renderError(w, http.StatusInternalServerError, cfg.Business.Name, "Something went wrong", "Please try again in a moment.")
