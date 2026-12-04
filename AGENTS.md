@@ -12,9 +12,13 @@ shop who would otherwise pay for Calendly.
 M3 done: public booking pages (`internal/web`, server-rendered without
 JavaScript, embedded CSS/font/icons, security headers, `/healthz`) and
 `penciled serve [--addr <host:port>]` on top of M2's store/booking lifecycle
-and M1's config/slot engine. Remaining commands (`connect`, `day`) answer "not
-implemented yet" (exit 1). Last touched 2026-12-03. Next are M4 (#5,
-calendars), M5 (#6, mail) and M6 (#7, service-business mode).
+and M1's config/slot engine. M4 (#5, calendars) is in review: `[calendar]`
+config, busy time from ICS feeds and Google Calendar cached in the store
+(`internal/calendar`, migration `0004_calendar.sql`), Google write-back as a
+notifier, `connect google` and `sync`, calendar states in `check`;
+`calendar.Syncer.Run` and `calendar.States` are not yet wired into `serve` and
+`/healthz`. `day` answers "not implemented yet" (exit 1). Last touched
+2026-12-03. Next are M5 (#6, mail) and M6 (#7, service-business mode).
 Issues #1 to #9 are M0 to M8.
 
 ## Commands
@@ -32,12 +36,15 @@ go install honnef.co/go/tools/cmd/staticcheck@2026.2.2   # the version CI pins
 ./penciled reschedule 1 2027-03-12T16:00:00Z
 ./penciled cancel 1
 ./penciled serve --addr 127.0.0.1:8080
-# --now <RFC3339> pins the clock on slots, book, bookings, cancel, reschedule, serve
+./penciled connect google         # one-time browser sign-in (see docs/google-calendar.md)
+./penciled sync                   # read every calendar once; retry calendar writes
+# --now <RFC3339> pins the clock on slots, book, bookings, cancel, reschedule, serve, sync, check
 ```
 
 ## Pointers
 - `docs/PLAN.md` — goal, feature matrix, architecture, contract, milestones, open decisions.
 - `docs/config.md` — reference for `config.toml` and `types/<slug>.toml`.
+- `docs/google-calendar.md` — owner's guide to the Google OAuth client and sign-in, with sources.
 - `docs/DESIGN.md` — visual design system, layouts, tokens, and component patterns (`docs/design/` holds the staged CSS, fonts, icons, and logos).
 - `docs/RESEARCH.md` — background, with a list of what was and was not checked.
 
@@ -56,6 +63,11 @@ go install honnef.co/go/tools/cmd/staticcheck@2026.2.2   # the version CI pins
   an applied one.
 - The CLI and web pages go through `internal/booking` only. New busy sources and
   notifiers are registered in `cmd/penciled/wire.go`.
+- A calendar that fails keeps its last busy time; one that has never synced
+  blocks every slot. Never open times because a calendar is unreachable.
+- Tests never contact Google or a real feed: `internal/testutil/fakeics` and
+  `internal/testutil/fakegoogle` are the fakes (a handler for `httptest`, a
+  tiny server under `server/` for scripts).
 - Stands alone: it must install and run without any other project.
 - All slot arithmetic is done in UTC with IANA zone names at the edges; never
   store or compare local wall-clock times.

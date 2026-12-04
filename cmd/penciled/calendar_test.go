@@ -69,7 +69,7 @@ func TestCLICalendarFlow(t *testing.T) {
 	expect(t, exitError, "check", fixedNow)
 
 	out := expect(t, exitOK, "connect", "google")
-	if !strings.Contains(out, "accounts.google.com") && !strings.Contains(out, "/o/oauth2/auth?") {
+	if !strings.Contains(out, "/o/oauth2/auth?") {
 		t.Errorf("connect did not print the sign-in address:\n%s", out)
 	}
 	if !strings.Contains(out, "connected to Google") || !strings.Contains(out, "primary  Calendar primary (primary)") {

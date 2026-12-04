@@ -45,7 +45,7 @@ global flags:
   --data <dir>                data folder (env PENCILED_DATA)
   --json                      machine-readable output on read commands
   --now <RFC3339>             pin the clock (testing aid; slots, book, bookings,
-                              cancel, reschedule, sync, check)
+                              cancel, reschedule, serve, sync, check)
 `
 
 // planned lists the commands that later milestones implement.

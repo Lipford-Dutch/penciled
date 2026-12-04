@@ -1,7 +1,10 @@
 # penciled — Build Plan
 
 Status: **M3 done** (2026-12-03): public booking pages (`internal/web`),
-embedded stylesheet/font/icons, `/healthz` and `penciled serve [--addr]`. M2
+embedded stylesheet/font/icons, `/healthz` and `penciled serve [--addr]`. **M4
+in review** (2026-12-03): busy time from ICS feeds and Google Calendar, Google
+write-back, `connect google`, `sync` and calendar states in `check`; the sync
+loop and calendar state still have to be wired into `serve` and `/healthz`. M2
 (2026-12-03) gave the SQLite store, booking lifecycle, CLI (`book`, `bookings`,
 `cancel`, `reschedule`), `[server]` settings and secret references. M1
 (2026-12-03) gave the config and event-type loader, the slot engine and
@@ -96,13 +99,20 @@ Rules:
 - `internal/store` alone imports `database/sql`. Migrations are embedded
   `internal/store/migrations/NNNN_name.sql` files, applied in name order, each in
   its own transaction, and recorded by name in `schema_migrations`. 0002 is
-  bookings; 0004 calendar, 0005 mail, 0006 service and 0007 admin are reserved.
+  bookings, 0004 calendar; 0005 mail, 0006 service and 0007 admin are reserved.
 - `internal/booking` is the only way to change bookings; the CLI and the web pages
   call it. `Book` and `Reschedule` run in one `BEGIN IMMEDIATE` transaction that
   reloads the bookings, asks `slots.Open` whether the start is still offered and
   writes. External busy time comes from `BusySource`s and side effects (calendar
   write-back, mail) from `Notifier`s run after commit, whose errors are logged and
   never undo a booking. Both are registered in `cmd/penciled/wire.go`.
+- `internal/calendar` reads busy time from ICS feeds and Google (`Syncer`)
+  into the store; its `BusySource` reads only that cache, so slot lookups never
+  wait on the network. A source that has never synced makes `Busy` return an
+  error, so no slot is offered and no booking taken; a source that fails later
+  keeps its last busy time. Google write-back is a `Notifier` that marks the
+  booking's event pending, tries once, and is retried on each sync; event ids
+  are chosen by penciled so a retry never duplicates an event.
 - Event-type files and the config file are the source of truth for settings; the
   database is the source of truth for bookings. The web admin edits those files
   through `internal/config` and never keeps settings anywhere else. Cached busy time is rebuildable.
@@ -116,8 +126,9 @@ first uses it.
 |---|---|---|
 | `modernc.org/sqlite` | in `go.mod` (v1.64.0) | SQLite without CGO, so one command cross-compiles. A store test opens an in-memory database to prove it |
 | `github.com/BurntSushi/toml` | in `go.mod` (v1.6.0) | Config and event-type files |
-| `github.com/emersion/go-ical` | chosen; M4 adds it | Read and write iCalendar; not worth hand-rolling. Chosen over `arran4/golang-ical` because it expands recurrence (RRULE, RDATE, EXDATE) into occurrences through `Component.RecurrenceSet` (backed by `teambition/rrule-go`), which reading busy time from feeds needs; `arran4/golang-ical` only parses and prints RRULE and would leave expansion to us. It is MIT like penciled (`arran4` is Apache-2.0), has one small dependency, and was last committed 2026-11-12 with input-hardening fixes. It has no tagged releases, so M4 pins a pseudo-version |
-| `golang.org/x/oauth2` | M4 adds it | Google sign-in for calendar access; the Calendar API itself is plain HTTP |
+| `github.com/emersion/go-ical` | in `go.mod` (v0.0.0-20261112170022-46c5b53a1723) | Read and write iCalendar; not worth hand-rolling. Chosen over `arran4/golang-ical` because it expands recurrence (RRULE, RDATE, EXDATE) into occurrences through `Component.RecurrenceSet` (backed by `teambition/rrule-go`), which reading busy time from feeds needs; `arran4/golang-ical` only parses and prints RRULE and would leave expansion to us. It is MIT like penciled (`arran4` is Apache-2.0), has one small dependency, and was last committed 2026-11-12 with input-hardening fixes. It has no tagged releases, so M4 pins a pseudo-version |
+| `github.com/teambition/rrule-go` | in `go.mod` (v1.8.2), pulled in by go-ical | M4 calls it directly to expand a recurrence inside the sync window with a step cap, instead of go-ical's `RecurrenceSet`, which reads only one value per `EXDATE` line |
+| `golang.org/x/oauth2` | in `go.mod` (v0.38.0) | Google sign-in (PKCE, token refresh) for calendar access; the Calendar API itself is plain HTTP. Its `google` subpackage is not used, so no cloud metadata client comes in |
 
 HTTP, templates and SMTP use the standard library.
 
@@ -129,13 +140,22 @@ HTTP, templates and SMTP use the standard library.
   32 bytes from `crypto/rand` each, unique). Holds event-type slug, kind (`exact`,
   `window`), start and end in UTC (a window booking stores the window's edges; the
   job length stays in the event type), the visitor's name, email, IANA zone and
-  note, status (`confirmed`, `cancelled`), and created and updated times. The
-  calendar event UID is added by M4's migration. Times are RFC 3339 UTC text.
+  note, status (`confirmed`, `cancelled`), and created and updated times. Times
+  are RFC 3339 UTC text.
+- **Calendar event**: the event written for a booking, in its own table
+  (`calendar_events`: booking id, provider, calendar id, event id, `pending` or
+  `done`, last error); the bookings table is unchanged. The event id is
+  `penciled<booking id>t<created unix time>`, which Google accepts as a
+  client-chosen id and an ICS feed of the same calendar shows as
+  `<id>@google.com`, so penciled's own events are never read back as busy.
 - **What blocks a slot**: the event type's own confirmed bookings (with its
   buffers, and counted against window capacity and the daily cap), confirmed
   bookings of other event types for their stored `[start, end)`, and external
   busy time.
-- **Busy interval**: source id, start and end in UTC. A cache, replaced on each sync.
+- **Busy interval**: source id (`ics:<name>`, `google:<calendar id>`), start and
+  end in UTC. A cache, replaced per source in one transaction on each successful
+  sync. Each source's last good sync, last try and last error are kept beside it
+  (`calendar_sources`).
 
 Times are stored in UTC. Zone names are IANA (`America/New_York`).
 
@@ -153,9 +173,15 @@ penciled bookings [--all] [--json]  list upcoming confirmed bookings (--all: pas
                                     cancelled too); never prints tokens
 penciled cancel <id>                cancel a booking; cancelling twice is exit 0
 penciled reschedule <id> <start> [--json]   move a booking to another open slot
-penciled connect google             one-time browser sign-in; stores the refresh token
+penciled connect google [--disconnect] [--no-browser]
+                                    one-time browser sign-in (desktop loopback, PKCE);
+                                    stores the token in secrets/google-token.json
+penciled sync                       read every calendar once and retry calendar writes;
+                                    exit 1 if a source failed
 penciled day [<date>] [--json]      the day sheet: jobs in order with windows and addresses
-penciled check                      validate config, event types, calendar and SMTP settings
+penciled check                      validate config, event types, calendar and SMTP settings;
+                                    print each calendar's state; exit 1 when one is
+                                    failing or has never synced
 penciled version
 
 GET  /                              event types
@@ -170,7 +196,8 @@ GET  /static/<hash>/…               embedded stylesheet, font and icons
 
 Exit codes: 0 ok, 1 error, 2 usage, 3 not found, 4 slot no longer open.
 Global flags: `--data <dir>`, `--json`, and `--now <RFC3339>` (a testing aid that
-pins the clock on `slots`, `book`, `bookings`, `cancel` and `reschedule`). Config
+pins the clock on `slots`, `book`, `bookings`, `cancel`, `reschedule`, `serve`,
+`sync` and `check`). Config
 precedence: flag > env > file > default. JSON keys are lower_snake, times RFC 3339
 UTC, and arrays are never null.
 
@@ -214,13 +241,20 @@ Decided on 2026-11-28:
    customer. The plain meeting-link case stays supported.
 2. **Google Calendar is in v1**, read and write, because that is what most people
    who would use this have. Each install uses an OAuth client the owner creates in
-   their own Google Cloud project, which is free. Confirmed from Google's
-   documentation: a client whose consent screen is left in Testing status gets a
-   refresh token that expires in 7 days. The install guide must therefore tell the
-   owner to publish the consent screen to production, which research says needs
-   no verification for personal use but shows an "unverified app" warning
-   (unchecked; confirm in M4). Research also says Google's device flow does not
-   allow Calendar scopes, so sign-in is a web redirect or a desktop loopback.
+   their own Google Cloud project, which is free. Checked against Google's
+   documentation on 2026-12-03 (sources in `docs/google-calendar.md`): an
+   External app in Testing status gets refresh tokens that expire after 7 days;
+   published to In production without verification it shows an "unverified app"
+   screen and is capped at 100 new users over its life, which does not matter for
+   one owner. Google now also offers a **Personal** user type for an app only its
+   creator signs in to: no verification, no user cap, no 7-day expiry and no
+   unverified screen, with a Desktop app client. The install guide recommends
+   Personal mode and falls back to an External app published to production.
+   The device flow allows no Calendar scopes, so `connect google` uses the
+   desktop loopback flow with PKCE. Scopes: `calendar.events` (read busy time,
+   write bookings, on calendars shared with the owner too) and
+   `calendar.calendarlist.readonly` (show calendar ids). Not yet tried against a
+   real Google account; the M4 PR lists the manual run.
 3. **Apple Calendar is the first connector after v1.**
 4. **HEY Calendar works for reading only.** HEY offers a one-way ICS feed per
    calendar (HEY help, checked 2026-11-28), which §3 row 7 already reads. A HEY

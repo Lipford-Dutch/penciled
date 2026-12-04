@@ -39,6 +39,69 @@ base_url = "https://book.example.com"
 | `server.addr` | no | `"127.0.0.1:8080"` | Listen address, `host:port`. |
 | `server.base_url` | no | `http://<addr>` | The public address of the booking pages: an absolute `http` or `https` URL with no trailing slash, query or fragment. A path is allowed (`https://example.com/book`). When `addr` has no host or `0.0.0.0`, the default uses `localhost`. |
 
+### `[calendar]` (optional)
+
+Busy time is read from ICS feeds and Google Calendar and cached in the
+database. A slot that overlaps busy time is not offered. Bookings can be
+written to a Google calendar.
+
+```toml
+[calendar]
+refresh = "15m"
+
+[[calendar.ics]]
+name = "work"
+url = "https://calendar.example.com/private/abc123/basic.ics"
+
+[[calendar.ics]]
+name = "hey"
+url = "webcal://app.hey.com/calendar/feed/xyz.ics"
+
+[calendar.google]
+client_id = "1234-abc.apps.googleusercontent.com"
+client_secret_file = "secrets/google_client_secret"
+busy = ["primary", "team@group.calendar.google.com"]
+write = "primary"
+```
+
+| Key | Required | Default | Description |
+|---|---|---|---|
+| `calendar.refresh` | no | `"15m"` | How often `serve` reads every calendar again. A Go duration of at least `"1m"`. |
+| `calendar.ics[].name` | yes | — | A short unique name for the feed, matching `[a-z0-9][a-z0-9-]*`. The source is shown as `ics:<name>`. |
+| `calendar.ics[].url` | yes | — | The feed address: `http`, `https`, or `webcal` (read as `https`). A private feed address is a secret: penciled never repeats it in errors. |
+| `calendar.google.client_id` | yes | — | The client ID of your own OAuth client. See [google-calendar.md](google-calendar.md). |
+| `calendar.google.client_secret_file` / `client_secret_env` | one | — | The client secret, as a [secret reference](#secrets). |
+| `calendar.google.busy` | no | `["primary"]` | Ids of the calendars whose events are busy time. `[]` reads none. Each is shown as `google:<id>`. |
+| `calendar.google.write` | no | `"primary"` | Id of the calendar bookings are written to. `""` turns writing off. |
+
+How busy time is read:
+
+- The window is from a day before now to a day after the furthest any event
+  type books ahead (`how_far_ahead`).
+- In a feed, recurring events are expanded with their `RRULE`, `RDATE`,
+  `EXDATE` and moved or cancelled occurrences (`RECURRENCE-ID`). An all-day
+  event blocks the whole local day in `business.time_zone`. A floating time
+  is read in `business.time_zone`. A `TZID` must be an IANA zone name; an
+  unknown one fails the sync rather than guessing.
+- Events marked cancelled (`STATUS:CANCELLED`, Google `cancelled`), free
+  (`TRANSP:TRANSPARENT`, Google *Free*) or declined by you (Google) are not busy.
+- penciled's own booking events are never busy time, whether read through the
+  Google API or through the calendar's ICS address. Otherwise a window that
+  takes two jobs would close after its first booking.
+- A feed is read with a 30 second timeout, at most 5 redirects and at most
+  10 MB.
+
+When a calendar can't be read, penciled keeps the busy time it last read and
+records the error. **It never opens times because a calendar failed.** A
+calendar that has never been read successfully blocks everything: no slots
+are offered and no bookings taken until `penciled sync` (or `serve`) reads it.
+`penciled check` prints the state of each calendar and exits 1 while one is
+failing or has never synced.
+
+The Google sign-in made by `penciled connect google` is stored in
+`secrets/google-token.json` (mode 600, folder 700). It never appears in this
+file or in the database.
+
 ### Secrets
 
 Settings that need a secret (a mail password, an OAuth client secret) never hold
@@ -106,7 +169,10 @@ capacity = 2
 Bookings are not settings: they live in `<data>/penciled.db` (SQLite, with
 `penciled.db-wal` and `penciled.db-shm` beside it while in use). It is created on
 first use; deleting it removes every booking and the next command starts empty.
+The database also caches calendar busy time and records which calendar event
+belongs to which booking. After deleting it, run `penciled sync` before
+bookings are taken again.
 
 ## Testing Aid
 
-`slots`, `book`, `bookings`, `cancel` and `reschedule` accept `--now <RFC3339>` (for example `--now 2027-03-01T12:00:00Z`) to pin the clock for deterministic testing and goldens. It sets the minimum-notice and horizon reference, what counts as upcoming, and the stored created and updated times.
+`slots`, `book`, `bookings`, `cancel`, `reschedule`, `serve`, `sync` and `check` accept `--now <RFC3339>` (for example `--now 2027-03-01T12:00:00Z`) to pin the clock for deterministic testing and goldens. It sets the minimum-notice and horizon reference, what counts as upcoming, the stored created and updated times, the calendar sync window and the ages `check` reports.
