@@ -1,0 +1,96 @@
+# The documentation site, built from docs/ with MkDocs and the Material theme.
+# Preview: pip install -r docs/requirements.txt && mkdocs serve
+# The check CI runs: mkdocs build --strict (.github/workflows/docs.yml).
+site_name: penciled
+site_description: A booking page you run yourself, built first for service businesses.
+site_url: https://penciled.kodade.com/docs/
+docs_dir: docs
+copyright: penciled is MIT licensed.
+
+theme:
+  name: material
+  font: false
+  logo: design/logo/penciled-mark.svg
+  favicon: design/app-icon/icon.svg
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+  features:
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+
+extra_css:
+  - stylesheets/extra.css
+
+plugins:
+  - search
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - def_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight
+  - pymdownx.inlinehilite
+  - pymdownx.superfences
+  - pymdownx.snippets:
+      base_path: ["."]
+      check_paths: true
+
+# Fail --strict on broken anchors and odd links too, not only missing pages.
+validation:
+  omitted_files: warn
+  absolute_links: warn
+  unrecognized_links: warn
+  anchors: warn
+
+# Only for building the site or for the people working on the design, not
+# pages of it. docs/README.md is the index of the folder on GitHub; the site's
+# home page is docs/index.md.
+exclude_docs: |
+  requirements.txt
+  /README.md
+  /design/README.md
+  /design/preview.html
+  /design/components.css
+  /design/penciled-logo-sheet.png
+  /design/icons/
+
+# Built, but not in the navigation: these are for the people building
+# penciled, not for the people running it.
+not_in_nav: |
+  /PLAN.md
+  /RESEARCH.md
+
+nav:
+  - Home: index.md
+  - Install: install.md
+  - Using it:
+      - The web admin: admin.md
+      - Running a service business: service-business.md
+      - Google Calendar: google-calendar.md
+  - Reference:
+      - Settings: config.md
+      - Operations: operations.md
+      - Design: DESIGN.md
+      - License: reference/license.md

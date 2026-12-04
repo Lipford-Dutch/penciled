@@ -1,5 +1,9 @@
 # penciled documentation
 
+These files are also built into a site with MkDocs (`mkdocs.yml` at the
+repository root; `index.md` is its home page). Preview it with
+`pip install -r docs/requirements.txt && mkdocs serve`.
+
 For owners:
 
 | Guide | What is in it |
