@@ -1,0 +1,44 @@
+[
+  {
+    "id": 2,
+    "event_type": "estimate-visit",
+    "kind": "window",
+    "start": "2027-03-12T13:00:00Z",
+    "end": "2027-03-12T15:00:00Z",
+    "name": "Cal Cole",
+    "email": "cal@example.com",
+    "time_zone": "Europe/London",
+    "note": "Side door; dog is friendly",
+    "status": "confirmed",
+    "created_at": "2027-03-01T12:00:00Z",
+    "updated_at": "2027-03-01T12:00:00Z"
+  },
+  {
+    "id": 1,
+    "event_type": "intro-call",
+    "kind": "exact",
+    "start": "2027-03-12T14:00:00Z",
+    "end": "2027-03-12T14:30:00Z",
+    "name": "Ann Avery",
+    "email": "ann@example.com",
+    "time_zone": "America/New_York",
+    "note": "",
+    "status": "confirmed",
+    "created_at": "2027-03-01T12:00:00Z",
+    "updated_at": "2027-03-01T12:00:00Z"
+  },
+  {
+    "id": 3,
+    "event_type": "intro-call",
+    "kind": "exact",
+    "start": "2027-03-15T13:00:00Z",
+    "end": "2027-03-15T13:30:00Z",
+    "name": "Dee Dunn",
+    "email": "dee@example.com",
+    "time_zone": "America/New_York",
+    "note": "",
+    "status": "confirmed",
+    "created_at": "2027-03-01T12:00:00Z",
+    "updated_at": "2027-03-01T12:00:00Z"
+  }
+]
