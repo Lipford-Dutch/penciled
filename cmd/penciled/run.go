@@ -35,7 +35,7 @@ commands:
   cancel <id>                 cancel a booking
   reschedule <id> <start> [--json]
                               move a booking to another open slot
-  connect google [--disconnect]
+  connect google [--disconnect] [--no-browser]
                               one-time browser sign-in; stores the refresh token
   sync                        read busy time from every calendar once; retry calendar writes
   mail test [<address>]       send a test message over SMTP

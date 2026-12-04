@@ -25,6 +25,10 @@ If you expose penciled to the internet before completing setup, set
 PENCILED_SETUP_CODE="pick-a-long-one-time-code" penciled serve
 ```
 
+With Docker Compose put `PENCILED_SETUP_CODE=...` in a `.env` file beside
+`compose.yaml`; with systemd add it with `systemctl edit penciled`. See
+[install.md](install.md#9-put-it-on-the-internet).
+
 The setup page will then require that code before accepting a password. You can
 also skip the browser setup altogether by setting the password from the command
 line first:
@@ -80,5 +84,6 @@ Every settings page in the web admin reads from and writes directly to
   calendars, and trigger a sync.
 - **Mail (`/admin/mail`):** configure SMTP settings and send a test message.
 - **Settings (`/admin/business`):** business name, default time zone, 12-hour
-  or 24-hour clock format, service-area postal codes, out-of-area message,
-  zones and travel-time table.
+  or 24-hour clock format, public booking address (`base_url`; while
+  `PENCILED_BASE_URL` is set, that wins), service-area postal codes,
+  out-of-area message, zones and travel-time table.

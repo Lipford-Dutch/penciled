@@ -1,6 +1,14 @@
 # penciled — Build Plan
 
-Status: **M0 to M6 done** (2026-12-03), **M7 in review**: web admin
+Status: **v1 feature-complete, pending the release review** (2026-12-03).
+**M8 in review**: release archives (`scripts/build-release.sh`,
+`.github/workflows/release.yml`, draft release on a `v*` tag), Dockerfile
+(distroless, non-root, `/data`, `HEALTHCHECK` via `penciled healthcheck`),
+`compose.yaml`, `deploy/penciled.service`, `docs/install.md`, the README for
+visitors, `THIRD_PARTY_NOTICES.md` (checked by `scripts/notices.sh --check`),
+`PENCILED_ADDR` and `PENCILED_BASE_URL`, a starter `config.toml` when `serve`
+finds none, and IANA zones embedded in the binary (`time/tzdata`).
+**M0 to M7 done**. M7: web admin
 (`/admin`, `internal/admin`), with `internal/config` write path (atomic save,
 validation before write, stale-hash conflict detection), PBKDF2-SHA256 owner
 password (`secrets/admin-password`, `penciled admin password`), session cookies
@@ -61,7 +69,7 @@ than all of them. The decision on 2026-11-28 was to lead with it.
 | 7 | Busy time from ICS feed URLs (read-only) | v1 | M4 | Covers any calendar that publishes a feed |
 | 8 | Google Calendar: busy time read from, and bookings written to, the owner's calendars | v1 | M4 | Free OAuth client the owner creates once; see §9 |
 | 9 | Confirmation, cancellation and reschedule mail over the owner's SMTP, with `.ics` attached | v1 | M5 | |
-| 10 | Release binaries, Dockerfile, systemd unit, install docs | v1 | M8 | |
+| 10 | Release binaries, Dockerfile, systemd unit, install docs | v1 | M8 | Linux and macOS on amd64 and arm64, `checksums.txt`, draft GitHub release; `docs/install.md` |
 | 11 | Apple Calendar (iCloud) read and write over CalDAV, which also covers Fastmail and Nextcloud | Later | | First thing after v1. Until then those owners get busy time by ICS feed and bookings by mailed invite |
 | 11a | Custom questions on the booking form | Later | | |
 | 12 | Reminder mail before the appointment | Later | | Needs a scheduler loop |
@@ -206,6 +214,8 @@ penciled day [<date>] [--json]      the day sheet for <date> (YYYY-MM-DD in the
                                     them
 penciled admin password             set or reset the owner password and sign out every
                                     admin session (reads twice from TTY or from stdin)
+penciled healthcheck [--url <url>]  GET /healthz of the running server (default: the serve
+                                    address on loopback); exit 0 on 200, 1 otherwise
 penciled check                      validate config, event types, calendar and SMTP settings;
                                     one line each, in this order: config and event types,
                                     each calendar's state, mail; exit 1 when a calendar is
@@ -231,7 +241,10 @@ Exit codes: 0 ok, 1 error, 2 usage, 3 not found, 4 slot no longer open.
 Global flags: `--data <dir>`, `--json`, and `--now <RFC3339>` (a testing aid that
 pins the clock on `slots`, `book`, `bookings`, `cancel`, `reschedule`, `serve`,
 `sync`, `check` and `day`). Config
-precedence: flag > env > file > default. JSON keys are lower_snake, times RFC 3339
+precedence: flag > env > file > default (`--data` > `PENCILED_DATA` > `./data`;
+`serve --addr` > `PENCILED_ADDR` > `server.addr`; `PENCILED_BASE_URL` >
+`server.base_url`). `serve` on a data folder without `config.toml` writes a
+minimal one for `/admin/setup` to fill in. JSON keys are lower_snake, times RFC 3339
 UTC, and arrays are never null.
 
 ## 7. Milestones
@@ -264,8 +277,13 @@ cancelled slot reopens, and a booking across a DST change lands at the right
 instant. On the service fixture (`testdata/service/`) it pins `day --json` by a
 golden and checks that an out-of-area booking exits 1 with the owner's message
 and stores nothing, that a far-zone window disappears after a booking in the
-other zone while a near one stays, and that the day sheet page is 404 without
-its secret and 200 with it. Calendar and mail are tested against local fakes started by the script;
+other zone while a near one stays, and that the old `/day/<secret>` route is
+404. It runs first-run setup, sign-in and an event type through `/admin`,
+`penciled healthcheck` against the server (0) and a dead port (1), checks
+`THIRD_PARTY_NOTICES.md` against the build, builds the release archives for
+the host and one cross target and checks their contents, checksums and
+version, and, where Docker is usable, builds the image and runs it on a
+mounted scratch folder until `/healthz` answers. Calendar and mail are tested against local fakes started by the script;
 no test touches a real calendar or mailbox.
 
 ## 9. Decisions

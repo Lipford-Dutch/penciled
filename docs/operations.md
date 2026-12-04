@@ -54,3 +54,23 @@ With no checks registered (no calendars configured) the body is exactly
 `ok` is `true` exactly when that check's `status` is `ok`. The top-level
 `status` is the worst of the checks. Sources added to `config.toml` get a check
 after a restart; a removed source reports `ok` with "no longer in config.toml".
+
+## `penciled healthcheck`
+
+```
+penciled healthcheck [--url <url>]
+```
+
+GETs `/healthz` and exits 0 when it answers 200 (`ok` or `degraded`), and 1
+when it answers anything else (`unavailable` is 503) or cannot be reached
+within 5 seconds. Without `--url` it asks the address `serve` listens on:
+`PENCILED_ADDR`, else `server.addr` in `config.toml`, else `127.0.0.1:8080`,
+with an unspecified host (`0.0.0.0`, `::`) replaced by loopback. It needs no
+shell or `curl`, so the container image's `HEALTHCHECK` runs it: a container
+is unhealthy while nothing can be booked.
+
+## A new data folder
+
+`serve` on a data folder with no `config.toml` writes a minimal one and logs
+`no config.toml in <dir>; wrote a starter one`. Until the owner finishes
+`/admin/setup`, the public pages list no event types.

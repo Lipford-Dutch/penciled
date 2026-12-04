@@ -1,0 +1,24 @@
+# penciled documentation
+
+For owners:
+
+| Guide | What is in it |
+|---|---|
+| [install.md](install.md) | Install (download or Docker), first-run setup, event types, service area, calendars, mail, putting it on the internet, backup and restore, updating; then the same by files and commands |
+| [admin.md](admin.md) | The web admin: setup, signing in, passwords, sessions, what each page does |
+| [service-business.md](service-business.md) | Visits, arrival windows, service areas, travel time and the day sheet |
+| [google-calendar.md](google-calendar.md) | Creating your own Google sign-in key and connecting your calendar |
+| [config.md](config.md) | Every setting in `config.toml` and `types/<slug>.toml`, environment variables and secrets |
+| [operations.md](operations.md) | What `serve` does with calendars, `/healthz` and `penciled healthcheck` |
+
+For developers:
+
+| Document | What is in it |
+|---|---|
+| [PLAN.md](PLAN.md) | Goal, feature matrix, architecture, CLI and HTTP contract, milestones, decisions |
+| [DESIGN.md](DESIGN.md) | Visual design system and words; [design/](design/) holds the staged assets |
+| [RESEARCH.md](RESEARCH.md) | Background research, and what was and was not checked |
+
+Elsewhere in the repository: `deploy/penciled.service` (systemd unit),
+`Dockerfile` and `compose.yaml`, `scripts/build-release.sh` (release
+archives), `scripts/accept.sh` (the acceptance) and `THIRD_PARTY_NOTICES.md`.

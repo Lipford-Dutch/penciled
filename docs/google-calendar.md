@@ -18,6 +18,16 @@ What penciled does with the access:
 
 It never invites the visitor through Google; booking mail is penciled's job.
 
+## Which way to go
+
+| Your setup | Client type to create | How to sign in |
+|---|---|---|
+| penciled has a public `https` address (most installs, and every Docker install) | **Web application** | The **Connect Google Calendar** button on `/admin/calendars` ([step 3, option 1](#option-1-from-the-web-admin-admincalendars)) |
+| No public address yet, and a computer with a browser | **Desktop app** | `penciled connect google` ([step 3, option 2](#option-2-from-the-command-line-penciled-connect-google)) |
+
+Either way you first create the client in step 1. The paths below
+(`data/secrets/...`) assume the data folder is `./data`; use yours.
+
 ## 1. Create the OAuth client
 
 There are two ways. Use **Personal mode** if you can: it is simpler and avoids
@@ -142,7 +152,8 @@ you). It is never printed, logged, or put in the config file or the database.
 If penciled runs on a server without a browser, run `connect google` on your
 own computer against a copy of the data folder. Then copy
 `secrets/google-token.json` to the server with the same permissions (`chmod
-600`). Use `--no-browser` to print the address only.
+600`), owned by the user penciled runs as. Use `--no-browser` to print the
+address only. In a container, use option 1 instead.
 
 Then read your calendars once and check everything:
 
