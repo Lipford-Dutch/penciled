@@ -9,7 +9,14 @@ shop who would otherwise pay for Calendly.
 `scripts/accept.sh` on Linux and macOS.
 
 ## Status
-M0 to M6 done (2026-12-03); M7 (#8, web admin) in review. M7: `internal/admin`
+v1 feature-complete, pending the release review (2026-12-03). M0 to M7 done;
+M8 (#9, packaging and install docs) in review: `scripts/build-release.sh`
+and `.github/workflows/release.yml` (draft release on a `v*` tag, dry run by
+hand), `Dockerfile` (distroless, non-root, `/data`), `compose.yaml`,
+`deploy/penciled.service`, `docs/install.md`, `THIRD_PARTY_NOTICES.md`
+(`scripts/notices.sh`), `penciled healthcheck`, `PENCILED_ADDR` and
+`PENCILED_BASE_URL`, a starter config on first `serve`, `time/tzdata`
+embedded. M7: `internal/admin`
 mounted at `/admin`, `internal/config` atomic write path with stale-hash
 conflict detection, PBKDF2-SHA256 owner password (`secrets/admin-password`,
 `penciled admin password`), sessions (`0007_admin.sql`), CSRF
@@ -18,8 +25,7 @@ sign-in rate limits, first-run `/admin/setup` (optional `PENCILED_SETUP_CODE`),
 event types, business/service-area settings, `[business] time_format`
 (`12h`/`24h`), calendars (ICS + Google web OAuth), SMTP mail settings and test
 send, bookings management, and day sheet moved to `/admin/day` (old
-`/day/<secret>` and `day --link` removed). Next is M8 (#9, packaging and
-install docs).
+`/day/<secret>` and `day --link` removed).
 Issues #1 to #9 are M0 to M8.
 
 ## Commands
@@ -45,10 +51,15 @@ go install honnef.co/go/tools/cmd/staticcheck@2026.2.2   # the version CI pins
 ./penciled mail test              # send a test message over SMTP (defaults to owner_to)
 ./penciled day 2027-03-12 --json  # the day sheet
 ./penciled admin password         # set or reset the owner password and sign out all sessions
+./penciled healthcheck            # GET /healthz of the running server; exit 0 or 1
+bash scripts/build-release.sh v1.2.3 dist   # release archives and checksums.txt
+bash scripts/notices.sh           # regenerate THIRD_PARTY_NOTICES.md after a dependency change
+docker build -t penciled . && docker run --rm penciled version
 # --now <RFC3339> pins the clock on slots, book, bookings, cancel, reschedule, serve, sync, check, day
 ```
 
 ## Pointers
+- `docs/install.md` — owner's install guide (release, Docker, systemd, proxy, backup); `docs/README.md` indexes the docs.
 - `docs/PLAN.md` — goal, feature matrix, architecture, contract, milestones, open decisions.
 - `docs/config.md` — reference for `config.toml` and `types/<slug>.toml`.
 - `docs/operations.md` — what `serve` does with calendars, and the `/healthz` contract.
@@ -67,6 +78,8 @@ go install honnef.co/go/tools/cmd/staticcheck@2026.2.2   # the version CI pins
 - Service areas and travel time use postal codes and tables the owner writes.
   Never call a geocoding or mapping service.
 - Pure Go only (`modernc.org/sqlite`, no CGO) so cross-compiles stay one command.
+- A new or updated module needs `bash scripts/notices.sh` (and a licence in
+  its `spdx()` list); `accept.sh` fails while `THIRD_PARTY_NOTICES.md` lacks it.
 - Bookings live in `<data>/penciled.db`; deleting it and running any command
   recreates it. A new table or column is a new file in
   `internal/store/migrations/` (`NNNN_name.sql`), recorded by name; never edit

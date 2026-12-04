@@ -9,7 +9,7 @@ Settings live in TOML files under the data folder (`--data <dir>` > `PENCILED_DA
     <slug>.toml
 ```
 
-Run `penciled init <dir>` to create a starter folder, and `penciled check` to validate every file. Unknown keys are rejected so typos are caught early. The web admin (`/admin`) reads and writes these exact files in a canonical layout; hand-written comments in a file are not kept if the admin later saves that file.
+Run `penciled init <dir>` to create a starter folder with samples, and `penciled check` to validate every file. `penciled serve` on a folder without `config.toml` (a new install, an empty container volume) writes a minimal one (`name = "My business"`, `time_zone = "UTC"`) and the first-run setup at `/admin/setup` fills it in. Unknown keys are rejected so typos are caught early. The web admin (`/admin`) reads and writes these exact files in a canonical layout; hand-written comments in a file are not kept if the admin later saves that file.
 
 ## `config.toml`
 
@@ -40,6 +40,24 @@ base_url = "https://book.example.com"
 |---|---|---|---|
 | `server.addr` | no | `"127.0.0.1:8080"` | Listen address, `host:port`. |
 | `server.base_url` | no | `http://<addr>` | The public address of the booking pages: an absolute `http` or `https` URL with no trailing slash, query or fragment. A path is allowed (`https://example.com/book`). When `addr` has no host or `0.0.0.0`, the default uses `localhost`. |
+
+Both can also come from the environment, which wins over the file:
+`PENCILED_ADDR` for `addr` and `PENCILED_BASE_URL` for `base_url`. `penciled
+serve --addr` wins over both. So the order is flag > environment > file >
+default. A value from the environment is never written into the file when the
+admin saves `config.toml`, and an invalid one is reported as
+`environment: PENCILED_ADDR: ...` by `penciled check`. An empty variable
+counts as unset.
+
+### Environment variables
+
+| Variable | Meaning |
+|---|---|
+| `PENCILED_DATA` | The data folder, when `--data` is not given. Default `./data`. |
+| `PENCILED_ADDR` | Listen address, over `server.addr`. The container image sets `0.0.0.0:8080`. |
+| `PENCILED_BASE_URL` | Public address, over `server.base_url`. |
+| `PENCILED_SETUP_CODE` | While no owner password exists, `/admin/setup` asks for this code. See [admin.md](admin.md). |
+| any name in `*_env` | A secret named by a `<name>_env` key (see [Secrets](#secrets)). |
 
 ### `[calendar]` (optional)
 

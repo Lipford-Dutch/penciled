@@ -34,10 +34,17 @@ type Config struct {
 }
 
 // Server holds the [server] table from config.toml. Both fields always hold
-// a value after Load: the file's or the default.
+// a value after Load: the environment's (PENCILED_ADDR, PENCILED_BASE_URL),
+// the file's or the default, in that order.
 type Server struct {
 	Addr    string // listen address, host:port
 	BaseURL string // absolute http(s) URL without a trailing slash
+
+	// What the file and the environment said, so that saving the config
+	// writes back the file's values and never the environment's.
+	fileAddr, fileBaseURL string
+	envAddr, envBaseURL   string
+	derivedBase           string // BaseURL when it was derived from Addr
 }
 
 // Clock format values for [business] time_format.

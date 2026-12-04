@@ -1,0 +1,19 @@
+# Only the Go sources, go.mod, go.sum, LICENSE and the notices go into the build.
+.git
+.github
+.gitignore
+.dockerignore
+Dockerfile
+compose.yaml
+deploy
+docs
+scripts
+testdata
+dist
+data
+penciled
+*.db
+*.db-wal
+*.db-shm
+*.tar.gz
+.DS_Store

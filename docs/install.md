@@ -1,0 +1,465 @@
+# Installing penciled
+
+This guide takes you from nothing to a booking page your customers can use.
+It is written for the owner of a service business, or the friend who helps
+them with computers. You need no programming, only a terminal (the black
+window where you type commands) for a few steps.
+
+Part 1 does everything in the browser after penciled is running. Part 2 does
+the same setup by editing files and running commands, for people who prefer
+that.
+
+## What you need
+
+- A computer that stays on: a small Linux server, a home server, a Mac mini,
+  or a cheap virtual server from any hosting company. Linux and macOS on
+  Intel or ARM (Apple silicon, Raspberry Pi 4 and newer with a 64-bit
+  system) are supported. Windows is not supported yet.
+- About 50 MB of disk and 50 MB of memory.
+- For mail to your customers: your own mailbox's SMTP settings (any provider
+  that lets you send with an app password works).
+- For customers to book from anywhere: an address on the internet. Part 1
+  step 9 shows two free ways.
+
+penciled needs no account anywhere and no paid service. It stores
+everything in one folder, the **data folder**.
+
+# Part 1: install and set up in the browser
+
+## 1. Install
+
+Pick one of the two ways.
+
+### Option A: download the program
+
+1. On the project's GitHub page, open **Releases** and download two files
+   from the newest release: the archive for your computer, and
+   `checksums.txt`.
+
+   | Computer | Archive |
+   |---|---|
+   | Linux, Intel or AMD | `penciled_<version>_linux_amd64.tar.gz` |
+   | Linux, ARM (Raspberry Pi, ARM servers) | `penciled_<version>_linux_arm64.tar.gz` |
+   | Mac with Apple silicon (M1 and newer) | `penciled_<version>_darwin_arm64.tar.gz` |
+   | Mac with an Intel processor | `penciled_<version>_darwin_amd64.tar.gz` |
+
+2. Put both in a new folder, say `~/penciled`, open a terminal there, and
+   check that the download is complete and unchanged. This example is
+   release `v0.0.0-walk` on Linux; use the names of the files you downloaded:
+
+   ```console
+   $ sha256sum -c checksums.txt --ignore-missing
+   penciled_v0.0.0-walk_linux_amd64.tar.gz: OK
+   ```
+
+   On a Mac, use `shasum -a 256 -c checksums.txt --ignore-missing`.
+
+3. Unpack it and check it runs:
+
+   ```console
+   $ tar -xzf penciled_v0.0.0-walk_linux_amd64.tar.gz
+   $ ls
+   LICENSE
+   README.md
+   THIRD_PARTY_NOTICES.md
+   checksums.txt
+   penciled
+   penciled_v0.0.0-walk_linux_amd64.tar.gz
+   $ ./penciled version
+   penciled v0.0.0-walk
+   ```
+
+   On a Mac, if the system says penciled cannot be opened because the
+   developer cannot be verified, allow it under *System Settings → Privacy &
+   Security* and run it again.
+
+### Option B: Docker
+
+If the computer already runs Docker, use the `Dockerfile` and
+`compose.yaml` in the penciled source folder (clone the repository, or
+download it as a ZIP from its GitHub page and unpack it). In that folder:
+
+```console
+$ docker compose up -d
+$ docker compose ps --format '{{.Name}} {{.Status}}'
+dwalk-penciled-1 Up 5 seconds (healthy)
+```
+
+The first run builds the image, which takes a minute. The data folder is a
+Docker volume named `penciled-data`, mounted at `/data`. The image has no
+shell; it runs as an ordinary user (uid 65532), not root, and checks its own
+health every 30 seconds.
+
+`compose.yaml` publishes penciled only to the computer itself, at
+`http://127.0.0.1:8080`. Step 9 makes it public. The settings you can give
+it as environment variables are in a file named `.env` next to
+`compose.yaml`, one per line:
+
+| Variable | What it does |
+|---|---|
+| `PENCILED_BASE_URL` | The public address of your booking pages, for example `https://book.example.com`. Wins over the one set in the admin. |
+| `PENCILED_SETUP_CODE` | A long code that the first-run setup page asks for. See step 9. |
+| `PENCILED_ADDR` | Where penciled listens. The image sets `0.0.0.0:8080`; leave it. |
+| `PENCILED_DATA` | The data folder. The image sets `/data`; leave it. |
+
+To use a folder on the computer in place of the volume, mount it at `/data`
+and run the container as the folder's owner, for example
+`docker run -d --user "$(id -u):$(id -g)" -v "$PWD/data:/data" -p 127.0.0.1:8080:8080 penciled:local`.
+
+Every command in this guide works in the container: put
+`docker compose exec penciled /penciled` in front of it.
+
+```console
+$ docker compose exec penciled /penciled check
+ok (1 event types)
+mail: not configured
+```
+
+### Running it all the time (Linux with systemd)
+
+For Option A on a Linux server, `deploy/penciled.service` runs penciled in
+the background, starts it at boot and restarts it if it stops. Its first
+lines say how to install it. It keeps the data folder in
+`/var/lib/penciled`, runs as a user named `penciled` that can write nowhere
+else, and listens on `127.0.0.1:8080`. As root:
+
+```console
+# useradd --system --home-dir /var/lib/penciled --shell /usr/sbin/nologin penciled
+# install -m 755 penciled /usr/local/bin/penciled
+# install -m 644 penciled.service /etc/systemd/system/penciled.service
+# systemctl daemon-reload
+# systemctl enable --now penciled
+# journalctl -u penciled --no-pager
+penciled: no config.toml in /var/lib/penciled; wrote a starter one (finish setup at /admin/setup)
+penciled: listening on http://127.0.0.1:8080
+```
+
+Run other commands as the `penciled` user, on its data folder:
+
+```console
+# runuser -u penciled -- env PENCILED_DATA=/var/lib/penciled penciled check
+ok (2 event types)
+calendar ics:work: ok, synced under a minute ago
+mail: ok (no authentication)
+```
+
+Environment variables (`PENCILED_BASE_URL`, `PENCILED_SETUP_CODE`) go in an
+override made with `systemctl edit penciled`; the unit file shows an example.
+
+## 2. Start it
+
+With Option A, in the folder where you unpacked it:
+
+```console
+$ ./penciled serve
+penciled: no config.toml in ./data; wrote a starter one (finish setup at /admin/setup)
+penciled: listening on http://127.0.0.1:8080
+penciled: admin setup is open at /admin/setup (set PENCILED_SETUP_CODE or run 'penciled admin password' to lock it)
+```
+
+It makes the data folder `./data` next to it and keeps running until you
+press Ctrl-C. Docker and systemd start it for you.
+
+## 3. First-run setup
+
+Open <http://127.0.0.1:8080/admin> in a browser on the same computer. The
+first time, it goes to the setup page, which asks for three things:
+
+1. **Owner password**: at least 12 characters. It is how you sign in to the
+   admin.
+2. **Business details**: the name customers see, and your time zone.
+3. **First event type**: what customers book, for example "Estimate visit",
+   with arrival windows or exact start times, how long the job takes, and
+   whether it is a visit to the customer's address.
+
+Press **Finish setup**. You are signed in and see the dashboard. The setup
+page is closed for good; from now on `/admin` asks for the password.
+
+The admin works on a phone as well as on a computer. Your public booking
+page is the address shown on the dashboard, `http://127.0.0.1:8080` for now.
+
+## 4. Make an event type of each kind
+
+An event type is one thing customers can book. Open **Event types → New
+event type**.
+
+- **A visit with arrival windows** ("we will arrive between 8:00 and
+  10:00"): for *Booking style* choose *Arrival windows*, set *Job or meeting
+  length* (`1h`), tick *Visit at customer's address*,
+  add windows with *Jobs per window* (8:00 to 10:00, 2 jobs), and fill in
+  *Weekly hours*. Set *Fallback travel time* (`30m`): the time kept free
+  between two visits when penciled cannot tell how far apart they are.
+- **A meeting at an exact time** (a phone call, an appointment at your
+  shop): choose *Exact start times*, set the length (`30m`), *Spacing between
+  start times* (`30m`), *Buffer after* (`10m`) and your hours.
+
+Both kinds have *Minimum notice* (how soon a customer can book) and *How far
+ahead (days)*. Save, then open your booking page: each event type has its
+own link, like `http://127.0.0.1:8080/estimate-visit`.
+
+## 5. Set the service area
+
+For visits, open **Settings**:
+
+- **Served postal codes or prefixes**: whole codes or the start of codes. `321`
+  covers every code starting 321. Leave it empty to go anywhere.
+- **Outside-area message**: what a customer outside it
+  reads, for example "We do not travel to that area yet. Call us on 555
+  0142."
+- **Zones** and **Travel table** (optional): group codes into zones, such as
+  north `3210` and south `3211`, and say how many minutes it takes to drive
+  between them (45). penciled then keeps that time free between jobs in
+  different zones. Nothing is looked up on a map; the minutes are yours.
+
+A customer types their postal code first and sees times only if you go
+there. [service-business.md](service-business.md) explains how travel time
+decides which windows are offered.
+
+## 6. Connect Google Calendar
+
+penciled can read your busy time from Google Calendar and put each booking
+on it. You create a free sign-in key (an "OAuth client") in your own Google
+account once; it takes about ten minutes.
+[google-calendar.md](google-calendar.md) walks through it.
+
+In short: with a public `https` address (step 9), create a **Web
+application** client, paste its ID and secret into **Calendars**, press
+**Connect Google Calendar** and choose your calendars. Without one, use the
+command `penciled connect google` on a computer with a browser.
+
+## 7. Add a calendar feed (ICS)
+
+Any calendar that publishes a feed address can block times: open
+**Calendars**, give the feed a short name (`work`) and paste its address.
+penciled reads it now and every 15 minutes after.
+
+- **HEY Calendar**: HEY offers a feed per calendar ("Get an ICS feed" in the
+  calendar's sharing options). penciled reads your busy time from it but
+  cannot write to HEY; you get each booking as a mailed invite (step 8).
+- **Apple iCloud Calendar**: in the Calendar app, share the calendar as a
+  *Public Calendar* and copy its `webcal://` address. Anyone with that
+  address can see the calendar, so treat it like a password. Booking
+  straight into iCloud is planned for after version 1; until then bookings
+  arrive as mailed invites.
+- **Outlook, Fastmail, Nextcloud and others**: use the calendar's
+  "publish" or "ICS" address.
+
+Until a calendar has been read once, penciled offers no times at all rather
+than times that might be taken. If a feed fails later, penciled keeps the
+busy time it last read.
+
+## 8. Mail through your own mailbox
+
+Open **Mail** and enter your mailbox's outgoing (SMTP) settings: *SMTP
+host*, *Port* and *Security* (*STARTTLS (port 587)* or *TLS (port 465)*, as
+your provider says), *Username*, *Password or app password* and the *From
+address*. Most providers want an **app password** here, made in your
+mailbox's security settings, not your normal password. Save, then press
+**Send test message**; it goes to the owner address.
+
+From then on every booking, change and cancellation mails the customer and
+you, with an invite your calendar app can add. Customers' mail has links to
+cancel or move the booking.
+
+## 9. Put it on the internet
+
+So far only your own computer can open the booking page. To let customers
+in, give penciled a public `https` address. Two free ways:
+
+- **A reverse proxy** on a server with a public IP address and a domain
+  name pointing at it. [Caddy](https://caddyserver.com) gets the certificate
+  for you. Its whole configuration (`Caddyfile`) is:
+
+  ```
+  book.example.com {
+  	reverse_proxy 127.0.0.1:8080
+  }
+  ```
+
+- **A Cloudflare Tunnel**, for a computer at home or the office with no
+  public IP address. Cloudflare's free plan carries the traffic from your
+  domain to penciled without opening a port on your router. Install
+  `cloudflared`, create a tunnel and point a public hostname at
+  `http://localhost:8080`, following Cloudflare's guide at
+  <https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/>.
+
+Then tell penciled its public address, so links in mail and the Google
+sign-in use it: set it in **Settings → Public booking address** (`base_url`), or with
+`PENCILED_BASE_URL` (Docker, systemd).
+
+**If the address is public before you finish setup**, anyone who finds it
+first could open `/admin/setup` and make themselves the owner. Set
+`PENCILED_SETUP_CODE` to a long random code before starting penciled; the
+setup page then asks for it. With Docker, add a line to `.env`:
+
+```console
+$ printf 'PENCILED_SETUP_CODE=walk-setup-code-123456\n' > .env
+$ docker compose up -d
+$ docker compose logs --no-log-prefix
+penciled: no config.toml in /data; wrote a starter one (finish setup at /admin/setup)
+penciled: listening on http://[::]:8080
+penciled: admin setup is open at /admin/setup and requires PENCILED_SETUP_CODE
+```
+
+(Use your own code, not this one.) Or set the owner password from the
+command line before anything is public: `penciled admin password`.
+
+## 10. Backup and restore
+
+Everything is in the data folder:
+
+| In the data folder | What it is |
+|---|---|
+| `config.toml` | Business, service area, calendars and mail settings |
+| `types/*.toml` | One file per event type |
+| `secrets/` | Owner password hash, mail password, Google keys (readable only by penciled) |
+| `penciled.db` | Bookings, and a copy of calendar busy time (with `-wal` and `-shm` beside it while running) |
+
+Keep a copy somewhere else, such as another computer or a USB drive. It
+holds your customers' names and addresses and your passwords: store it as
+carefully as the server.
+
+**Backup while penciled runs** (Option A and systemd). Copying
+`penciled.db` while it is in use can catch it half-written, so copy it with
+the `sqlite3` tool (built into macOS; `apt install sqlite3` on Debian and
+Ubuntu), which makes a clean copy:
+
+```console
+$ b=backups/$(date +%Y-%m-%d); mkdir -p "$b" && sqlite3 data/penciled.db ".backup $b/penciled.db" && cp -Rp data/config.toml data/types data/secrets "$b"/ && ls "$b"
+config.toml
+penciled.db
+secrets
+types
+```
+
+**Restore**: stop penciled (Ctrl-C, or `systemctl stop penciled`), put the
+current folder aside, copy the backup in its place and start again:
+
+```console
+$ mv data data-before-restore && cp -Rp backups/2026-12-03 data
+$ ./penciled serve
+penciled: listening on http://127.0.0.1:8080
+```
+
+Bookings made after the backup are not in it. Calendar busy time is read
+again on start.
+
+**Docker**: stop the container for a moment and copy the volume out as a
+file; the copy keeps the files' owner, which a restore needs.
+
+```console
+$ docker compose stop
+$ docker cp "$(docker compose ps -aq penciled)":/data - > penciled-backup.tar
+$ docker compose start
+```
+
+To restore, replace the volume with a new one and copy the backup into it.
+`down -v` deletes the current volume, so check that `penciled-backup.tar`
+is the one you want first:
+
+```console
+$ docker compose down -v
+$ docker compose create
+$ docker cp -a - "$(docker compose ps -aq penciled)":/ < penciled-backup.tar
+$ docker compose start
+$ docker compose exec penciled /penciled bookings
+1  confirmed  intro-call  2026-12-07 08:00 EST to 08:30  Before <b@example.com>  off
+```
+
+## 11. Updating
+
+Back up first (step 10). Then:
+
+- **Option A**: download and check the new archive as in step 1, stop
+  penciled, unpack the new `penciled` over the old one and start it again.
+  With systemd, `install` it to `/usr/local/bin/penciled` again and run
+  `systemctl restart penciled`.
+- **Docker**: get the new source folder and run `docker compose up -d
+  --build`.
+
+The data folder carries over. A new version updates the database by itself
+on start; it never changes your settings files.
+
+## Checking on it
+
+- The dashboard shows calendar and mail status.
+- `penciled check` checks every file, calendar and the mail server and says
+  what is wrong.
+- `GET /healthz` answers 200 while bookings can be taken, and
+  `penciled healthcheck` asks it from the same computer (exit 0 or 1). What
+  it reports is in [operations.md](operations.md).
+
+# Part 2: the same setup by files and commands
+
+Everything the admin does is saved in the data folder's text files, so you
+can do it all by hand, or have a script or an assistant write them.
+[config.md](config.md) describes every setting.
+
+1. Make a data folder with a working sample (a visit type, a meeting type
+   and a sample service area to edit):
+
+   ```console
+   $ ./penciled init ./data
+   initialized ./data
+   $ ./penciled check
+   ok (2 event types)
+   mail: not configured
+   $ ./penciled types
+   estimate-visit  window  60m  America/New_York  Estimate visit
+   intro-call      exact   30m  America/New_York  Intro call
+   ```
+
+2. Edit `data/config.toml` (business name, time zone, service area) and
+   `data/types/*.toml` (one file per event type; the file name is the link,
+   `estimate-visit.toml` is `/estimate-visit`). Run `./penciled check`
+   after each change; it names the file and setting that is wrong.
+
+3. Set the owner password, which also closes the setup page. It asks twice,
+   or reads two lines from a pipe:
+
+   ```console
+   $ printf "%s\n%s\n" "cli-owner-password-1" "cli-owner-password-1" | ./penciled admin password
+   owner password updated; all admin sessions signed out
+   ```
+
+4. Mail: put the password in a file only you can read, then add `[mail]` to
+   `config.toml` ([config.md](config.md#mail-optional) has an example):
+
+   ```console
+   $ mkdir -p data/secrets && chmod 700 data/secrets && printf "%s\n" "app-pass-1234" > data/secrets/smtp_password && chmod 600 data/secrets/smtp_password
+   $ ./penciled mail test
+   sent test mail to owner@example.com
+   ```
+
+5. Calendars: add `[[calendar.ics]]` entries, and `[calendar.google]` with
+   `penciled connect google` ([google-calendar.md](google-calendar.md)).
+   Read them once:
+
+   ```console
+   $ ./penciled sync
+   calendar ics:work: ok, synced under a minute ago
+   $ ./penciled check
+   ok (2 event types)
+   calendar ics:work: ok, synced under a minute ago
+   mail: ok
+   ```
+
+6. Try it before going live:
+
+   ```console
+   $ ./penciled slots estimate-visit --postal 32101 | head -3
+   2026-12-07 08:00 EST to 10:00 (2 left)
+   2026-12-07 10:00 EST to 12:00 (2 left)
+   2026-12-07 13:00 EST to 15:00 (1 left)
+   $ ./penciled day
+   Thursday 2026-12-03 (America/New_York)
+   (no jobs)
+   ```
+
+7. Start it with `./penciled serve`. Where it listens and its public
+   address come from, in order: the `--addr` flag, then `PENCILED_ADDR` and
+   `PENCILED_BASE_URL`, then `[server]` in `config.toml`, then the default
+   `127.0.0.1:8080`. The data folder comes from `--data`, then
+   `PENCILED_DATA`, then `./data`.
+
+`penciled help` lists every command.

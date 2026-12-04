@@ -1,0 +1,85 @@
+name: Release
+
+# A pushed tag v* runs the acceptance on Linux and macOS, builds the release
+# archives with scripts/build-release.sh and creates a DRAFT GitHub release
+# with them; a maintainer reviews and publishes it.
+#
+# Run by hand (Actions > Release > Run workflow) it is a dry run: the same
+# acceptance and build, with the archives uploaded as workflow artifacts and
+# no release created.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Dry run: version to stamp into the binaries (no release is created)'
+        required: true
+        default: 'v0.0.0-dryrun'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  accept:
+    strategy:
+      fail-fast: true
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Install staticcheck
+        run: go install honnef.co/go/tools/cmd/staticcheck@v0.8.2
+      - name: Acceptance
+        run: bash scripts/accept.sh
+
+  release:
+    needs: accept
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # only used by the draft release step, on a tag
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Version
+        id: version
+        env:
+          EVENT: ${{ github.event_name }}
+          TAG: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ "$EVENT" = push ]; then v="$TAG"; else v="$INPUT_VERSION"; fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - name: Build archives
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          bash scripts/build-release.sh "$VERSION" dist
+          tar -xzf "dist/penciled_${VERSION}_linux_amd64.tar.gz" -C "$RUNNER_TEMP" penciled
+          test "$("$RUNNER_TEMP/penciled" version)" = "penciled $VERSION"
+          cat dist/checksums.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: penciled-${{ steps.version.outputs.version }}
+          path: dist/
+          if-no-files-found: error
+      - name: Create draft release
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" dist/*.tar.gz dist/checksums.txt \
+            --draft --verify-tag --generate-notes --title "penciled $TAG"

@@ -38,12 +38,12 @@ func defaultBaseURLFor(addr string) string {
 }
 
 func writeServerTOML(b *strings.Builder, s Server) {
-	addr := s.Addr
+	addr, baseURL := s.fileValues()
 	if addr == "" {
 		addr = DefaultAddr
 	}
 	hasAddr := addr != DefaultAddr
-	hasBase := s.BaseURL != "" && s.BaseURL != defaultBaseURLFor(addr)
+	hasBase := baseURL != "" && baseURL != defaultBaseURLFor(addr)
 	if !hasAddr && !hasBase {
 		return
 	}
@@ -52,7 +52,7 @@ func writeServerTOML(b *strings.Builder, s Server) {
 		fmt.Fprintf(b, "addr = %s\n", tomlString(addr))
 	}
 	if hasBase {
-		fmt.Fprintf(b, "base_url = %s\n", tomlString(s.BaseURL))
+		fmt.Fprintf(b, "base_url = %s\n", tomlString(baseURL))
 	}
 }
 
