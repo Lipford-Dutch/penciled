@@ -83,14 +83,14 @@ func TestEventTypesCreateEditHandEditAndInvalid(t *testing.T) {
 	beforeBytes, _ := os.ReadFile(etPath)
 	freshHash := extractFileHash(t, rec.Body.String())
 	rec = env.postForm("/admin/event-types/intro-call", url.Values{
-		"csrf_token":     {csrf},
-		"file_hash":      {freshHash},
-		"name":           {"Bad Length"},
-		"kind":           {"exact"},
-		"length":         {"0m"},
-		"how_far_ahead":  {"14"},
-		"enabled":        {"1"},
-		"hours_mon":      {"09:00-17:00"},
+		"csrf_token":    {csrf},
+		"file_hash":     {freshHash},
+		"name":          {"Bad Length"},
+		"kind":          {"exact"},
+		"length":        {"0m"},
+		"how_far_ahead": {"14"},
+		"enabled":       {"1"},
+		"hours_mon":     {"09:00-17:00"},
 	})
 	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "length") {
 		t.Fatalf("invalid save: status %d, want 400 naming length", rec.Code)

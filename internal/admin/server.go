@@ -47,19 +47,19 @@ type RouteInfo struct {
 
 // Handler serves /admin and /admin/*.
 type Handler struct {
-	svc       *booking.Service
-	nowFn     func() time.Time
-	logf      func(format string, args ...any)
-	assets    Assets
-	googleEP  calendar.Endpoints
-	setupCode func() string
+	svc         *booking.Service
+	nowFn       func() time.Time
+	logf        func(format string, args ...any)
+	assets      Assets
+	googleEP    calendar.Endpoints
+	setupCode   func() string
 	limiter     *rateLimiter
 	oauthMu     sync.Mutex
 	oauthStates map[string]oauthPending
 	templates   map[string]*template.Template
-	mux       *http.ServeMux
-	protected http.Handler
-	routes    []RouteInfo
+	mux         *http.ServeMux
+	protected   http.Handler
+	routes      []RouteInfo
 }
 
 type ctxKey int
@@ -86,16 +86,16 @@ func New(svc *booking.Service, opts Options) (*Handler, error) {
 		setupCode = func() string { return os.Getenv("PENCILED_SETUP_CODE") }
 	}
 	h := &Handler{
-		svc:       svc,
-		nowFn:     nowFn,
-		logf:      logf,
-		assets:    opts.Assets,
-		googleEP:  opts.GoogleEndpoints,
+		svc:         svc,
+		nowFn:       nowFn,
+		logf:        logf,
+		assets:      opts.Assets,
+		googleEP:    opts.GoogleEndpoints,
 		setupCode:   setupCode,
 		limiter:     newRateLimiter(),
 		oauthStates: make(map[string]oauthPending),
 		templates:   make(map[string]*template.Template),
-		mux:       http.NewServeMux(),
+		mux:         http.NewServeMux(),
 	}
 	if err := h.loadTemplates(); err != nil {
 		return nil, err

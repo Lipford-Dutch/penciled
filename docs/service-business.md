@@ -122,29 +122,9 @@ penciled day 2027-03-12
 penciled day 2027-03-12 --json
 ```
 
-The same sheet is a page you can open on your phone and print (the print
-layout drops the buttons and adds a tick box per job). It lives at a secret
-address. Create the secret once:
-
-```bash
-mkdir -p ./data/secrets && chmod 700 ./data/secrets
-head -c 24 /dev/urandom | base64 | tr '+/' '-_' > ./data/secrets/day_sheet
-chmod 600 ./data/secrets/day_sheet
-```
-
-and point `config.toml` at it:
-
-```toml
-[server]
-base_url = "https://book.example.com"
-day_sheet_secret_file = "secrets/day_sheet"
-```
-
-Then `penciled day --link` prints the address to bookmark. Anyone with the
-link can read the day's customers and addresses, so keep it to yourself;
-change the secret to revoke an old link. Without a secret, or with a wrong
-one, the address answers "Page not found" like any other unknown page. The
-web admin (a later release) will move the day sheet behind its sign-in.
+The same sheet is a page you can open on your phone and print at `/admin/day`
+after signing in to the [web admin](admin.md). The print layout drops the
+navigation bar and buttons and adds a tick box per job.
 
 ## 5. Check and run
 

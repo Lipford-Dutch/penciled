@@ -18,9 +18,12 @@ type spyNotifier struct {
 	rescheduled int
 }
 
-func (s *spyNotifier) Booked(context.Context, booking.Booking) error                   { s.booked++; return nil }
-func (s *spyNotifier) Cancelled(context.Context, booking.Booking) error                { s.cancelled++; return nil }
-func (s *spyNotifier) Rescheduled(context.Context, booking.Booking, booking.Booking) error { s.rescheduled++; return nil }
+func (s *spyNotifier) Booked(context.Context, booking.Booking) error    { s.booked++; return nil }
+func (s *spyNotifier) Cancelled(context.Context, booking.Booking) error { s.cancelled++; return nil }
+func (s *spyNotifier) Rescheduled(context.Context, booking.Booking, booking.Booking) error {
+	s.rescheduled++
+	return nil
+}
 
 func TestBookingsListDetailRescheduleCancelAndDaySheet(t *testing.T) {
 	env := newTestEnv(t, true)

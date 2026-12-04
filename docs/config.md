@@ -9,7 +9,7 @@ Settings live in TOML files under the data folder (`--data <dir>` > `PENCILED_DA
     <slug>.toml
 ```
 
-Run `penciled init <dir>` to create a starter folder, and `penciled check` to validate every file. Unknown keys are rejected so typos are caught early.
+Run `penciled init <dir>` to create a starter folder, and `penciled check` to validate every file. Unknown keys are rejected so typos are caught early. The web admin (`/admin`) reads and writes these exact files in a canonical layout; hand-written comments in a file are not kept if the admin later saves that file.
 
 ## `config.toml`
 
@@ -17,12 +17,14 @@ Run `penciled init <dir>` to create a starter folder, and `penciled check` to va
 [business]
 name = "Fixture Plumbing & Heating"
 time_zone = "America/New_York"
+time_format = "24h"
 ```
 
 | Key | Required | Description |
 |---|---|---|
 | `business.name` | yes | Display name for the business or owner. |
 | `business.time_zone` | yes | Default IANA time zone (for example `America/New_York`, `Europe/London`, `UTC`). `"Local"` is rejected. |
+| `business.time_format` | no | `"24h"` (default, e.g. `13:30`) or `"12h"` (e.g. `1:30 PM`). Used on public pages, mail, the day sheet and the admin. `--json` output is unaffected. |
 
 ### `[server]` (optional)
 
@@ -38,7 +40,6 @@ base_url = "https://book.example.com"
 |---|---|---|---|
 | `server.addr` | no | `"127.0.0.1:8080"` | Listen address, `host:port`. |
 | `server.base_url` | no | `http://<addr>` | The public address of the booking pages: an absolute `http` or `https` URL with no trailing slash, query or fragment. A path is allowed (`https://example.com/book`). When `addr` has no host or `0.0.0.0`, the default uses `localhost`. |
-| `server.day_sheet_secret_file` / `day_sheet_secret_env` | no | — | The secret in the address of the owner's day sheet page, `<base_url>/day/<secret>`, as a [secret reference](#secrets) of at least 24 characters. Unset, the page is off and answers 404 like any unknown page. `penciled day --link` prints the address; `penciled check` reports `day sheet: ok` or the problem. |
 
 ### `[calendar]` (optional)
 

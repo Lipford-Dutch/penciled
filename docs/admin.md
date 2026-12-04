@@ -1,0 +1,84 @@
+# Web Admin
+
+penciled includes a built-in web admin at `/admin` on the same server that
+serves your booking pages. Everything works in a plain browser on a phone or
+desktop without JavaScript.
+
+## First-run setup
+
+When you start `penciled serve` on a fresh data folder with no owner password
+yet, every `/admin` address redirects to `/admin/setup`. The setup page walks
+through:
+
+1. Creating your owner password (at least 12 characters).
+2. Setting your business name and default time zone.
+3. Creating your first event type (defaulting to an arrival-window visit).
+
+Once the owner password is saved, `/admin/setup` is permanently closed (404).
+
+### Protecting setup on a public server
+
+If you expose penciled to the internet before completing setup, set
+`PENCILED_SETUP_CODE` in the environment before starting `penciled serve`:
+
+```bash
+PENCILED_SETUP_CODE="pick-a-long-one-time-code" penciled serve
+```
+
+The setup page will then require that code before accepting a password. You can
+also skip the browser setup altogether by setting the password from the command
+line first:
+
+```bash
+penciled admin password
+```
+
+## Signing in and resetting the password
+
+- Sign in at `/admin/sign-in`. Sessions last 30 days (extended on use, up to 90
+  days) and are stored as SHA-256 hashes in `penciled.db`.
+- Sign-in attempts are rate-limited (5 failures per address and 30 across all
+  addresses in 15 minutes).
+- Change your password any time from **Password** in the admin header, or reset
+  it from the command line with `penciled admin password`. Changing the password
+  signs out every active browser session.
+
+## Files remain the source of truth
+
+Every settings page in the web admin reads from and writes directly to
+`config.toml` and `types/<slug>.toml` in your data folder:
+
+- Each save is validated with the same rules as `penciled check` before any
+  file is touched. Invalid input is refused with the field named.
+- Each form carries a hash of the file as it was loaded. If you (or another
+  tool) edited the file on disk in the meantime, the admin refuses to overwrite
+  it and shows the current file beside your input.
+- The admin writes files in a single canonical layout. Comments you added by
+  hand to a file are not preserved if you later save that file in the admin.
+- Secrets (the owner password hash, SMTP password, Google client secret and
+  Google OAuth token) are stored under `secrets/` with mode `0600` and are
+  write-only in the admin: forms never display saved secrets back. Leave a
+  secret field blank to keep the existing value.
+
+## Pages
+
+- **Dashboard (`/admin`):** today's and upcoming booking counts, calendar and
+  mail status, and your public booking link.
+- **Day sheet (`/admin/day`):** today's (or any day's) confirmed jobs in order
+  with arrival windows, addresses, notes and travel times between visits. Print
+  directly from your browser for a clipboard sheet with checkboxes.
+- **Bookings (`/admin/bookings`):** upcoming and past bookings (paged). Open
+  any booking to inspect its address, note, mail log and calendar write-back
+  state, or to reschedule or cancel on the customer's behalf (sending email and
+  updating Google Calendar).
+- **Event types (`/admin/event-types`):** create, edit, pause and resume exact
+  and arrival-window event types, weekly hours, windows, daily caps and travel
+  buffers.
+- **Calendars (`/admin/calendars`):** add or remove ICS feeds, enter Google
+  OAuth credentials, connect or disconnect Google Calendar through the web
+  redirect flow (`/admin/calendars/google/callback`), choose busy and write
+  calendars, and trigger a sync.
+- **Mail (`/admin/mail`):** configure SMTP settings and send a test message.
+- **Settings (`/admin/business`):** business name, default time zone, 12-hour
+  or 24-hour clock format, service-area postal codes, out-of-area message,
+  zones and travel-time table.
