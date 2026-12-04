@@ -15,6 +15,21 @@ time_zone = "America/New_York"
 # [server]
 # addr = "127.0.0.1:8080"
 # base_url = "https://book.example.com"
+
+# Calendars: busy time is read from these, and bookings written to Google.
+# See docs/config.md and docs/google-calendar.md.
+# [calendar]
+# refresh = "15m"
+#
+# [[calendar.ics]]
+# name = "work"
+# url = "https://example.com/work.ics"
+#
+# [calendar.google]
+# client_id = "1234-abc.apps.googleusercontent.com"
+# client_secret_file = "secrets/google_client_secret"
+# busy = ["primary"]
+# write = "primary"
 `
 
 const sampleWindowTypeTOML = `# Service style: arrival windows, each taking a number of jobs.

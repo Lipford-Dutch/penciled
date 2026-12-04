@@ -28,6 +28,7 @@ func DataDir(flagVal string) string {
 type Config struct {
 	Business Business
 	Server   Server
+	Calendar Calendar
 }
 
 // Server holds the [server] table from config.toml. Both fields always hold

@@ -11,6 +11,7 @@ import (
 type rawConfig struct {
 	Business rawBusiness `toml:"business"`
 	Server   rawServer   `toml:"server"`
+	Calendar rawCalendar `toml:"calendar"`
 }
 
 type rawServer struct {
@@ -79,6 +80,8 @@ func loadConfigFile(path, rel string) (*Config, []FieldError) {
 	}
 	server, serverErrs := parseServer(rel, raw.Server)
 	errs = append(errs, serverErrs...)
+	cal, calErrs := parseCalendar(rel, raw.Calendar)
+	errs = append(errs, calErrs...)
 	if len(errs) > 0 {
 		return nil, errs
 	}
@@ -88,7 +91,8 @@ func loadConfigFile(path, rel string) (*Config, []FieldError) {
 			TimeZone: raw.Business.TimeZone,
 			Location: loc,
 		},
-		Server: server,
+		Server:   server,
+		Calendar: cal,
 	}, nil
 }
 
