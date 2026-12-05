@@ -37,12 +37,23 @@ line first:
 penciled admin password
 ```
 
+It asks twice and does not show what you type. In the Docker image typing
+cannot be hidden, so the command refuses to read it; pipe the password in:
+
+```bash
+printf '%s\n' 'your password' | docker compose exec -T penciled /penciled admin password
+```
+
 ## Signing in and resetting the password
 
 - Sign in at `/admin/sign-in`. Sessions last 30 days (extended on use, up to 90
   days) and are stored as SHA-256 hashes in `penciled.db`.
 - Sign-in attempts are rate-limited (5 failures per address and 30 across all
-  addresses in 15 minutes).
+  addresses in 15 minutes). Behind a reverse proxy on the same machine or a
+  private network (Caddy, a Cloudflare Tunnel, a Docker network), the
+  address counted is the visitor's, taken from the last entry the proxy adds
+  to `X-Forwarded-For`, so a stranger's wrong guesses do not lock you out.
+  When penciled is reached directly, that header is ignored.
 - Change your password any time from **Password** in the admin header, or reset
   it from the command line with `penciled admin password`. Changing the password
   signs out every active browser session.

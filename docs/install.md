@@ -64,6 +64,7 @@ Pick one of the two ways.
    THIRD_PARTY_NOTICES.md
    checksums.txt
    penciled
+   penciled.service
    penciled_v0.0.0-walk_linux_amd64.tar.gz
    $ ./penciled version
    penciled v0.0.0-walk
@@ -117,9 +118,11 @@ mail: not configured
 
 ### Running it all the time (Linux with systemd)
 
-For Option A on a Linux server, `deploy/penciled.service` runs penciled in
+For Option A on a Linux server, the `penciled.service` file that came in the
+Linux archive (`deploy/penciled.service` in the source) runs penciled in
 the background, starts it at boot and restarts it if it stops. Its first
-lines say how to install it. It keeps the data folder in
+lines say how to install it. Run the commands below in the folder you
+unpacked the archive in. It keeps the data folder in
 `/var/lib/penciled`, runs as a user named `penciled` that can write nowhere
 else, and listens on `127.0.0.1:8080`. As root:
 

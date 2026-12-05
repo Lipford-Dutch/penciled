@@ -13,9 +13,12 @@ type Interval struct {
 }
 
 // SourceState is the last sync of one calendar source. LastOK is zero until
-// a sync has worked; LastError is "" while the source is healthy.
+// a sync has worked; LastError is "" while the source is healthy. Origin is
+// what the source was read from when that state was recorded (see
+// ResetSource).
 type SourceState struct {
 	Source    string
+	Origin    string
 	LastOK    time.Time
 	LastTry   time.Time
 	LastError string
@@ -42,6 +45,24 @@ func (s *Store) ReplaceBusy(ctx context.Context, source string, ivs []Interval, 
 	})
 }
 
+// ResetSource forgets everything read from source and records origin as
+// what it is read from now: its cached busy time is deleted and it has
+// never synced. The Syncer calls it when a source's origin has changed (a
+// feed removed and re-added under the same name, or its URL edited), so
+// busy time read from somewhere else is never taken for the new source's.
+func (s *Store) ResetSource(ctx context.Context, source, origin string, at time.Time) error {
+	return s.WithTx(ctx, func(tx *Tx) error {
+		if _, err := tx.q.ExecContext(ctx, `DELETE FROM busy_intervals WHERE source = ?`, source); err != nil {
+			return err
+		}
+		_, err := tx.q.ExecContext(ctx, `INSERT INTO calendar_sources (source, origin, last_ok_at, last_try_at, last_error)
+			VALUES (?, ?, NULL, ?, '') ON CONFLICT (source) DO UPDATE SET
+			origin = excluded.origin, last_ok_at = NULL, last_try_at = excluded.last_try_at, last_error = ''`,
+			source, origin, formatTime(at))
+		return err
+	})
+}
+
 // RecordSyncError notes a failed sync of source. Its cached busy time is kept.
 func (s *Store) RecordSyncError(ctx context.Context, source string, at time.Time, msg string) error {
 	return s.WithTx(ctx, func(tx *Tx) error {
@@ -55,7 +76,7 @@ func (s *Store) RecordSyncError(ctx context.Context, source string, at time.Time
 
 // SourceStates returns the recorded state of every source that has been tried.
 func (s *Store) SourceStates(ctx context.Context) (map[string]SourceState, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT source, last_ok_at, last_try_at, last_error FROM calendar_sources`)
+	rows, err := s.db.QueryContext(ctx, `SELECT source, origin, last_ok_at, last_try_at, last_error FROM calendar_sources`)
 	if err != nil {
 		return nil, err
 	}
@@ -65,7 +86,7 @@ func (s *Store) SourceStates(ctx context.Context) (map[string]SourceState, error
 		var st SourceState
 		var ok sql.NullString
 		var try string
-		if err := rows.Scan(&st.Source, &ok, &try, &st.LastError); err != nil {
+		if err := rows.Scan(&st.Source, &st.Origin, &ok, &try, &st.LastError); err != nil {
 			return nil, err
 		}
 		if st.LastTry, err = parseTime(try); err != nil {

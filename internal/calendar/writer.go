@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"html"
 	"strings"
 	"time"
 
@@ -120,21 +121,26 @@ func (w *Writer) push(ctx context.Context, cfg *config.Config, ev store.Calendar
 	if b.Status != store.StatusConfirmed {
 		return g.remove(ctx, ev.CalendarID, ev.EventID)
 	}
-	return g.upsert(ctx, ev.CalendarID, w.event(b, ev.EventID))
+	return g.upsert(ctx, ev.CalendarID, w.event(b, ev.EventID, cfg.Business.TimeFormat))
 }
 
 // event is the calendar event for a confirmed booking. A window booking
-// spans its arrival window, and says so.
-func (w *Writer) event(b store.Booking, id string) gEvent {
+// spans its arrival window, and says so, in the owner's clock format.
+//
+// Google Calendar shows a description as HTML, so everything the visitor
+// typed is escaped: unescaped, "<ann@example.com>" is read as a tag and
+// vanishes, and a note could put a link of the visitor's choosing on the
+// owner's calendar. The title and location are plain text there.
+func (w *Writer) event(b store.Booking, id, timeFormat string) gEvent {
 	name, length, loc := b.EventType, time.Duration(0), time.UTC
 	if _, et, err := config.LoadType(w.DataDir, b.EventType); err == nil {
 		name, length, loc = et.Name, et.Length, et.Location
 	}
 	lines := []string{"Booked through penciled (booking " + fmt.Sprint(b.ID) + ").",
-		"With: " + b.Name + " <" + b.Email + ">"}
+		html.EscapeString("With: " + b.Name + " <" + b.Email + ">")}
 	summary := name + ": " + b.Name
 	if b.Kind == "window" {
-		span := b.Start.In(loc).Format("15:04") + " to " + b.End.In(loc).Format("15:04")
+		span := config.FormatClock(b.Start.In(loc), timeFormat) + " to " + config.FormatClock(b.End.In(loc), timeFormat)
 		summary += " (arrival " + span + ")"
 		line := "Arrival window " + span + " " + loc.String() + "."
 		if length > 0 {
@@ -143,7 +149,7 @@ func (w *Writer) event(b store.Booking, id string) gEvent {
 		lines = append(lines, line)
 	}
 	if b.Note != "" {
-		lines = append(lines, "Note: "+b.Note)
+		lines = append(lines, html.EscapeString("Note: "+b.Note))
 	}
 	return gEvent{
 		ID: id, Status: "confirmed", Summary: summary, Description: strings.Join(lines, "\n"), Location: b.Address(),

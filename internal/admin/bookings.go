@@ -89,6 +89,11 @@ func (h *Handler) handleBookingsList(w http.ResponseWriter, r *http.Request) {
 	}
 
 	total := len(filtered)
+	// Clamp the page before multiplying: a huge ?page= would overflow to a
+	// negative index.
+	if maxPage := total/bookingsPageSize + 1; page > maxPage {
+		page = maxPage
+	}
 	startIdx := (page - 1) * bookingsPageSize
 	if startIdx > total {
 		startIdx = total

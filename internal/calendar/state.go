@@ -34,8 +34,13 @@ func States(ctx context.Context, cfg *config.Config, st *store.Store) ([]SourceS
 		return nil, err
 	}
 	out := []SourceState{}
+	origins := cfg.Calendar.Origins()
 	for _, name := range cfg.Calendar.Sources() {
 		r := recs[name]
+		if r.Origin != origins[name] {
+			// Read from somewhere else (the feed was replaced): not this source's state.
+			r = store.SourceState{}
+		}
 		s := SourceState{Source: name, LastOK: r.LastOK, LastTry: r.LastTry, Error: r.LastError}
 		switch {
 		case r.LastOK.IsZero():
@@ -111,8 +116,9 @@ func (b *Busy) Busy(ctx context.Context, from, to time.Time) ([]slots.Interval, 
 	if err != nil {
 		return nil, err
 	}
+	origins := cfg.Calendar.Origins()
 	for _, name := range sources {
-		if recs[name].LastOK.IsZero() {
+		if recs[name].LastOK.IsZero() || recs[name].Origin != origins[name] {
 			return nil, fmt.Errorf("calendar %s has never synced, so no times are offered; run `penciled sync` and see `penciled check`", name)
 		}
 	}

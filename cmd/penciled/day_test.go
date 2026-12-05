@@ -59,22 +59,22 @@ func TestCLIServiceVisitAndDay(t *testing.T) {
 	if out := expect(t, exitOK, "day", "2027-03-13", "--json", fixedNow); !strings.Contains(out, `"jobs": []`) {
 		t.Errorf("empty day: %s", out)
 	}
-	if out := expect(t, exitOK, "day", "2027-03-12", fixedNow); !strings.Contains(out, "08:00 to 10:00") || !strings.Contains(out, "1 Main St, Town 32101") {
+	if out := expect(t, exitOK, "day", "2027-03-12", fixedNow); !strings.Contains(out, "8:00 AM to 10:00 AM") || !strings.Contains(out, "1 Main St, Town 32101") {
 		t.Errorf("day text: %s", out)
 	}
 	expect(t, exitUsage, "day", "tomorrow")
 
-	// With time_format = "12h", `penciled day` text follows 12h while --json stays RFC 3339 UTC.
+	// With time_format = "24h", `penciled day` text follows 24h while --json stays RFC 3339 UTC.
 	cfgPath := filepath.Join(dir, "config.toml")
 	raw, _ := os.ReadFile(cfgPath)
-	updated := strings.Replace(string(raw), "time_zone = \"America/New_York\"", "time_zone = \"America/New_York\"\ntime_format = \"12h\"", 1)
+	updated := strings.Replace(string(raw), "time_zone = \"America/New_York\"", "time_zone = \"America/New_York\"\ntime_format = \"24h\"", 1)
 	if err := os.WriteFile(cfgPath, []byte(updated), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if out := expect(t, exitOK, "day", "2027-03-12", fixedNow); !strings.Contains(out, "8:00 AM to 10:00 AM") {
-		t.Errorf("day 12h text = %s, want 8:00 AM to 10:00 AM", out)
+	if out := expect(t, exitOK, "day", "2027-03-12", fixedNow); !strings.Contains(out, "08:00 to 10:00") {
+		t.Errorf("day 24h text = %s, want 08:00 to 10:00", out)
 	}
 	if out := expect(t, exitOK, "day", "2027-03-12", "--json", fixedNow); !strings.Contains(out, `"start": "2027-03-12T13:00:00Z"`) {
-		t.Errorf("day 12h json should stay RFC 3339 UTC: %s", out)
+		t.Errorf("day 24h json should stay RFC 3339 UTC: %s", out)
 	}
 }

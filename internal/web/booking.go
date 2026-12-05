@@ -47,6 +47,11 @@ func (s *Server) handleBookingGet(w http.ResponseWriter, r *http.Request) {
 	s.renderBookingPage(w, r, http.StatusOK, token, b, q.Get("action"), q.Get("tz"), q.Get("day"), q.Get("month"), "", "")
 }
 
+// A booking has two secret links, one mailed as "cancel" and one as
+// "reschedule", and both open the same page, which offers both actions. So
+// over HTTP either token may do either: the handlers find the booking by
+// whichever token was given and then act with the token the service asks
+// for. Holding one link is holding the booking.
 func (s *Server) handleBookingCancel(w http.ResponseWriter, r *http.Request) {
 	token := r.PathValue("token")
 	if !s.parseBody(w, r, "") {
@@ -130,7 +135,7 @@ func (s *Server) renderBookingPage(
 	action, reqTZ, dayParam, monthParam, selectedStart, bannerErr string,
 ) {
 	bizName := ""
-	timeFormat := config.TimeFormat24h
+	timeFormat := config.TimeFormat12h
 	eventName := b.EventType
 	lengthLabel := ""
 	var et *config.EventType

@@ -75,6 +75,19 @@ func (s *Syncer) SyncOnce(ctx context.Context) error {
 		return err
 	}
 	loc := cfg.Business.Location
+	origins := cfg.Calendar.Origins()
+	recs, err := s.Store.SourceStates(ctx)
+	if err != nil {
+		return err
+	}
+	// A source now read from somewhere else starts again as never synced.
+	for _, name := range cfg.Calendar.Sources() {
+		if rec, ok := recs[name]; (ok || origins[name] != "") && rec.Origin != origins[name] {
+			if err := s.Store.ResetSource(ctx, name, origins[name], now); err != nil {
+				return err
+			}
+		}
+	}
 	var errs []error
 	feeds := s.Feeds
 	if feeds == nil {

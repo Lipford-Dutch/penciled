@@ -140,11 +140,17 @@ func (sess *Session) Send(from, to string, raw []byte) error {
 	if err := sess.client.Mail(from); err != nil {
 		return fmt.Errorf("mail from: %w", err)
 	}
+	// After MAIL FROM the server is inside a transaction. If the recipient
+	// or DATA is refused, RSET ends it, so the next message on this session
+	// (the owner's copy after a visitor address the server rejects) is not
+	// turned away as a nested MAIL command.
 	if err := sess.client.Rcpt(to); err != nil {
+		_ = sess.client.Reset()
 		return fmt.Errorf("rcpt to: %w", err)
 	}
 	wc, err := sess.client.Data()
 	if err != nil {
+		_ = sess.client.Reset()
 		return fmt.Errorf("data: %w", err)
 	}
 	if _, err := wc.Write(raw); err != nil {

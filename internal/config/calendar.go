@@ -1,6 +1,8 @@
 package config
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"net/url"
 	"strings"
@@ -54,6 +56,24 @@ func (c Calendar) Sources() []string {
 	if c.Google != nil {
 		for _, id := range c.Google.Busy {
 			out = append(out, "google:"+id)
+		}
+	}
+	return out
+}
+
+// Origins says what each source in Sources is read from, by source name: a
+// hash of an ICS feed's URL (the URL itself is a secret), and "" for a
+// Google calendar, whose id is already in its name. Busy time cached under
+// a different origin belongs to some other calendar and must not be used.
+func (c Calendar) Origins() map[string]string {
+	out := map[string]string{}
+	for _, f := range c.ICS {
+		sum := sha256.Sum256([]byte(f.URL))
+		out["ics:"+f.Name] = "sha256:" + hex.EncodeToString(sum[:])
+	}
+	if c.Google != nil {
+		for _, id := range c.Google.Busy {
+			out["google:"+id] = ""
 		}
 	}
 	return out

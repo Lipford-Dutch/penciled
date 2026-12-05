@@ -35,6 +35,9 @@ func secretFile(dataDir, name, file string) (string, error) {
 	if filepath.IsAbs(file) {
 		return "", fmt.Errorf("%s: must be relative to the data folder, like \"secrets/%s\"", key, name)
 	}
+	if !filepath.IsLocal(file) {
+		return "", fmt.Errorf("%s: must stay inside the data folder, like \"secrets/%s\"", key, name)
+	}
 	path := filepath.Join(dataDir, file)
 	info, err := os.Stat(path)
 	if err != nil {

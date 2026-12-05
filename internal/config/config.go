@@ -57,17 +57,17 @@ const (
 type Business struct {
 	Name       string
 	TimeZone   string
-	TimeFormat string // "24h" (default) or "12h"
+	TimeFormat string // "12h" (default) or "24h"
 	Location   *time.Location
 }
 
 // FormatClock formats t's wall-clock time according to timeFormat ("12h" or "24h").
-// Unknown or empty values default to 24-hour clock ("8:00", "13:30").
+// Unknown or empty values default to the 12-hour clock ("8:00 AM", "1:30 PM").
 func FormatClock(t time.Time, timeFormat string) string {
-	if timeFormat == TimeFormat12h {
-		return t.Format("3:04 PM")
+	if timeFormat == TimeFormat24h {
+		return fmt.Sprintf("%d:%02d", t.Hour(), t.Minute())
 	}
-	return fmt.Sprintf("%d:%02d", t.Hour(), t.Minute())
+	return t.Format("3:04 PM")
 }
 
 // TimeOfDay is a local wall-clock time as minutes since midnight (0..1440).

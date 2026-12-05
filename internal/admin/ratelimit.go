@@ -2,6 +2,8 @@ package admin
 
 import (
 	"net"
+	"net/http"
+	"strings"
 	"sync"
 	"time"
 )
@@ -32,6 +34,27 @@ func clientAddr(remoteAddr string) string {
 		return remoteAddr
 	}
 	return host
+}
+
+// clientKey is the address a sign-in attempt is counted against. It is the
+// peer's address, except when the peer is a reverse proxy on this machine or
+// a private network (Caddy, cloudflared, a Docker network, as docs/install.md
+// sets up): then every visitor would share the proxy's address and five wrong
+// passwords from anyone would lock the owner out, so the last address in
+// X-Forwarded-For is used, which is the one that proxy itself added. A peer
+// on a public address is never a trusted proxy and its header is ignored.
+func clientKey(r *http.Request) string {
+	peer := clientAddr(r.RemoteAddr)
+	ip := net.ParseIP(peer)
+	if ip == nil || !(ip.IsLoopback() || ip.IsPrivate()) {
+		return peer
+	}
+	hops := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
+	last := strings.TrimSpace(hops[len(hops)-1])
+	if fwd := net.ParseIP(last); fwd != nil {
+		return fwd.String()
+	}
+	return peer
 }
 
 // Allow reports whether a sign-in attempt from remoteAddr is permitted at now.

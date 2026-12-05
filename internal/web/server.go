@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/Lipford-Dutch/penciled/internal/booking"
+	"path"
+	"strconv"
 )
 
 // HealthCheck reports whether one named subsystem is healthy. A failing
@@ -93,7 +95,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	} else {
 		s.mux.ServeHTTP(rec, r)
 	}
-	s.logf("%s %s %d %s", r.Method, redactPath(r.URL.Path), rec.status, time.Since(start).Round(time.Microsecond))
+	s.logf("%s %s %d %s", r.Method, logPath(r.URL.Path), rec.status, time.Since(start).Round(time.Microsecond))
 }
 
 func setSecurityHeaders(w http.ResponseWriter, reqPath string) {
@@ -108,6 +110,15 @@ func setSecurityHeaders(w http.ResponseWriter, reqPath string) {
 	if reqPath == "/admin" || strings.HasPrefix(reqPath, "/admin/") {
 		h.Set("X-Robots-Tag", "noindex, nofollow")
 	}
+}
+
+// logPath is the request path as it is written to the log: cleaned first, so
+// that "//b/<token>" (which the mux redirects to /b/<token>) is redacted
+// like the real route, then quoted, so that a control character in the path
+// (%0a) cannot start a line of its own in the log.
+func logPath(p string) string {
+	q := strconv.Quote(redactPath(path.Clean("/" + p)))
+	return q[1 : len(q)-1]
 }
 
 // redactPath replaces the secret segment of /b/<token> with … so tokens are never logged.

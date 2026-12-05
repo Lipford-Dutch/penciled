@@ -279,9 +279,18 @@ func Slugify(name string) string {
 	return strings.Trim(b.String(), "-")
 }
 
-// UniqueSlug derives an unused, non-reserved slug from name inside dir.
+// maxSlugLen keeps a derived slug well inside a file name and a URL.
+const maxSlugLen = 64
+
+// UniqueSlug derives an unused, non-reserved slug from name inside dir. The
+// slug is at most maxSlugLen bytes before any "-N" suffix. It always
+// returns: if a candidate cannot be checked (the types folder is unreadable,
+// say) it is returned as it is, and saving the file reports what is wrong.
 func UniqueSlug(dir, name string) string {
 	base := Slugify(name)
+	if len(base) > maxSlugLen {
+		base = strings.Trim(base[:maxSlugLen], "-")
+	}
 	if base == "" {
 		base = "service"
 	}
@@ -289,12 +298,13 @@ func UniqueSlug(dir, name string) string {
 		base += "-type"
 	}
 	candidate := base
-	for n := 2; ; n++ {
-		if _, err := os.Stat(filepath.Join(dir, "types", candidate+".toml")); errors.Is(err, os.ErrNotExist) {
+	for n := 2; n < 10000; n++ {
+		if _, err := os.Stat(filepath.Join(dir, "types", candidate+".toml")); err != nil {
 			return candidate
 		}
 		candidate = fmt.Sprintf("%s-%d", base, n)
 	}
+	return candidate
 }
 
 // ParseTimeOfDay parses "HH:MM" (allowing "24:00" when allow24 is true).

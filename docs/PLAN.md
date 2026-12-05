@@ -1,7 +1,10 @@
 # penciled — Build Plan
 
-Status: **v1 feature-complete, pending the release review** (2026-12-03).
-**M8 in review**: release archives (`scripts/build-release.sh`,
+Status: **v1 feature-complete, release review under way** (2026-12-05).
+Round 1 of the review (Linux, main at 205a5f9) and the first run against a
+real Google account (#16) are done and their findings fixed on
+`fix/skeptic-round-1`; a macOS pass is still to run before a tag.
+**M8 done**: release archives (`scripts/build-release.sh`,
 `.github/workflows/release.yml`, draft release on a `v*` tag), Dockerfile
 (distroless, non-root, `/data`, `HEALTHCHECK` via `penciled healthcheck`),
 `compose.yaml`, `deploy/penciled.service`, `docs/install.md`, the README for
@@ -227,7 +230,9 @@ GET  /<type>[?postal=<code>]        slot picker; a visit type asks for the posta
                                     first and shows the owner's message (200) outside
                                     the service area
 POST /<type>                        create a booking
-GET  /b/<token>                     booking page (cancel or reschedule)
+GET  /b/<token>                     booking page (cancel or reschedule); a booking has two
+                                    tokens, mailed as its cancel and reschedule links,
+                                    and either opens this page and may do both
 POST /b/<token>/cancel
 POST /b/<token>/reschedule
 GET  /healthz                       JSON; 200 ok or degraded, 503 unavailable (docs/operations.md)
@@ -322,9 +327,20 @@ Decided on 2026-11-28:
    first commit. The door is open to paid hosting or premium features later; the
    core stays MIT.
 
+Decided on 2026-12-05, after the first review round:
+
+7. **The clock is 12-hour by default** (`[business] time_format = "12h"`);
+   `"24h"` is the other choice.
+8. **Either of a booking's two links does both.** The cancel and reschedule
+   links open the same page, which offers both actions, so over HTTP either
+   token may cancel or reschedule. The CLI works by booking id.
+9. **Visibility.** The repo is public.
+
 Still open:
 
-7. **Visibility.** The repo is private until the maintainers publish it.
+10. **First-run setup.** `/admin/setup` is open to whoever reaches it first
+    until a password is set; `PENCILED_SETUP_CODE` is the optional lock.
+    Whether a code should be required by default is not decided.
 
 ## 10. Process
 

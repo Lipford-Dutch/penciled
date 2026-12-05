@@ -1,0 +1,146 @@
+package admin_test
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Lipford-Dutch/penciled/internal/config"
+)
+
+// Fixes from the first skeptical review (docs/PLAN.md §10).
+
+// A huge ?page= must give an empty page, not an overflowed index and a panic.
+func TestBookingsHugePageIsNotAPanic(t *testing.T) {
+	env := newTestEnv(t, true)
+	env.signIn(t, "owner-secret-pass-123")
+	for _, page := range []string{"368934881474191034", "9223372036854775807", "-5", "0", "abc"} {
+		rec := env.get("/admin/bookings?page=" + page)
+		if rec.Code != http.StatusOK {
+			t.Errorf("page=%s: status %d", page, rec.Code)
+		}
+	}
+}
+
+// A very long name must still give a slug and an answer, not a request that
+// never returns.
+func TestLongEventTypeNameDoesNotHang(t *testing.T) {
+	env := newTestEnv(t, true)
+	csrf := env.signIn(t, "owner-secret-pass-123")
+	done := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		done <- env.postForm("/admin/event-types", url.Values{
+			"csrf_token":     {csrf},
+			"name":           {strings.Repeat("a", 300)},
+			"kind":           {"exact"},
+			"length":         {"30m"},
+			"minimum_notice": {"4h"},
+			"how_far_ahead":  {"21"},
+			"hours_mon":      {"09:00-17:00"},
+		})
+	}()
+	select {
+	case rec := <-done:
+		if rec.Code >= 500 {
+			t.Fatalf("status %d\n%s", rec.Code, rec.Body.String())
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("POST /admin/event-types with a 300-character name did not return")
+	}
+	if s := config.UniqueSlug(env.dir, strings.Repeat("a", 300)); len(s) > 80 {
+		t.Errorf("slug is %d bytes", len(s))
+	}
+}
+
+// Emptying the public address clears it; a form without the field leaves it.
+func TestClearingBaseURL(t *testing.T) {
+	env := newTestEnv(t, true)
+	csrf := env.signIn(t, "owner-secret-pass-123")
+	save := func(vals url.Values) {
+		t.Helper()
+		vals.Set("csrf_token", csrf)
+		vals.Set("file_hash", extractFileHash(t, env.get("/admin/business").Body.String()))
+		vals.Set("business_name", "My Business")
+		vals.Set("time_zone", "America/New_York")
+		if rec := env.postForm("/admin/business", vals); rec.Code != http.StatusSeeOther {
+			t.Fatalf("save: %d\n%s", rec.Code, rec.Body.String())
+		}
+	}
+	baseURL := func() string {
+		t.Helper()
+		body, err := os.ReadFile(filepath.Join(env.dir, "config.toml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, line := range strings.Split(string(body), "\n") {
+			if rest, ok := strings.CutPrefix(line, "base_url = "); ok {
+				return strings.Trim(rest, `"`)
+			}
+		}
+		return ""
+	}
+	save(url.Values{"base_url": {"https://book.example.com"}})
+	if got := baseURL(); got != "https://book.example.com" {
+		t.Fatalf("base_url after set = %q", got)
+	}
+	save(url.Values{}) // no base_url field at all
+	if got := baseURL(); got != "https://book.example.com" {
+		t.Fatalf("base_url after a form without the field = %q", got)
+	}
+	save(url.Values{"base_url": {""}})
+	if got := baseURL(); got != "" {
+		t.Fatalf("base_url after clearing = %q, want it gone", got)
+	}
+}
+
+// Admin forms, the open sign-in and setup pages included, refuse a body
+// over the cap instead of reading all of it.
+func TestAdminBodyLimit(t *testing.T) {
+	env := newTestEnv(t, true)
+	tok := extractCSRF(t, env.get("/admin/sign-in").Body.String())
+	big := url.Values{"csrf_token": {tok}, "password": {strings.Repeat("x", 2<<20)}}
+	rec := env.postForm("/admin/sign-in", big)
+	if rec.Code != http.StatusBadRequest && rec.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("2 MB sign-in: status %d, want it refused as too large", rec.Code)
+	}
+	// A refused oversized body is not a failed password: the next real attempt is still allowed.
+	if rec := env.postForm("/admin/sign-in", url.Values{"csrf_token": {tok}, "password": {"owner-secret-pass-123"}}); rec.Code != http.StatusSeeOther {
+		t.Fatalf("sign-in after an oversized body: %d", rec.Code)
+	}
+}
+
+// Behind a reverse proxy on this machine every request comes from 127.0.0.1.
+// Wrong passwords from one visitor must not lock out the owner.
+func TestRateLimitBehindLocalProxy(t *testing.T) {
+	env := newTestEnv(t, true)
+	tok := extractCSRF(t, env.get("/admin/sign-in").Body.String())
+	attempt := func(peer, xff, password string) int {
+		req := httptest.NewRequest(http.MethodPost, "/admin/sign-in", strings.NewReader(url.Values{
+			"csrf_token": {tok}, "password": {password},
+		}.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.RemoteAddr = peer
+		if xff != "" {
+			req.Header.Set("X-Forwarded-For", xff)
+		}
+		return env.do(req).Code
+	}
+	// A stranger, as the proxy reports them; what they claim to be (the first hop) does not matter.
+	for i := 0; i < 5; i++ {
+		if code := attempt("127.0.0.1:5000", "10.9.9.9, 203.0.113.7", "wrong-password-12345"); code != http.StatusUnauthorized {
+			t.Fatalf("attempt %d: %d", i+1, code)
+		}
+	}
+	if code := attempt("127.0.0.1:5001", "1.2.3.4, 203.0.113.7", "wrong-password-12345"); code != http.StatusTooManyRequests {
+		t.Fatalf("sixth attempt by the same visitor: %d, want 429", code)
+	}
+	// The owner, from another address through the same proxy, still gets in.
+	if code := attempt("127.0.0.1:5002", "198.51.100.20", "owner-secret-pass-123"); code != http.StatusSeeOther {
+		t.Fatalf("owner through the proxy after a stranger's failures: %d, want 303", code)
+	}
+}

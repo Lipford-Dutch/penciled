@@ -73,7 +73,10 @@ func BuildICS(p ICSParams) ([]byte, error) {
 		ev.Props.SetText(ical.PropLocation, sanitizeLine(addr))
 	}
 	if p.Description != "" {
-		ev.Props.SetText(ical.PropDescription, p.Description)
+		// A carriage return cannot be encoded; a note stored with "\r\n"
+		// line endings must still give a valid invite.
+		desc := strings.ReplaceAll(strings.ReplaceAll(p.Description, "\r\n", "\n"), "\r", "\n")
+		ev.Props.SetText(ical.PropDescription, desc)
 	}
 
 	org := ical.NewProp(ical.PropOrganizer)

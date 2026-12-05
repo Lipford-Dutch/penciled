@@ -91,7 +91,7 @@ func parseConfigBytes(data []byte, rel string) (*Config, []FieldError) {
 	}
 	tf := strings.TrimSpace(raw.Business.TimeFormat)
 	if tf == "" {
-		tf = TimeFormat24h
+		tf = TimeFormat12h
 	} else if tf != TimeFormat24h && tf != TimeFormat12h {
 		errs = append(errs, FieldError{File: rel, Key: "business.time_format", Msg: `must be "12h" or "24h"`})
 	}

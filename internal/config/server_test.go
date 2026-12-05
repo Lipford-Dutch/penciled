@@ -80,6 +80,8 @@ func TestSecret(t *testing.T) {
 		{"secrets/empty", "", "is empty"},
 		{"secrets", "", "not a regular file"},
 		{filepath.Join(dir, "secrets", "smtp_password"), "", "must be relative"},
+		{"../outside_secret", "", "must stay inside the data folder"},
+		{"secrets/../../outside_secret", "", "must stay inside the data folder"},
 		{"", "PENCILED_TEST_UNSET", "is not set"},
 	}
 	for _, b := range bad {

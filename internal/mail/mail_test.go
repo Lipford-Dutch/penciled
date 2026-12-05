@@ -211,7 +211,7 @@ func TestFullLifecycleWindowAndExact(t *testing.T) {
 	if !strings.HasSuffix(vis.Header.Get("Message-ID"), "@book.example.com>") {
 		t.Errorf("Message-ID = %q", vis.Header.Get("Message-ID"))
 	}
-	if !strings.Contains(vis.Text, "We will arrive between 13:00 and 15:00 on Friday, March 12, 2027 (Europe/London).") {
+	if !strings.Contains(vis.Text, "We will arrive between 1:00 PM and 3:00 PM on Friday, March 12, 2027 (Europe/London).") {
 		t.Errorf("visitor window text missing expected window:\n%s", vis.Text)
 	}
 	if !strings.Contains(vis.Text, "https://book.example.com/b/"+b.CancelToken) ||
@@ -255,7 +255,7 @@ func TestFullLifecycleWindowAndExact(t *testing.T) {
 	if !strings.Contains(own.Text, "Cal Cole (cal@example.com)") {
 		t.Errorf("owner text should lead with visitor:\n%s", own.Text)
 	}
-	if !strings.Contains(own.Text, "between 8:00 and 10:00 on Friday, March 12, 2027 (America/New_York)") {
+	if !strings.Contains(own.Text, "between 8:00 AM and 10:00 AM on Friday, March 12, 2027 (America/New_York)") {
 		t.Errorf("owner text should use business zone:\n%s", own.Text)
 	}
 	if strings.Contains(own.Text, "/b/") || strings.Contains(own.HTML, "/b/") {
@@ -318,7 +318,7 @@ func TestFullLifecycleWindowAndExact(t *testing.T) {
 		t.Fatal(err)
 	}
 	exactVis := parseMIME(t, srv.Messages()[8].Raw)
-	if !strings.Contains(exactVis.Text, "9:00 to 9:30 on Friday, March 12, 2027 (America/New_York)") {
+	if !strings.Contains(exactVis.Text, "9:00 AM to 9:30 AM on Friday, March 12, 2027 (America/New_York)") {
 		t.Errorf("exact slot text unexpected:\n%s", exactVis.Text)
 	}
 
@@ -494,5 +494,74 @@ func TestSingleConnectionAndFailFast(t *testing.T) {
 	}
 	if len(logs) != 2 || logs[0].Status != store.MailStatusFailed || logs[1].Status != store.MailStatusFailed {
 		t.Fatalf("mail_log = %+v, want 2 failed rows", logs)
+	}
+}
+
+// A browser submits a textarea with "\r\n" line endings. A note of several
+// lines must still give both mails, each with a valid invite.
+func TestMultiLineNoteFromBrowserStillSendsMail(t *testing.T) {
+	srv, err := fakesmtp.Start(fakesmtp.Options{Username: "shop", Password: "secret-pass"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+	_, st, svc := setupMailFixture(t, srv.Port(), "Fixture Plumbing")
+	ctx := context.Background()
+	now := time.Date(2027, 3, 1, 12, 0, 0, 0, time.UTC)
+	b, err := svc.Book(ctx, booking.Request{
+		Type:  "intro-call",
+		Start: time.Date(2027, 3, 12, 14, 0, 0, 0, time.UTC),
+		Name:  "Ann",
+		Email: "ann@example.com",
+		Note:  "Line 1\r\nLine 2\rLine 3\x00",
+	}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.Note != "Line 1\nLine 2\nLine 3" {
+		t.Errorf("stored note = %q", b.Note)
+	}
+	msgs := srv.Messages()
+	if len(msgs) != 2 {
+		t.Fatalf("got %d messages, want 2 (visitor and owner)", len(msgs))
+	}
+	status, _ := st.LatestMailStatus(ctx, []int64{b.ID})
+	if status[b.ID].Status != store.MailStatusSent {
+		t.Errorf("mail status = %+v", status[b.ID])
+	}
+	_, ev := decodeICS(t, parseMIME(t, msgs[0].Raw).ICS)
+	if desc, _ := ev.Props.Text(ical.PropDescription); !strings.Contains(desc, "Line 1\nLine 2\nLine 3") {
+		t.Errorf("invite description = %q", desc)
+	}
+
+	// A note stored with "\r\n" by an earlier version still encodes.
+	b.Note = "old\r\nnote"
+	if _, err := mail.BuildICS(mail.ICSParams{Booking: b, EventName: "Intro call", BaseURL: "https://book.example.com",
+		Organizer: netmail.Address{Address: "shop@example.com"}, Now: now, Description: "Note:\n" + b.Note}); err != nil {
+		t.Errorf("BuildICS with a stored CRLF note: %v", err)
+	}
+}
+
+// When the server refuses the visitor's address, the owner still gets their
+// copy on the same session.
+func TestRefusedVisitorStillNotifiesOwner(t *testing.T) {
+	srv, err := fakesmtp.Start(fakesmtp.Options{Username: "shop", Password: "secret-pass", RefuseRcpt: "bad@example.com"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+	_, _, svc := setupMailFixture(t, srv.Port(), "Fixture Plumbing")
+	now := time.Date(2027, 3, 1, 12, 0, 0, 0, time.UTC)
+	if _, err := svc.Book(context.Background(), booking.Request{
+		Type:  "intro-call",
+		Start: time.Date(2027, 3, 12, 14, 0, 0, 0, time.UTC),
+		Name:  "Bad",
+		Email: "bad@example.com",
+	}, now); err != nil {
+		t.Fatal(err)
+	}
+	msgs := srv.Messages()
+	if len(msgs) != 1 || len(msgs[0].To) != 1 || msgs[0].To[0] != "owner@example.com" {
+		t.Fatalf("messages = %+v, want the owner's copy only", msgs)
 	}
 }

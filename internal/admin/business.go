@@ -75,7 +75,9 @@ func (h *Handler) handleBusinessPost(w http.ResponseWriter, r *http.Request) {
 	nextCfg.Business.Name = d.BusinessName
 	nextCfg.Business.TimeZone = d.TimeZone
 	nextCfg.Business.TimeFormat = d.TimeFormat
-	if d.BaseURL != "" {
+	// An emptied field clears the address (links then use the address the
+	// request came in on); a form without the field leaves it alone.
+	if _, sent := r.PostForm["base_url"]; sent {
 		nextCfg.Server.BaseURL = d.BaseURL
 	}
 
@@ -165,7 +167,7 @@ func parseBusinessForm(r *http.Request, sh shellData) businessFormData {
 	tz := strings.TrimSpace(r.FormValue("time_zone"))
 	tf := strings.TrimSpace(r.FormValue("time_format"))
 	if tf == "" {
-		tf = config.TimeFormat24h
+		tf = config.TimeFormat12h
 	}
 
 	zNames := r.Form["zone_name"]

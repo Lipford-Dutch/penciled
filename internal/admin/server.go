@@ -207,10 +207,18 @@ func (h *Handler) RegisteredRoutes() []RouteInfo {
 	return out
 }
 
+// maxFormBody caps the body of any admin request (1 MB; the largest real
+// form is a long list of postal codes).
+const maxFormBody = 1 << 20
+
 // ServeHTTP enforces headers, cross-origin protection, setup/auth gates and CSRF.
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Robots-Tag", "noindex, nofollow")
+	// Every admin form is small; sign-in and setup are open to anyone.
+	if r.Body != nil {
+		r.Body = http.MaxBytesReader(w, r.Body, maxFormBody)
+	}
 	h.protected.ServeHTTP(w, r)
 }
 

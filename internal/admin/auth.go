@@ -59,7 +59,7 @@ func (h *Handler) handleSignInPost(w http.ResponseWriter, r *http.Request) {
 	tok, _ := ensurePreCSRF(w, r, secure)
 
 	now := h.now()
-	if allowed, retryAfter := h.limiter.Allow(r.RemoteAddr, now); !allowed {
+	if allowed, retryAfter := h.limiter.Allow(clientKey(r), now); !allowed {
 		secs := int(math.Ceil(retryAfter.Seconds()))
 		if secs < 1 {
 			secs = 1
@@ -79,7 +79,7 @@ func (h *Handler) handleSignInPost(w http.ResponseWriter, r *http.Request) {
 		h.logf("admin: check password: %v", err)
 	}
 	if !ok {
-		h.limiter.RecordFailure(r.RemoteAddr, now)
+		h.limiter.RecordFailure(clientKey(r), now)
 		h.render(w, http.StatusUnauthorized, "signin.html", signInData{
 			Title:     "Sign in — penciled",
 			CSRFToken: tok,
@@ -190,7 +190,7 @@ func (h *Handler) handleSetupPost(w http.ResponseWriter, r *http.Request) {
 	}
 
 	now := h.now()
-	if allowed, retryAfter := h.limiter.Allow(r.RemoteAddr, now); !allowed {
+	if allowed, retryAfter := h.limiter.Allow(clientKey(r), now); !allowed {
 		secs := int(math.Ceil(retryAfter.Seconds()))
 		if secs < 1 {
 			secs = 1
@@ -212,7 +212,7 @@ func (h *Handler) handleSetupPost(w http.ResponseWriter, r *http.Request) {
 		gotSum := sha256.Sum256([]byte(r.FormValue("setup_code")))
 		wantSum := sha256.Sum256([]byte(wantCode))
 		if subtle.ConstantTimeCompare(gotSum[:], wantSum[:]) != 1 {
-			h.limiter.RecordFailure(r.RemoteAddr, now)
+			h.limiter.RecordFailure(clientKey(r), now)
 			fail(http.StatusForbidden, "The setup code does not match.")
 			return
 		}
@@ -237,7 +237,7 @@ func (h *Handler) handleSetupPost(w http.ResponseWriter, r *http.Request) {
 	cfg.Business.Name = d.BusinessName
 	cfg.Business.TimeZone = d.TimeZone
 	if cfg.Business.TimeFormat == "" {
-		cfg.Business.TimeFormat = config.TimeFormat24h
+		cfg.Business.TimeFormat = config.TimeFormat12h
 	}
 	if err := config.ValidateConfig(h.svc.DataDir, cfg); err != nil {
 		fail(http.StatusBadRequest, err.Error())
