@@ -121,7 +121,14 @@ func (s *Sender) dialAndAuth(ctx context.Context) (*smtp.Client, error) {
 // without reconnecting.
 type Session struct {
 	client *smtp.Client
+	// broken is set when a refused message could not be cleared with RSET
+	// (the server refused it or dropped the connection): nothing more can be
+	// sent on this session.
+	broken bool
 }
+
+// Broken reports whether the session can no longer send.
+func (sess *Session) Broken() bool { return sess == nil || sess.client == nil || sess.broken }
 
 // Open connects, negotiates TLS, and authenticates (if Username is set).
 func (s *Sender) Open(ctx context.Context) (*Session, error) {
@@ -138,20 +145,31 @@ func (sess *Session) Send(from, to string, raw []byte) error {
 		return fmt.Errorf("invalid envelope address")
 	}
 	if err := sess.client.Mail(from); err != nil {
+		sess.broken = sess.client.Reset() != nil
 		return fmt.Errorf("mail from: %w", err)
 	}
+	// After MAIL FROM the server is inside a transaction. If the recipient
+	// or DATA is refused, RSET ends it, so the next message on this session
+	// (the owner's copy after a visitor address the server rejects) is not
+	// turned away as a nested MAIL command.
 	if err := sess.client.Rcpt(to); err != nil {
+		sess.broken = sess.client.Reset() != nil
 		return fmt.Errorf("rcpt to: %w", err)
 	}
 	wc, err := sess.client.Data()
 	if err != nil {
+		sess.broken = sess.client.Reset() != nil
 		return fmt.Errorf("data: %w", err)
 	}
 	if _, err := wc.Write(raw); err != nil {
 		_ = wc.Close()
+		sess.broken = true
 		return fmt.Errorf("write data: %w", err)
 	}
 	if err := wc.Close(); err != nil {
+		// Refused at the end of DATA: the transaction is over; make sure the
+		// connection is still there for the next message.
+		sess.broken = sess.client.Noop() != nil
 		return fmt.Errorf("finish data: %w", err)
 	}
 	return nil

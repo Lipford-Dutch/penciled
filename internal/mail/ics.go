@@ -73,7 +73,10 @@ func BuildICS(p ICSParams) ([]byte, error) {
 		ev.Props.SetText(ical.PropLocation, sanitizeLine(addr))
 	}
 	if p.Description != "" {
-		ev.Props.SetText(ical.PropDescription, p.Description)
+		// A carriage return cannot be encoded; a note stored with "\r\n"
+		// line endings must still give a valid invite.
+		desc := strings.ReplaceAll(strings.ReplaceAll(p.Description, "\r\n", "\n"), "\r", "\n")
+		ev.Props.SetText(ical.PropDescription, desc)
 	}
 
 	org := ical.NewProp(ical.PropOrganizer)
@@ -83,14 +86,14 @@ func BuildICS(p ICSParams) ([]byte, error) {
 		orgName = sanitizeLine(p.BusinessName)
 	}
 	if orgName != "" {
-		org.Params.Set(ical.ParamCommonName, orgName)
+		org.Params.Set(ical.ParamCommonName, paramValue(orgName))
 	}
 	ev.Props.Set(org)
 
 	att := ical.NewProp(ical.PropAttendee)
 	att.Value = "mailto:" + sanitizeLine(p.Booking.Email)
 	if name := sanitizeLine(p.Booking.Name); name != "" {
-		att.Params.Set(ical.ParamCommonName, name)
+		att.Params.Set(ical.ParamCommonName, paramValue(name))
 	}
 	att.Params.Set(ical.ParamRole, "REQ-PARTICIPANT")
 	att.Params.Set(ical.ParamParticipationStatus, "ACCEPTED")
@@ -113,6 +116,11 @@ func BuildICS(p ICSParams) ([]byte, error) {
 
 // sanitizeLine strips CR, LF, and NUL so untrusted strings cannot break
 // headers or single-line calendar fields.
+// paramValue makes s safe as an iCalendar parameter value (a CN): a
+// double quote cannot appear in one at all (RFC 5545 3.2), so it becomes an
+// apostrophe. Without this a visitor called Ann "Annie" Smith gets no mail.
+func paramValue(s string) string { return strings.ReplaceAll(s, `"`, "'") }
+
 func sanitizeLine(s string) string {
 	return strings.Map(func(r rune) rune {
 		if r == '\r' || r == '\n' || r == 0 {

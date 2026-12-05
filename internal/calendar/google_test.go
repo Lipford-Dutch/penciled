@@ -154,6 +154,25 @@ func TestGoogleTokenRefreshAndRevoke(t *testing.T) {
 	}
 	// Without any token the source cannot sync at all.
 	_ = DeleteToken(e.dir)
+
+	// Access removed while the stored access token has not run out yet, as
+	// when the owner removes penciled at myaccount.google.com: Google answers
+	// 401 to the API call itself. That is the same plain message, not a raw
+	// "HTTP 401".
+	e3 := newEnv(t, googleTOML)
+	e3.connect(t)
+	if err := e3.syncer().SyncOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	e3.google.Revoke()
+	err = e3.syncer().SyncOnce(ctx)
+	if err == nil || !strings.Contains(err.Error(), string(ErrSignInExpired)) || strings.Contains(err.Error(), "401") {
+		t.Fatalf("revoked with a live access token: sync err = %v", err)
+	}
+	if states, _ := States(ctx, loadCfg(t, e3.dir), e3.st); states[0].Status != StatusFailing || states[0].Error != string(ErrSignInExpired) {
+		t.Errorf("state = %+v", states[0])
+	}
+
 	e2 := newEnv(t, googleTOML)
 	if err := e2.syncer().SyncOnce(ctx); err == nil || !strings.Contains(err.Error(), string(ErrNotConnected)) {
 		t.Errorf("unconnected sync err = %v", err)

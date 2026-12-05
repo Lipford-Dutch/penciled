@@ -37,8 +37,8 @@
       <div class="field">
         <label for="time_format">Clock format</label>
         <select class="input" id="time_format" name="time_format">
-          <option value="24h"{{if eq .TimeFormat "24h"}} selected{{end}}>24-hour (13:30)</option>
           <option value="12h"{{if eq .TimeFormat "12h"}} selected{{end}}>12-hour (1:30 PM)</option>
+          <option value="24h"{{if eq .TimeFormat "24h"}} selected{{end}}>24-hour (13:30)</option>
         </select>
       </div>
     </div>

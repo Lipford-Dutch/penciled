@@ -64,6 +64,7 @@ Pick one of the two ways.
    THIRD_PARTY_NOTICES.md
    checksums.txt
    penciled
+   penciled.service
    penciled_v0.0.0-walk_linux_amd64.tar.gz
    $ ./penciled version
    penciled v0.0.0-walk
@@ -98,7 +99,7 @@ it as environment variables are in a file named `.env` next to
 | Variable | What it does |
 |---|---|
 | `PENCILED_BASE_URL` | The public address of your booking pages, for example `https://book.example.com`. Wins over the one set in the admin. |
-| `PENCILED_SETUP_CODE` | A long code that the first-run setup page asks for. See step 9. |
+| `PENCILED_SETUP_CODE` | Your own code for the first-run setup page, in place of the one penciled makes and prints in its log. See step 9. |
 | `PENCILED_ADDR` | Where penciled listens. The image sets `0.0.0.0:8080`; leave it. |
 | `PENCILED_DATA` | The data folder. The image sets `/data`; leave it. |
 
@@ -117,9 +118,11 @@ mail: not configured
 
 ### Running it all the time (Linux with systemd)
 
-For Option A on a Linux server, `deploy/penciled.service` runs penciled in
+For Option A on a Linux server, the `penciled.service` file that came in the
+Linux archive (`deploy/penciled.service` in the source) runs penciled in
 the background, starts it at boot and restarts it if it stops. Its first
-lines say how to install it. It keeps the data folder in
+lines say how to install it. Run the commands below in the folder you
+unpacked the archive in. It keeps the data folder in
 `/var/lib/penciled`, runs as a user named `penciled` that can write nowhere
 else, and listens on `127.0.0.1:8080`. As root:
 
@@ -132,6 +135,7 @@ else, and listens on `127.0.0.1:8080`. As root:
 # journalctl -u penciled --no-pager
 penciled: no config.toml in /var/lib/penciled; wrote a starter one (finish setup at /admin/setup)
 penciled: listening on http://127.0.0.1:8080
+penciled: admin setup is open at /admin/setup; setup code: k3td-9xwq-4hmn-p7ra
 ```
 
 Run other commands as the `penciled` user, on its data folder:
@@ -154,7 +158,7 @@ With Option A, in the folder where you unpacked it:
 $ ./penciled serve
 penciled: no config.toml in ./data; wrote a starter one (finish setup at /admin/setup)
 penciled: listening on http://127.0.0.1:8080
-penciled: admin setup is open at /admin/setup (set PENCILED_SETUP_CODE or run 'penciled admin password' to lock it)
+penciled: admin setup is open at /admin/setup; setup code: k3td-9xwq-4hmn-p7ra
 ```
 
 It makes the data folder `./data` next to it and keeps running until you
@@ -163,8 +167,13 @@ press Ctrl-C. Docker and systemd start it for you.
 ## 3. First-run setup
 
 Open <http://127.0.0.1:8080/admin> in a browser on the same computer. The
-first time, it goes to the setup page, which asks for three things:
+first time, it goes to the setup page, which asks for four things:
 
+0. **Setup code**: the code on the last line penciled printed when it
+   started (`setup code: k3td-9xwq-4hmn-p7ra` above; yours is different and
+   changes each start). With Docker read it with `docker compose logs`, with
+   systemd with `journalctl -u penciled`. It proves you are the one who
+   installed it.
 1. **Owner password**: at least 12 characters. It is how you sign in to the
    admin.
 2. **Business details**: the name customers see, and your time zone.
@@ -287,10 +296,11 @@ Then tell penciled its public address, so links in mail and the Google
 sign-in use it: set it in **Settings → Public booking address** (`base_url`), or with
 `PENCILED_BASE_URL` (Docker, systemd).
 
-**If the address is public before you finish setup**, anyone who finds it
-first could open `/admin/setup` and make themselves the owner. Set
-`PENCILED_SETUP_CODE` to a long random code before starting penciled; the
-setup page then asks for it. With Docker, add a line to `.env`:
+**If the address is public before you finish setup**, a stranger may find
+`/admin/setup` first. They cannot use it: the page asks for the setup code,
+which penciled prints only in its own log (step 3). To choose the code
+yourself instead, set `PENCILED_SETUP_CODE` before starting penciled. With
+Docker, add a line to `.env`:
 
 ```console
 $ printf 'PENCILED_SETUP_CODE=walk-setup-code-123456\n' > .env

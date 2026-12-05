@@ -14,6 +14,8 @@ import (
 	"github.com/Lipford-Dutch/penciled/internal/admin"
 	"github.com/Lipford-Dutch/penciled/internal/config"
 	"github.com/Lipford-Dutch/penciled/internal/store"
+	"os/signal"
+	"syscall"
 )
 
 // adminPasswordReader is overridden in tests to supply passwords without a TTY.
@@ -91,8 +93,25 @@ func readPipedPassword(r io.Reader) (string, error) {
 }
 
 func readTTYPassword(promptOut io.Writer) (string, error) {
-	setEcho(false)
-	defer setEcho(true)
+	// Never show a password as it is typed. Where typing cannot be hidden
+	// (the Docker image has no stty), say how to give it on standard input.
+	if err := setEcho(false); err != nil {
+		return "", errors.New("cannot hide what you type on this terminal, so nothing was read. " +
+			"Give the password on standard input instead: printf '%s\\n' 'your password' | penciled admin password " +
+			"(with Docker: printf '%s\\n' 'your password' | docker compose exec -T penciled /penciled admin password)")
+	}
+	defer func() { _ = setEcho(true) }()
+	// Ctrl-C at the prompt must not leave the terminal with typing hidden.
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
+	defer func() { signal.Stop(sig); close(sig) }()
+	go func() {
+		if _, ok := <-sig; ok {
+			_ = setEcho(true)
+			fmt.Fprintln(promptOut)
+			os.Exit(130)
+		}
+	}()
 
 	br := bufio.NewReader(os.Stdin)
 	fmt.Fprint(promptOut, "New password: ")
@@ -115,12 +134,16 @@ func readTTYPassword(promptOut io.Writer) (string, error) {
 	return p1, nil
 }
 
-func setEcho(on bool) {
+// setEcho turns terminal echo on or off; a variable so tests can stand in
+// for a terminal without stty.
+var setEcho = sttyEcho
+
+func sttyEcho(on bool) error {
 	arg := "echo"
 	if !on {
 		arg = "-echo"
 	}
 	cmd := exec.Command("stty", arg)
 	cmd.Stdin = os.Stdin
-	_ = cmd.Run()
+	return cmd.Run()
 }

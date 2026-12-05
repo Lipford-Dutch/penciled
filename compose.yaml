@@ -26,8 +26,10 @@ services:
       # set later in the admin under Settings (this variable wins over that).
       PENCILED_BASE_URL: ${PENCILED_BASE_URL:-}
 
-      # A long random code. While setup is not finished, /admin/setup asks
-      # for it, so a stranger who finds the address first cannot take over.
+      # While setup is not finished, /admin/setup asks for a setup code, so a
+      # stranger who finds the address first cannot take over. Leave this
+      # empty and penciled makes one and prints it (docker compose logs);
+      # set it to choose your own long random code.
       PENCILED_SETUP_CODE: ${PENCILED_SETUP_CODE:-}
 
       # Only if config.toml says password_env = "PENCILED_SMTP_PASSWORD":

@@ -9,8 +9,12 @@ shop who would otherwise pay for Calendly.
 `scripts/accept.sh` on Linux and macOS.
 
 ## Status
-v1 feature-complete, pending the release review (2026-12-03). M0 to M7 done;
-M8 (#9, packaging and install docs) in review: `scripts/build-release.sh`
+v1 feature-complete, release review under way (2026-12-05). Skeptic round 1
+(Linux, main at 205a5f9), round 2 (macOS, PR #34) and the real-Google run
+(#16) are done and fixed on `fix/skeptic-round-1`. Owed before a tag: the
+Google fixes (#31, #32) re-run against a real account, and first-run setup
+tried once in Docker. M0 to M8 done.
+M8 (#9, packaging and install docs): `scripts/build-release.sh`
 and `.github/workflows/release.yml` (draft release on a `v*` tag, dry run by
 hand), `Dockerfile` (distroless, non-root, `/data`), `compose.yaml`,
 `deploy/penciled.service`, `docs/install.md`, `THIRD_PARTY_NOTICES.md`
@@ -21,9 +25,10 @@ mounted at `/admin`, `internal/config` atomic write path with stale-hash
 conflict detection, PBKDF2-SHA256 owner password (`secrets/admin-password`,
 `penciled admin password`), sessions (`0007_admin.sql`), CSRF
 (`http.CrossOriginProtection` + session/pre-session tokens), per-IP/global
-sign-in rate limits, first-run `/admin/setup` (optional `PENCILED_SETUP_CODE`),
+sign-in rate limits, first-run `/admin/setup` (always asks for a setup code: the one
+`serve` prints in its log, or `PENCILED_SETUP_CODE`),
 event types, business/service-area settings, `[business] time_format`
-(`12h`/`24h`), calendars (ICS + Google web OAuth), SMTP mail settings and test
+(`12h` default, or `24h`), calendars (ICS + Google web OAuth), SMTP mail settings and test
 send, bookings management, and day sheet moved to `/admin/day` (old
 `/day/<secret>` and `day --link` removed).
 Issues #1 to #9 are M0 to M8.
@@ -87,7 +92,11 @@ docker build -t penciled . && docker run --rm penciled version
 - The CLI and web pages go through `internal/booking` only. New busy sources and
   notifiers are registered in `cmd/penciled/wire.go`.
 - A calendar that fails keeps its last busy time; one that has never synced
-  blocks every slot. Never open times because a calendar is unreachable.
+  blocks every slot. Never open times because a calendar is unreachable. A
+  feed whose URL changed (or that was removed and re-added under the same
+  name) has never synced: `calendar_sources.origin` records what was read.
+- Google shows an event description as HTML: escape anything a visitor typed
+  before it goes there (`internal/calendar/writer.go`).
 - Tests never contact Google or a real feed: `internal/testutil/fakeics` and
   `internal/testutil/fakegoogle` are the fakes (a handler for `httptest`, a
   tiny server under `server/` for scripts).

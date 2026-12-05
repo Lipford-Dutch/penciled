@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -102,5 +103,22 @@ func TestServeStartupLogWithSetupCodeAndSessionSweep(t *testing.T) {
 	defer st2.Close()
 	if _, err := st2.AdminSession(context.Background(), "expired-sess"); err == nil {
 		t.Fatal("expired session was not swept at serve startup")
+	}
+}
+
+// Where typing cannot be hidden (no stty, as in the Docker image), the
+// prompt refuses to read a password and says how to pipe one in.
+func TestTTYPasswordRefusesWhenEchoCannotBeHidden(t *testing.T) {
+	old := setEcho
+	defer func() { setEcho = old }()
+	calls := 0
+	setEcho = func(bool) error { calls++; return errors.New("exec: \"stty\": executable file not found in $PATH") }
+	var prompt bytes.Buffer
+	pw, err := readTTYPassword(&prompt)
+	if err == nil || pw != "" || !strings.Contains(err.Error(), "standard input") {
+		t.Fatalf("readTTYPassword = %q, %v", pw, err)
+	}
+	if prompt.Len() != 0 || calls != 1 {
+		t.Errorf("prompted %q after %d echo calls; want no prompt", prompt.String(), calls)
 	}
 }

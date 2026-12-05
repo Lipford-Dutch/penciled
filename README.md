@@ -27,10 +27,11 @@ $ tar -xzf penciled_<version>_<os>_<arch>.tar.gz
 $ ./penciled serve
 penciled: no config.toml in ./data; wrote a starter one (finish setup at /admin/setup)
 penciled: listening on http://127.0.0.1:8080
-penciled: admin setup is open at /admin/setup (set PENCILED_SETUP_CODE or run 'penciled admin password' to lock it)
+penciled: admin setup is open at /admin/setup; setup code: k3td-9xwq-4hmn-p7ra
 ```
 
-Open <http://127.0.0.1:8080/admin>, choose an owner password, enter your
+Open <http://127.0.0.1:8080/admin>, enter the setup code from that last line,
+choose an owner password, enter your
 business name and time zone and your first event type. Your booking page is
 at <http://127.0.0.1:8080>.
 

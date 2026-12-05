@@ -155,6 +155,12 @@ func TestFetchLimits(t *testing.T) {
 			http.Redirect(w, r, "/loop", http.StatusFound)
 		case "/hop":
 			http.Redirect(w, r, "/ok", http.StatusFound)
+		case "/hop5", "/hop4", "/hop3", "/hop2": // /hopN redirects N times before /ok
+			http.Redirect(w, r, "/hop"+string(r.URL.Path[4]-1), http.StatusFound)
+		case "/hop1":
+			http.Redirect(w, r, "/ok", http.StatusFound)
+		case "/hop6":
+			http.Redirect(w, r, "/hop5", http.StatusFound)
 		case "/ok":
 			_, _ = w.Write([]byte(feed()))
 		default:
@@ -169,6 +175,8 @@ func TestFetchLimits(t *testing.T) {
 		{"/loop", "more than 5 redirects"},
 		{"/missing", "feed answered 404"},
 		{"/hop", ""},
+		{"/hop5", ""}, // five redirects are followed, as docs/config.md says
+		{"/hop6", "more than 5 redirects"},
 	}
 	for _, tt := range tests {
 		c := client
@@ -184,5 +192,70 @@ func TestFetchLimits(t *testing.T) {
 		case err != nil && strings.Contains(err.Error(), "s3cr3t"):
 			t.Errorf("%s: error leaks the feed URL: %v", tt.path, err)
 		}
+	}
+}
+
+// A feed that synced, was removed and came back under the same name with
+// another address has never synced: the old feed's "ok" and its busy time
+// say nothing about the new one, so no times are offered until it is read.
+func TestReplacedFeedIsNeverSynced(t *testing.T) {
+	e := newEnv(t, icsTOML)
+	e.writeFeed(t, "work.ics", busyAt9)
+	if err := e.syncer().SyncOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	svc := e.service(t)
+	if _, err := openAt(t, svc, "intro-call"); err != nil {
+		t.Fatalf("Open after a good sync: %v", err)
+	}
+
+	// Same name, different URL (as remove then add in the admin leaves it).
+	cfgPath := filepath.Join(e.dir, "config.toml")
+	body, err := os.ReadFile(cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(cfgPath, []byte(strings.Replace(string(body), "/work.ics", "/other.ics", 1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// Before any sync of the new feed: blocked, and reported as never synced.
+	if _, err := openAt(t, svc, "intro-call"); err == nil || !strings.Contains(err.Error(), "ics:work has never synced") {
+		t.Fatalf("Open after the feed was replaced err = %v", err)
+	}
+	if _, err := svc.Book(ctx, req("intro-call", call10, "a"), now); err == nil {
+		t.Fatal("booked against a replaced feed that has never synced")
+	}
+	states, _ := States(ctx, loadCfg(t, e.dir), e.st)
+	if len(states) != 1 || states[0].Status != StatusNeverSynced {
+		t.Fatalf("states = %+v", states)
+	}
+	// A failed first sync of the new feed still blocks, and drops the old feed's busy time.
+	if err := e.syncer().SyncOnce(ctx); err == nil {
+		t.Fatal("sync of the missing new feed succeeded")
+	}
+	if _, err := openAt(t, svc, "intro-call"); err == nil {
+		t.Fatal("Open after a failed first sync of the replaced feed succeeded")
+	}
+	if rows, _ := e.st.BusyOverlapping(ctx, []string{"ics:work"}, now, now.AddDate(0, 1, 0)); len(rows) != 0 {
+		t.Errorf("old feed's busy time kept: %v", rows)
+	}
+	// Once the new feed is read, its own busy time applies.
+	e.writeFeed(t, "other.ics", feed())
+	if err := e.syncer().SyncOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	open, err := openAt(t, svc, "intro-call")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := open[call9]; !ok {
+		t.Error("09:00 still closed by the old feed's event")
+	}
+	// The same URL again keeps its state across syncs.
+	if err := e.syncer().SyncOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if states, _ := States(ctx, loadCfg(t, e.dir), e.st); states[0].Status != StatusOK {
+		t.Errorf("state after resync = %+v", states[0])
 	}
 }

@@ -1,6 +1,8 @@
 package calendar
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -75,8 +77,8 @@ func TestWriteBackWindowEvent(t *testing.T) {
 	}
 	ev := e.google.Events("primary")[eventID(b)]
 	if ev.Start.DateTime != "2027-03-12T13:00:00Z" || ev.End.DateTime != "2027-03-12T15:00:00Z" ||
-		!strings.Contains(ev.Summary, "arrival 08:00 to 10:00") ||
-		!strings.Contains(ev.Description, "Arrival window 08:00 to 10:00 America/New_York. The job takes 1h.") {
+		!strings.Contains(ev.Summary, "arrival 8:00 AM to 10:00 AM") ||
+		!strings.Contains(ev.Description, "Arrival window 8:00 AM to 10:00 AM America/New_York. The job takes 1h.") {
 		t.Errorf("window event = %+v", ev)
 	}
 }
@@ -203,5 +205,55 @@ func TestOwnEventsNotBusyICS(t *testing.T) {
 	}
 	if _, ok := open[mustTime("2027-03-12T18:00:00Z")]; ok {
 		t.Error("13:00 window open over a feed event")
+	}
+}
+
+// Google shows a description as HTML. What the visitor typed must arrive
+// escaped, or "<ann@example.com>" is read as a tag and disappears and a
+// note can put markup on the owner's calendar.
+func TestWriteBackEscapesVisitorText(t *testing.T) {
+	e, svc := connected(t, googleTOML)
+	b, err := svc.Book(ctx, booking.Request{Type: "intro-call", Start: call9, Name: "Ann <b>Avery</b>", Email: "ann@example.com",
+		Note: `see <a href="https://evil.example">here</a> & call`}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ev := e.google.Events("primary")[eventID(b)]
+	for _, want := range []string{
+		"With: Ann &lt;b&gt;Avery&lt;/b&gt; &lt;ann@example.com&gt;",
+		"Note: see &lt;a href=&#34;https://evil.example&#34;&gt;here&lt;/a&gt; &amp; call",
+	} {
+		if !strings.Contains(ev.Description, want) {
+			t.Errorf("description missing %q:\n%s", want, ev.Description)
+		}
+	}
+	if strings.ContainsAny(ev.Description, "<>") {
+		t.Errorf("description has raw markup:\n%s", ev.Description)
+	}
+	// The title is plain text in Google and stays as typed.
+	if ev.Summary != "Intro call: Ann <b>Avery</b>" {
+		t.Errorf("summary = %q", ev.Summary)
+	}
+}
+
+// The arrival window in the title and description follows [business] time_format.
+func TestWriteBackWindowFollowsClockFormat(t *testing.T) {
+	e, svc := connected(t, googleTOML)
+	cfgPath := filepath.Join(e.dir, "config.toml")
+	body, err := os.ReadFile(cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body = []byte(strings.Replace(string(body), "[business]\n", "[business]\ntime_format = \"24h\"\n", 1))
+	if err := os.WriteFile(cfgPath, body, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	b, err := svc.Book(ctx, req("estimate-visit", visit8, "cal"), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ev := e.google.Events("primary")[eventID(b)]
+	if !strings.Contains(ev.Summary, "arrival 8:00 to 10:00") || !strings.Contains(ev.Description, "Arrival window 8:00 to 10:00 America/New_York") {
+		t.Errorf("24h window event = %q / %q", ev.Summary, ev.Description)
 	}
 }

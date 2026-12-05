@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -35,8 +36,25 @@ func secretFile(dataDir, name, file string) (string, error) {
 	if filepath.IsAbs(file) {
 		return "", fmt.Errorf("%s: must be relative to the data folder, like \"secrets/%s\"", key, name)
 	}
-	path := filepath.Join(dataDir, file)
-	info, err := os.Stat(path)
+	if !filepath.IsLocal(file) {
+		return "", fmt.Errorf("%s: must stay inside the data folder, like \"secrets/%s\"", key, name)
+	}
+	// Open through the data folder as a root: a symlink in the path that
+	// leads outside it is refused, where a check of the name alone is not.
+	root, err := os.OpenRoot(dataDir)
+	if err != nil {
+		return "", fmt.Errorf("%s: %v", key, err)
+	}
+	defer root.Close()
+	f, err := root.Open(file)
+	if err != nil {
+		if strings.Contains(err.Error(), "escapes") {
+			return "", fmt.Errorf("%s: %s leads outside the data folder", key, file)
+		}
+		return "", fmt.Errorf("%s: %v", key, err)
+	}
+	defer f.Close()
+	info, err := f.Stat()
 	if err != nil {
 		return "", fmt.Errorf("%s: %v", key, err)
 	}
@@ -46,7 +64,7 @@ func secretFile(dataDir, name, file string) (string, error) {
 	if info.Mode().Perm()&0o044 != 0 {
 		return "", fmt.Errorf("%s: %s is readable by group or others; run chmod 600 on it", key, file)
 	}
-	data, err := os.ReadFile(path)
+	data, err := io.ReadAll(io.LimitReader(f, 1<<20))
 	if err != nil {
 		return "", fmt.Errorf("%s: %v", key, err)
 	}

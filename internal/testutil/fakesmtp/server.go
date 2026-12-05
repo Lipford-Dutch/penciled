@@ -35,6 +35,9 @@ type Options struct {
 	ImplicitTLS   bool // when true, TLS starts immediately on accept
 	RefuseAuth    bool
 	RefuseData    bool
+	RefuseRcpt    string // an address refused at RCPT TO with 550
+	DropAfterRcpt bool   // close the connection right after refusing RefuseRcpt
+	RefuseRset    bool   // answer RSET with an error and stay inside the transaction
 	GreetingDelay time.Duration
 }
 
@@ -162,6 +165,7 @@ func (s *Server) serveConn(conn net.Conn) {
 
 	var from string
 	var to []string
+	inMail := false // between an accepted MAIL and the end of its transaction
 	for {
 		line, err := tp.ReadLine()
 		if err != nil {
@@ -195,10 +199,23 @@ func (s *Server) serveConn(conn net.Conn) {
 				continue
 			}
 		case "MAIL":
+			// As a real server does (RFC 5321 4.1.1.2): no MAIL inside a transaction.
+			if inMail {
+				_ = tp.PrintfLine("503 5.5.1 Error: nested MAIL command")
+				continue
+			}
 			from = extractAngleAddr(arg)
 			to = nil
+			inMail = true
 			_ = tp.PrintfLine("250 2.1.0 OK")
 		case "RCPT":
+			if rcpt := extractAngleAddr(arg); s.opts.RefuseRcpt != "" && rcpt == s.opts.RefuseRcpt {
+				_ = tp.PrintfLine("550 5.1.1 User unknown")
+				if s.opts.DropAfterRcpt {
+					return
+				}
+				continue
+			}
 			to = append(to, extractAngleAddr(arg))
 			_ = tp.PrintfLine("250 2.1.5 OK")
 		case "DATA":
@@ -217,9 +234,15 @@ func (s *Server) serveConn(conn net.Conn) {
 			}
 			from = ""
 			to = nil
+			inMail = false
 			_ = tp.PrintfLine("250 2.0.0 OK")
 		case "RSET":
+			if s.opts.RefuseRset {
+				_ = tp.PrintfLine("500 5.5.1 RSET not available")
+				continue
+			}
 			from, to = "", nil
+			inMail = false
 			_ = tp.PrintfLine("250 OK")
 		case "NOOP":
 			_ = tp.PrintfLine("250 OK")

@@ -1,7 +1,12 @@
 # penciled — Build Plan
 
-Status: **v1 feature-complete, pending the release review** (2026-12-03).
-**M8 in review**: release archives (`scripts/build-release.sh`,
+Status: **v1 feature-complete, release review under way** (2026-12-05).
+Round 1 of the review (Linux, main at 205a5f9), round 2 (macOS, PR #34) and
+the first run against a real Google account (#16) are done and their findings
+fixed on `fix/skeptic-round-1`. Still to do before a tag: re-run the two
+Google fixes (#31, #32) against a real account, and try first-run setup once
+in Docker.
+**M8 done**: release archives (`scripts/build-release.sh`,
 `.github/workflows/release.yml`, draft release on a `v*` tag), Dockerfile
 (distroless, non-root, `/data`, `HEALTHCHECK` via `penciled healthcheck`),
 `compose.yaml`, `deploy/penciled.service`, `docs/install.md`, the README for
@@ -13,8 +18,8 @@ finds none, and IANA zones embedded in the binary (`time/tzdata`).
 validation before write, stale-hash conflict detection), PBKDF2-SHA256 owner
 password (`secrets/admin-password`, `penciled admin password`), session cookies
 (`0007_admin.sql`), CSRF (`http.CrossOriginProtection` + session/pre-session
-tokens), per-IP and global sign-in rate limits, first-run `/admin/setup` (with
-optional `PENCILED_SETUP_CODE`), event types, business/service-area settings,
+tokens), per-IP and global sign-in rate limits, first-run `/admin/setup` (it
+always asks for a setup code: one printed in the log, or `PENCILED_SETUP_CODE`), event types, business/service-area settings,
 `[business] time_format` (`12h`/`24h`), calendars (ICS + Google web OAuth),
 SMTP mail settings and test send, bookings management, and the day sheet moved
 to `/admin/day` (old `/day/<secret>` removed). Before that: M6 service-business
@@ -227,7 +232,9 @@ GET  /<type>[?postal=<code>]        slot picker; a visit type asks for the posta
                                     first and shows the owner's message (200) outside
                                     the service area
 POST /<type>                        create a booking
-GET  /b/<token>                     booking page (cancel or reschedule)
+GET  /b/<token>                     booking page (cancel or reschedule); a booking has two
+                                    tokens, mailed as its cancel and reschedule links,
+                                    and either opens this page and may do both
 POST /b/<token>/cancel
 POST /b/<token>/reschedule
 GET  /healthz                       JSON; 200 ok or degraded, 503 unavailable (docs/operations.md)
@@ -322,9 +329,17 @@ Decided on 2026-11-28:
    first commit. The door is open to paid hosting or premium features later; the
    core stays MIT.
 
-Still open:
+Decided on 2026-12-05, after the first review round:
 
-7. **Visibility.** The repo is private until the maintainers publish it.
+7. **The clock is 12-hour by default** (`[business] time_format = "12h"`);
+   `"24h"` is the other choice.
+8. **Either of a booking's two links does both.** The cancel and reschedule
+   links open the same page, which offers both actions, so over HTTP either
+   token may cancel or reschedule. The CLI works by booking id.
+9. **Visibility.** The repo is public.
+10. **First-run setup always needs a code.** With no `PENCILED_SETUP_CODE`,
+    `penciled serve` makes one at each start and prints it in its log, so
+    only someone who can read the log can claim a new install.
 
 ## 10. Process
 

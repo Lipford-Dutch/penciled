@@ -485,5 +485,5 @@ binary. The component styles in the design system follow it. Load
 - Whether an owner can set their own accent color and logo for their booking
   pages. If so, the accent must be checked for contrast when it is set.
 - 12-hour or 24-hour times: resolved by `[business] time_format = "12h" | "24h"`
-  (default `"24h"`). Public pages, mail, the day sheet and the admin follow it.
+  (default `"12h"`). Public pages, mail, the day sheet and the admin follow it.
 - Whether teal is the accent for good.

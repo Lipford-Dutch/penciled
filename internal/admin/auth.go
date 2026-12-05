@@ -48,7 +48,7 @@ func (h *Handler) handleSignInGet(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) handleSignInPost(w http.ResponseWriter, r *http.Request) {
 	secure := h.secureCookies()
 	if err := r.ParseForm(); err != nil {
-		h.renderAuthError(w, http.StatusBadRequest, "Invalid form submission", "Please reload the page and try again.")
+		h.renderBadForm(w, err)
 		return
 	}
 	if !verifyPreCSRF(r, r.FormValue("csrf_token")) {
@@ -59,7 +59,7 @@ func (h *Handler) handleSignInPost(w http.ResponseWriter, r *http.Request) {
 	tok, _ := ensurePreCSRF(w, r, secure)
 
 	now := h.now()
-	if allowed, retryAfter := h.limiter.Allow(r.RemoteAddr, now); !allowed {
+	if allowed, retryAfter := h.limiter.Allow(clientKey(r), now); !allowed {
 		secs := int(math.Ceil(retryAfter.Seconds()))
 		if secs < 1 {
 			secs = 1
@@ -79,7 +79,7 @@ func (h *Handler) handleSignInPost(w http.ResponseWriter, r *http.Request) {
 		h.logf("admin: check password: %v", err)
 	}
 	if !ok {
-		h.limiter.RecordFailure(r.RemoteAddr, now)
+		h.limiter.RecordFailure(clientKey(r), now)
 		h.render(w, http.StatusUnauthorized, "signin.html", signInData{
 			Title:     "Sign in — penciled",
 			CSRFToken: tok,
@@ -133,7 +133,7 @@ func (h *Handler) handleSetupGet(w http.ResponseWriter, r *http.Request) {
 	d := setupData{
 		Title:        "Set up penciled",
 		CSRFToken:    tok,
-		NeedCode:     h.setupCode() != "",
+		NeedCode:     true,
 		BusinessName: "My Business",
 		TimeZone:     "America/New_York",
 		TypeName:     "Estimate visit",
@@ -156,7 +156,7 @@ func (h *Handler) handleSetupGet(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) handleSetupPost(w http.ResponseWriter, r *http.Request) {
 	secure := h.secureCookies()
 	if err := r.ParseForm(); err != nil {
-		h.renderAuthError(w, http.StatusBadRequest, "Invalid form submission", "Please reload the page and try again.")
+		h.renderBadForm(w, err)
 		return
 	}
 	if !verifyPreCSRF(r, r.FormValue("csrf_token")) {
@@ -168,7 +168,7 @@ func (h *Handler) handleSetupPost(w http.ResponseWriter, r *http.Request) {
 	d := setupData{
 		Title:        "Set up penciled",
 		CSRFToken:    tok,
-		NeedCode:     h.setupCode() != "",
+		NeedCode:     true,
 		BusinessName: strings.TrimSpace(r.FormValue("business_name")),
 		TimeZone:     strings.TrimSpace(r.FormValue("time_zone")),
 		TypeName:     strings.TrimSpace(r.FormValue("type_name")),
@@ -190,7 +190,7 @@ func (h *Handler) handleSetupPost(w http.ResponseWriter, r *http.Request) {
 	}
 
 	now := h.now()
-	if allowed, retryAfter := h.limiter.Allow(r.RemoteAddr, now); !allowed {
+	if allowed, retryAfter := h.limiter.Allow(clientKey(r), now); !allowed {
 		secs := int(math.Ceil(retryAfter.Seconds()))
 		if secs < 1 {
 			secs = 1
@@ -208,12 +208,13 @@ func (h *Handler) handleSetupPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if wantCode := h.setupCode(); wantCode != "" {
-		gotSum := sha256.Sum256([]byte(r.FormValue("setup_code")))
-		wantSum := sha256.Sum256([]byte(wantCode))
+	// Setup always needs the code: the owner's, or the one in the server log.
+	{
+		gotSum := sha256.Sum256([]byte(strings.TrimSpace(r.FormValue("setup_code"))))
+		wantSum := sha256.Sum256([]byte(h.setupCode()))
 		if subtle.ConstantTimeCompare(gotSum[:], wantSum[:]) != 1 {
-			h.limiter.RecordFailure(r.RemoteAddr, now)
-			fail(http.StatusForbidden, "The setup code does not match.")
+			h.limiter.RecordFailure(clientKey(r), now)
+			fail(http.StatusForbidden, "The setup code does not match. It is in the log penciled wrote when it started, on the line that mentions /admin/setup.")
 			return
 		}
 	}
@@ -237,7 +238,7 @@ func (h *Handler) handleSetupPost(w http.ResponseWriter, r *http.Request) {
 	cfg.Business.Name = d.BusinessName
 	cfg.Business.TimeZone = d.TimeZone
 	if cfg.Business.TimeFormat == "" {
-		cfg.Business.TimeFormat = config.TimeFormat24h
+		cfg.Business.TimeFormat = config.TimeFormat12h
 	}
 	if err := config.ValidateConfig(h.svc.DataDir, cfg); err != nil {
 		fail(http.StatusBadRequest, err.Error())
@@ -252,10 +253,8 @@ func (h *Handler) handleSetupPost(w http.ResponseWriter, r *http.Request) {
 			fail(http.StatusBadRequest, "First event type length: enter a whole number of minutes or hours, like 30m, 1h or 1h30m.")
 			return
 		}
-		slug := config.Slugify(d.TypeName)
-		if slug == "" || config.IsReservedSlug(slug) {
-			slug = config.UniqueSlug(h.svc.DataDir, d.TypeName)
-		}
+		// The same bounded, never-reserved slug the event types page makes.
+		slug := config.UniqueSlug(h.svc.DataDir, d.TypeName)
 		existingHash, _ = config.EventTypeHash(h.svc.DataDir, slug)
 		firstET = &config.EventType{
 			Slug:          slug,

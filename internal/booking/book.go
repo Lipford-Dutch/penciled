@@ -186,7 +186,7 @@ func validate(req Request) (Booking, error) {
 		Name:     strings.TrimSpace(req.Name),
 		Email:    strings.TrimSpace(req.Email),
 		TimeZone: strings.TrimSpace(req.TimeZone),
-		Note:     strings.TrimSpace(req.Note),
+		Note:     cleanNote(req.Note),
 	}
 	if b.Name == "" {
 		return b, &ValidationError{Field: "name", Msg: "must not be empty"}
@@ -213,6 +213,22 @@ func validate(req Request) (Booking, error) {
 		return b, &ValidationError{Field: "start", Msg: "must be set"}
 	}
 	return b, nil
+}
+
+// cleanNote makes a visitor's note safe to store and send on: line endings
+// become "\n" (a browser submits a textarea with "\r\n", and a carriage
+// return cannot go into a calendar invite), other control characters are
+// dropped, and the ends are trimmed.
+func cleanNote(s string) string {
+	s = strings.ReplaceAll(s, "\r\n", "\n")
+	s = strings.ReplaceAll(s, "\r", "\n")
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) && r != '\n' && r != '\t' {
+			return -1
+		}
+		return r
+	}, s)
+	return strings.TrimSpace(s)
 }
 
 // newToken returns 32 random bytes as unpadded URL-safe base64.

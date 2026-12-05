@@ -32,7 +32,10 @@ for t in "$host" "$cross"; do
     exit 1
   }
   got="$(tar -tzf "$rel/$name" | LC_ALL=C sort | tr '\n' ' ')"
-  if [ "$got" != "LICENSE README.md THIRD_PARTY_NOTICES.md penciled " ]; then
+  # Linux archives also carry the systemd unit docs/install.md installs.
+  want="LICENSE README.md THIRD_PARTY_NOTICES.md penciled "
+  case "$t" in linux/*) want="${want}penciled.service " ;; esac
+  if [ "$got" != "$want" ]; then
     echo "accept: $name holds '$got'" >&2
     exit 1
   fi

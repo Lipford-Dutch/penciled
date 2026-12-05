@@ -160,6 +160,7 @@ func TestConcurrentSetupOnlyOneSucceeds(t *testing.T) {
 			defer wg.Done()
 			form := url.Values{
 				"csrf_token":       {tok},
+				"setup_code":       {testSetupCode},
 				"password":         {"concurrent-owner-pass-123"},
 				"password_confirm": {"concurrent-owner-pass-123"},
 				"business_name":    {"Concurrent Shop"},

@@ -15,7 +15,7 @@ func FormatConfig(cfg *Config) []byte {
 	b.WriteString("[business]\n")
 	fmt.Fprintf(&b, "name = %s\n", tomlString(cfg.Business.Name))
 	fmt.Fprintf(&b, "time_zone = %s\n", tomlString(cfg.Business.TimeZone))
-	if cfg.Business.TimeFormat != "" && cfg.Business.TimeFormat != TimeFormat24h {
+	if cfg.Business.TimeFormat != "" && cfg.Business.TimeFormat != TimeFormat12h {
 		fmt.Fprintf(&b, "time_format = %s\n", tomlString(cfg.Business.TimeFormat))
 	}
 

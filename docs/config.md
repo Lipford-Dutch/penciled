@@ -17,14 +17,14 @@ Run `penciled init <dir>` to create a starter folder with samples, and `penciled
 [business]
 name = "Fixture Plumbing & Heating"
 time_zone = "America/New_York"
-time_format = "24h"
+time_format = "12h"
 ```
 
 | Key | Required | Description |
 |---|---|---|
 | `business.name` | yes | Display name for the business or owner. |
 | `business.time_zone` | yes | Default IANA time zone (for example `America/New_York`, `Europe/London`, `UTC`). `"Local"` is rejected. |
-| `business.time_format` | no | `"24h"` (default, e.g. `13:30`) or `"12h"` (e.g. `1:30 PM`). Used on public pages, mail, the day sheet (`penciled day` text output and `/admin/day`) and the admin. Other CLI text output stays 24-hour, and `--json` output is unaffected. |
+| `business.time_format` | no | `"12h"` (default, e.g. `1:30 PM`) or `"24h"` (e.g. `13:30`). Used on public pages, mail, the day sheet (`penciled day` text output and `/admin/day`) and the admin. Other CLI text output stays 24-hour, and `--json` output is unaffected. |
 
 ### `[server]` (optional)
 
@@ -56,7 +56,7 @@ counts as unset.
 | `PENCILED_DATA` | The data folder, when `--data` is not given. Default `./data`. |
 | `PENCILED_ADDR` | Listen address, over `server.addr`. The container image sets `0.0.0.0:8080`. |
 | `PENCILED_BASE_URL` | Public address, over `server.base_url`. |
-| `PENCILED_SETUP_CODE` | While no owner password exists, `/admin/setup` asks for this code. See [admin.md](admin.md). |
+| `PENCILED_SETUP_CODE` | While no owner password exists, `/admin/setup` asks for a setup code: this one if set, otherwise one `penciled serve` makes at each start and prints in its log. See [admin.md](admin.md). |
 | any name in `*_env` | A secret named by a `<name>_env` key (see [Secrets](#secrets)). |
 
 ### `[calendar]` (optional)
@@ -110,6 +110,10 @@ How busy time is read:
   takes two jobs would close after its first booking.
 - A feed is read with a 30 second timeout, at most 5 redirects and at most
   10 MB.
+- A feed is known by its name and its address together. Change a feed's
+  `url`, or remove a feed and add another under the same name, and it counts
+  as never read until the new address has been read once: what the old
+  address said is dropped.
 
 When a calendar can't be read, penciled keeps the busy time it last read and
 records the error. **It never opens times because a calendar failed.** A
@@ -154,7 +158,7 @@ minutes = 45
 | Key | Required | Default | Description |
 |---|---|---|---|
 | `service_area.postal_codes` | no | `[]` | Codes or prefixes served. `"321"` covers every code starting `321`. Empty or absent means no limit. |
-| `service_area.outside_message` | no | "We do not travel to your area yet. Please get in touch with us directly." | What a visitor outside the area is told, on the page and by `penciled book`. One line, at most 500 characters. |
+| `service_area.outside_message` | no | "We do not travel to your area yet. Please get in touch with us directly." | What a visitor outside the area is told, on the page and by `penciled book`. At most 500 characters. |
 | `service_area.zones[].name` | yes | — | A short unique name matching `[a-z0-9][a-z0-9-]*`. |
 | `service_area.zones[].postal_codes` | yes | — | Codes or prefixes in the zone. A code or prefix belongs to one zone only; when prefixes of different zones match, the longest wins. A code in no zone is still served if `postal_codes` covers it; travel to it uses the flat `travel_buffer`. |
 | `service_area.travel[].from`, `to` | yes | — | Two zone names. One row covers both directions. |
@@ -171,7 +175,7 @@ the value itself. They take a key pair, and exactly one of the two must be set:
 
 | Key | Meaning |
 |---|---|
-| `<name>_file` | Path relative to the data folder, conventionally `secrets/<name>`. The file must not be readable by group or others (`chmod 600`). Trailing line breaks are ignored. |
+| `<name>_file` | Path relative to the data folder, conventionally `secrets/<name>`. It must stay inside the data folder (an absolute path, one with `..`, or a symlink that leads out of the folder is refused). The file must not be readable by group or others (`chmod 600`). Trailing line breaks are ignored. |
 | `<name>_env` | The name of an environment variable holding the value. |
 
 ```toml

@@ -166,7 +166,7 @@ func TestPickerExactWindowAndZone(t *testing.T) {
 		"Friday, March 12, 2027",
 		"Times are shown in America/New_York.",
 		`value="2027-03-12T14:00:00Z"`,
-		">9:00<",
+		">9:00 AM<",
 		`#slots"`,
 	} {
 		if !strings.Contains(body, want) {
@@ -183,7 +183,7 @@ func TestPickerExactWindowAndZone(t *testing.T) {
 	for _, want := range []string{
 		"Times are shown in Europe/London.",
 		`value="2027-03-12T14:00:00Z"`,
-		">14:00<",
+		">2:00 PM<",
 	} {
 		if !strings.Contains(bodyLon, want) {
 			t.Errorf("London picker missing %q", want)
@@ -213,8 +213,8 @@ func TestPickerExactWindowAndZone(t *testing.T) {
 		t.Fatalf("GET /estimate-visit status = %d", recWin.Code)
 	}
 	winBody := recWin.Body.String()
-	if !strings.Contains(winBody, "8:00 to 10:00") || !strings.Contains(winBody, "2 spots left") {
-		t.Errorf("window picker missing open 8:00 to 10:00 window")
+	if !strings.Contains(winBody, "8:00 AM to 10:00 AM") || !strings.Contains(winBody, "2 spots left") {
+		t.Errorf("window picker missing open 8:00 AM to 10:00 AM window")
 	}
 	if strings.Contains(winBody, "13:00 to 15:00") {
 		t.Errorf("window picker should hide full 13:00 to 15:00 window")

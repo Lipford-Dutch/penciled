@@ -14,6 +14,9 @@ import (
 	"sync"
 	"time"
 
+	"crypto/rand"
+	"encoding/base32"
+	"errors"
 	"github.com/Lipford-Dutch/penciled/internal/booking"
 	"github.com/Lipford-Dutch/penciled/internal/calendar"
 	"github.com/Lipford-Dutch/penciled/internal/config"
@@ -35,7 +38,11 @@ type Options struct {
 	Logf            func(format string, args ...any)
 	Assets          Assets
 	GoogleEndpoints calendar.Endpoints
-	SetupCode       func() string // defaults to os.Getenv("PENCILED_SETUP_CODE")
+	// SetupCode is the code first-run setup asks for; nil means the
+	// PENCILED_SETUP_CODE environment variable. Whenever it gives "", a code
+	// made at start (see Handler.SetupCode) is asked for instead: setup is
+	// never open without one.
+	SetupCode func() string
 }
 
 // RouteInfo describes one registered admin route for testing.
@@ -82,9 +89,19 @@ func New(svc *booking.Service, opts Options) (*Handler, error) {
 	if logf == nil {
 		logf = log.Printf
 	}
-	setupCode := opts.SetupCode
-	if setupCode == nil {
-		setupCode = func() string { return os.Getenv("PENCILED_SETUP_CODE") }
+	ownerCode := opts.SetupCode
+	if ownerCode == nil {
+		ownerCode = func() string { return os.Getenv("PENCILED_SETUP_CODE") }
+	}
+	generated, err := newSetupCode()
+	if err != nil {
+		return nil, err
+	}
+	setupCode := func() string {
+		if c := strings.TrimSpace(ownerCode()); c != "" {
+			return c
+		}
+		return generated
 	}
 	h := &Handler{
 		svc:         svc,
@@ -200,6 +217,23 @@ func (h *Handler) registerRoutes() {
 	h.addRoute("GET", "/admin/day", false, h.handleDaySheetGet)
 }
 
+// SetupCode is the code /admin/setup asks for while no owner password
+// exists: the owner's own (PENCILED_SETUP_CODE) when set, otherwise one made
+// when the handler was created, which `penciled serve` prints in its log.
+// Whoever can read the log, and nobody else, can then claim a new install.
+func (h *Handler) SetupCode() string { return h.setupCode() }
+
+// newSetupCode returns 80 random bits as four groups of four letters and
+// digits, like "k3td-9xwq-4hmn-p7ra": short enough to type from a log line.
+func newSetupCode() (string, error) {
+	buf := make([]byte, 10)
+	if _, err := rand.Read(buf); err != nil {
+		return "", err
+	}
+	s := strings.ToLower(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(buf))
+	return s[0:4] + "-" + s[4:8] + "-" + s[8:12] + "-" + s[12:16], nil
+}
+
 // RegisteredRoutes returns every route registered on the admin handler.
 func (h *Handler) RegisteredRoutes() []RouteInfo {
 	out := make([]RouteInfo, len(h.routes))
@@ -207,10 +241,29 @@ func (h *Handler) RegisteredRoutes() []RouteInfo {
 	return out
 }
 
+// maxFormBody caps the body of any admin request (1 MB; the largest real
+// form is a long list of postal codes).
+const maxFormBody = 1 << 20
+
+// renderBadForm answers a form that could not be read: 413 with a plain
+// sentence when it was over maxFormBody, 400 otherwise.
+func (h *Handler) renderBadForm(w http.ResponseWriter, err error) {
+	var tooBig *http.MaxBytesError
+	if errors.As(err, &tooBig) {
+		h.renderAuthError(w, http.StatusRequestEntityTooLarge, "That form is too large", "Nothing was saved. Go back, shorten what you entered and try again.")
+		return
+	}
+	h.renderAuthError(w, http.StatusBadRequest, "Invalid form submission", "Please reload the page and try again.")
+}
+
 // ServeHTTP enforces headers, cross-origin protection, setup/auth gates and CSRF.
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Robots-Tag", "noindex, nofollow")
+	// Every admin form is small; sign-in and setup are open to anyone.
+	if r.Body != nil {
+		r.Body = http.MaxBytesReader(w, r.Body, maxFormBody)
+	}
 	h.protected.ServeHTTP(w, r)
 }
 
@@ -255,7 +308,7 @@ func (h *Handler) dispatch(w http.ResponseWriter, r *http.Request) {
 	// Every authenticated POST must carry a valid session-bound CSRF token.
 	if r.Method == http.MethodPost {
 		if err := r.ParseForm(); err != nil {
-			h.renderAuthError(w, http.StatusBadRequest, "Invalid form submission", "Please reload the page and try again.")
+			h.renderBadForm(w, err)
 			return
 		}
 		if !verifySessionCSRF(sessToken, r.FormValue("csrf_token")) {

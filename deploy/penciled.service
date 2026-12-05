@@ -5,7 +5,7 @@
 #   install -m 644 penciled.service /etc/systemd/system/penciled.service
 #   systemctl daemon-reload
 #   systemctl enable --now penciled
-#   journalctl -u penciled -f        # the log; it says where setup is open
+#   journalctl -u penciled -f        # the log; it has the setup code /admin/setup asks for
 #
 # The data folder is /var/lib/penciled, created by systemd and owned by the
 # penciled user. To use the CLI on it, run it as that user:

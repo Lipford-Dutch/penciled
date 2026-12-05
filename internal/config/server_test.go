@@ -80,8 +80,19 @@ func TestSecret(t *testing.T) {
 		{"secrets/empty", "", "is empty"},
 		{"secrets", "", "not a regular file"},
 		{filepath.Join(dir, "secrets", "smtp_password"), "", "must be relative"},
+		{"../outside_secret", "", "must stay inside the data folder"},
+		{"secrets/../../outside_secret", "", "must stay inside the data folder"},
 		{"", "PENCILED_TEST_UNSET", "is not set"},
 	}
+	// A symlink inside secrets/ that leads out of the data folder is refused too.
+	outside := filepath.Join(t.TempDir(), "outside_secret")
+	if err := os.WriteFile(outside, []byte("outside\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(dir, "secrets", "link")); err != nil {
+		t.Fatal(err)
+	}
+	bad = append(bad, struct{ file, env, want string }{"secrets/link", "", "leads outside the data folder"})
 	for _, b := range bad {
 		if _, err := Secret(dir, "smtp_password", b.file, b.env); err == nil || !strings.Contains(err.Error(), b.want) {
 			t.Errorf("Secret(%q, %q) err = %v, want %q", b.file, b.env, err, b.want)

@@ -64,8 +64,16 @@ for target in $targets; do
   cp "$root/LICENSE" "$root/README.md" "$root/THIRD_PARTY_NOTICES.md" "$dir/"
   chmod 755 "$dir/penciled"
   chmod 644 "$dir/LICENSE" "$dir/README.md" "$dir/THIRD_PARTY_NOTICES.md"
-  # shellcheck disable=SC2086 # tar_owner is a list of flags
-  tar $tar_owner -czf "$outdir/$name.tar.gz" -C "$dir" penciled LICENSE README.md THIRD_PARTY_NOTICES.md
+  files="penciled LICENSE README.md THIRD_PARTY_NOTICES.md"
+  # The systemd unit goes in the Linux archives, where docs/install.md
+  # installs it from.
+  if [ "$goos" = linux ]; then
+    cp "$root/deploy/penciled.service" "$dir/"
+    chmod 644 "$dir/penciled.service"
+    files="$files penciled.service"
+  fi
+  # shellcheck disable=SC2086 # tar_owner and files are lists
+  tar $tar_owner -czf "$outdir/$name.tar.gz" -C "$dir" $files
   archives="$archives $name.tar.gz"
 done
 

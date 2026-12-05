@@ -14,6 +14,7 @@ What penciled does with the access:
   marked *Free*, events you declined and cancelled events don't count.
 - Creates an event on the calendar named by `write` for each booking, moves it
   when the booking is rescheduled and deletes it when the booking is cancelled.
+  The event's description has the visitor's name, email address and note.
 - Lists your calendars once, right after you sign in, so you can see their ids.
 
 It never invites the visitor through Google; booking mail is penciled's job.
@@ -149,8 +150,23 @@ shared team calendar `abc123@group.calendar.google.com`.
 The sign-in is saved in `data/secrets/google-token.json` (readable only by
 you). It is never printed, logged, or put in the config file or the database.
 
-If penciled runs on a server without a browser, run `connect google` on your
-own computer against a copy of the data folder. Then copy
+If your browser is on a different computer from the one running
+`penciled connect google` (you are signed in to the server over SSH, say),
+use `--no-browser`, open the printed address in your own browser and allow
+access. The browser then fails to load a page whose address starts
+`http://127.0.0.1:<port>/?state=...&code=...`; that is expected, because
+that address is on the server. Copy the whole address from the address bar
+and, within five minutes, fetch it on the server in a second terminal:
+
+```sh
+curl 'http://127.0.0.1:<port>/?state=...&code=...'
+```
+
+It answers "penciled: signed in" and the waiting `connect google` finishes.
+Treat that address like a password until you have used it; it works once.
+
+If penciled runs on a server without a browser, you can instead run
+`connect google` on your own computer against a copy of the data folder. Then copy
 `secrets/google-token.json` to the server with the same permissions (`chmod
 600`), owned by the user penciled runs as. Use `--no-browser` to print the
 address only. In a container, use option 1 instead.
@@ -169,7 +185,8 @@ reads your calendars again every `refresh` (15 minutes unless you change it).
 ## When something goes wrong
 
 - **"Google sign-in has expired; run `penciled connect google`"**: Google
-  stopped accepting the saved sign-in. Common causes: the app is still in
+  stopped accepting the saved sign-in. `penciled sync`, `penciled check` and
+  `/healthz` all say so, and penciled keeps the busy time it last read. Common causes: the app is still in
   *Testing* status (see Option B, step 6), you removed penciled's access in
   your Google account, or you changed your password. Run
   `penciled connect google` again.
@@ -241,6 +258,15 @@ here no longer matches what you see.
   characters, unique per calendar): the `id` field of the Events resource,
   <https://developers.google.com/workspace/calendar/api/v3/reference/events>.
 
+Confirmed against a real Google account on 2026-12-05 (issue #16): Personal
+mode was offered and gave a Desktop app client; `penciled connect google`
+signed in with no unverified-app screen and listed the calendars; a busy
+event closed its slots and marking it *Free* reopened them; a booking, a
+reschedule and a cancellation each showed on the calendar; and removing
+penciled at <https://myaccount.google.com/permissions> gave the "sign-in has
+expired" state. Google lists the app there under the project's name
+(`personal-mode-app` by default), not as "penciled".
+
 Not confirmed:
 
 - Whether Google classes `calendar.events` and
@@ -250,7 +276,8 @@ Not confirmed:
 - That Personal mode is offered to every account, or whether Personal mode's
   onboarding flow offers a **Web application** client in addition to **Desktop
   app**. The help pages describe Personal mode without confirming every client
-  type available on every account. This guide could not be tried with a real
-  Google account; the maintainers will confirm it before release.
+  type available on every account. The run above used a Desktop app client
+  and the command line; the **Connect Google Calendar** button in the admin
+  (a Web application client) has only been tried against the local fake.
 - The exact menu names in the Cloud Console, which Google renames from time
   to time.

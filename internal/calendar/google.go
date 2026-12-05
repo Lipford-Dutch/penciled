@@ -53,6 +53,9 @@ func OAuthConfig(g *config.Google, secret string, ep Endpoints, redirect string)
 type Google struct {
 	api    string
 	client *http.Client
+	// fresh returns a client that gets a new access token from the stored
+	// refresh token before its first request.
+	fresh func() *http.Client
 }
 
 // OpenGoogle signs in with the stored token, refreshing it (and saving the
@@ -68,13 +71,19 @@ func OpenGoogle(dataDir string, g *config.Google, ep Endpoints) (*Google, error)
 	}
 	base := &http.Client{Timeout: googleTimeout}
 	ctx := context.WithValue(context.Background(), oauth2.HTTPClient, base)
-	src := &savingSource{src: OAuthConfig(g, secret, ep, "").TokenSource(ctx, tok), dataDir: dataDir, last: tok.AccessToken}
-	return &Google{
-		api: ep.APIBase,
-		client: &http.Client{
+	conf := OAuthConfig(g, secret, ep, "")
+	client := func(tok *oauth2.Token) *http.Client {
+		src := &savingSource{src: conf.TokenSource(ctx, tok), dataDir: dataDir, last: tok.AccessToken}
+		return &http.Client{
 			Timeout:   googleTimeout,
 			Transport: &oauth2.Transport{Source: oauth2.ReuseTokenSource(nil, src)},
-		},
+		}
+	}
+	return &Google{
+		api:    ep.APIBase,
+		client: client(tok),
+		// Without an access token the source must refresh first.
+		fresh: func() *http.Client { return client(&oauth2.Token{RefreshToken: tok.RefreshToken}) },
 	}, nil
 }
 
@@ -107,7 +116,25 @@ func statusIs(err error, codes ...int) bool {
 
 // do sends one request to path (below the API root) and decodes a JSON
 // answer into out when out is not nil.
+//
+// Google answers 401 when the access token is no longer good, which is how
+// access removed by the owner shows while the stored access token has not
+// yet run out. The call is then tried once more with a new access token; if
+// the refresh token is refused, or the answer is 401 again, the owner has to
+// sign in again and the error is ErrSignInExpired.
 func (g *Google) do(ctx context.Context, method, path string, q url.Values, in, out any) error {
+	err := g.send(ctx, method, path, q, in, out)
+	if !statusIs(err, http.StatusUnauthorized) || g.fresh == nil {
+		return err
+	}
+	g.client = g.fresh()
+	if err = g.send(ctx, method, path, q, in, out); statusIs(err, http.StatusUnauthorized) {
+		return ErrSignInExpired
+	}
+	return err
+}
+
+func (g *Google) send(ctx context.Context, method, path string, q url.Values, in, out any) error {
 	var body io.Reader
 	if in != nil {
 		data, err := json.Marshal(in)
