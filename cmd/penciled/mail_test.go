@@ -158,7 +158,7 @@ func TestServeHTTPBookingSendsMail(t *testing.T) {
 	defer closeSvc()
 
 	pinned := time.Date(2027, 3, 1, 12, 0, 0, 0, time.UTC)
-	handler, err := newWebServer(svc, web.Options{
+	handler, _, err := newWebServer(svc, web.Options{
 		Now:  func() time.Time { return pinned },
 		Logf: func(string, ...any) {},
 	})

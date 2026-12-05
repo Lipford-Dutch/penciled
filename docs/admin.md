@@ -10,16 +10,32 @@ When you start `penciled serve` on a fresh data folder with no owner password
 yet, every `/admin` address redirects to `/admin/setup`. The setup page walks
 through:
 
+0. Entering the setup code from penciled's log (see below).
 1. Creating your owner password (at least 12 characters).
 2. Setting your business name and default time zone.
 3. Creating your first event type (defaulting to an arrival-window visit).
 
 Once the owner password is saved, `/admin/setup` is permanently closed (404).
 
-### Protecting setup on a public server
+### The setup code
 
-If you expose penciled to the internet before completing setup, set
-`PENCILED_SETUP_CODE` in the environment before starting `penciled serve`:
+The setup page asks for a setup code before it accepts a password, so that
+a stranger who finds a new install before you do cannot make themselves its
+owner. While no password exists, penciled makes a new code each time it
+starts and prints it in its log:
+
+```
+penciled: admin setup is open at /admin/setup; setup code: k3td-9xwq-4hmn-p7ra
+```
+
+Read it where the log goes: the terminal you started `penciled serve` in,
+`docker compose logs` or `journalctl -u penciled`. Only someone who can read
+that log can finish setup. After five wrong codes from one address, setup
+waits 15 minutes.
+
+To choose the code yourself, set `PENCILED_SETUP_CODE` in the environment
+before starting `penciled serve`; penciled then asks for yours and does not
+print it:
 
 ```bash
 PENCILED_SETUP_CODE="pick-a-long-one-time-code" penciled serve
@@ -29,9 +45,8 @@ With Docker Compose put `PENCILED_SETUP_CODE=...` in a `.env` file beside
 `compose.yaml`; with systemd add it with `systemctl edit penciled`. See
 [install.md](install.md#9-put-it-on-the-internet).
 
-The setup page will then require that code before accepting a password. You can
-also skip the browser setup altogether by setting the password from the command
-line first:
+You can also skip the browser setup altogether by setting the password from
+the command line first:
 
 ```bash
 penciled admin password

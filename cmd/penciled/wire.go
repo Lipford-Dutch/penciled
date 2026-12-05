@@ -36,10 +36,10 @@ func openService(ctx context.Context, dataDir string, stderr io.Writer) (*bookin
 }
 
 // newWebServer builds the public HTTP handler, mounts /admin and registers any health checks.
-func newWebServer(svc *booking.Service, opts web.Options) (*web.Server, error) {
+func newWebServer(svc *booking.Service, opts web.Options) (*web.Server, *admin.Handler, error) {
 	srv, err := web.New(svc, opts)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	adm, err := admin.New(svc, admin.Options{
 		Now:             opts.Now,
@@ -48,9 +48,9 @@ func newWebServer(svc *booking.Service, opts web.Options) (*web.Server, error) {
 		GoogleEndpoints: googleEndpoints,
 	})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	srv.MountAdmin(adm)
 	registerCalendarChecks(srv, svc, opts.Now) // calendar sources and write-back
-	return srv, nil
+	return srv, adm, nil
 }

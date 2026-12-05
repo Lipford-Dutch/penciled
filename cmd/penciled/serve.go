@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -103,7 +104,7 @@ func serve(ctx context.Context, addrFlag, dataDir string, nowFn func() time.Time
 	stopCalendars := startCalendars(ctx, svc, nowFn, logf)
 	defer stopCalendars()
 
-	handler, err := newWebServer(svc, web.Options{
+	handler, adm, err := newWebServer(svc, web.Options{
 		Now:  nowFn,
 		Logf: logf,
 	})
@@ -125,10 +126,12 @@ func serve(ctx context.Context, addrFlag, dataDir string, nowFn func() time.Time
 
 	fmt.Fprintf(stderr, "penciled: listening on http://%s\n", ln.Addr().String())
 	if !admin.HasPassword(dir) {
-		if os.Getenv("PENCILED_SETUP_CODE") != "" {
+		// Setup always asks for a code. The owner's own is not repeated here;
+		// one penciled made is shown, since this log is the only place it is.
+		if strings.TrimSpace(os.Getenv("PENCILED_SETUP_CODE")) != "" {
 			fmt.Fprintf(stderr, "penciled: admin setup is open at /admin/setup and requires PENCILED_SETUP_CODE\n")
 		} else {
-			fmt.Fprintf(stderr, "penciled: admin setup is open at /admin/setup (set PENCILED_SETUP_CODE or run 'penciled admin password' to lock it)\n")
+			fmt.Fprintf(stderr, "penciled: admin setup is open at /admin/setup; setup code: %s\n", adm.SetupCode())
 		}
 	}
 	if onReady != nil {

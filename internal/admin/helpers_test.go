@@ -20,6 +20,9 @@ import (
 	"github.com/Lipford-Dutch/penciled/internal/web"
 )
 
+// testSetupCode stands for PENCILED_SETUP_CODE in tests that do not set their own.
+const testSetupCode = "test-setup-code-1234"
+
 type testEnv struct {
 	dir     string
 	st      *store.Store
@@ -56,9 +59,10 @@ func newTestEnvWithGoogle(t *testing.T, withPassword bool, ep calendar.Endpoints
 	t.Cleanup(func() { st.Close() })
 
 	env := &testEnv{
-		dir: dir,
-		st:  st,
-		now: time.Date(2027, 3, 1, 12, 0, 0, 0, time.UTC),
+		dir:  dir,
+		st:   st,
+		now:  time.Date(2027, 3, 1, 12, 0, 0, 0, time.UTC),
+		code: testSetupCode,
 	}
 	logf := func(format string, args ...any) {
 		e := fmt.Sprintf(format, args...)
@@ -137,7 +141,12 @@ func (e *testEnv) get(path string) *httptest.ResponseRecorder {
 	return e.do(req)
 }
 
+// postForm posts vals. A setup form that sets a password and names no setup
+// code is given the env's, as an owner who read it would type it.
 func (e *testEnv) postForm(path string, vals url.Values) *httptest.ResponseRecorder {
+	if path == "/admin/setup" && vals.Has("password") && !vals.Has("setup_code") {
+		vals.Set("setup_code", e.adm.SetupCode())
+	}
 	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(vals.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	return e.do(req)

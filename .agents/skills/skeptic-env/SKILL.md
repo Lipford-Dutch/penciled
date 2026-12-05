@@ -72,7 +72,8 @@ an older schema; every doc command from a fresh shell on this box.
   without `PENCILED_SETUP_CODE`; every `/admin` route without a session; CSRF
   on every POST (missing, stale, cross-origin); session after
   `penciled admin password`; sign-in rate limits and what resets them; cookie
-  flags behind a proxy and on plain HTTP; two tabs saving the same file
+  flags behind a proxy and on plain HTTP; the setup code guessed, replayed
+  after a restart, or leaked into a page, header or error; two tabs saving the same file
   (stale hash); an event-type slug with `..` or a slash; a file edited by
   hand while the admin has it open; the Google OAuth callback with a wrong
   state.
@@ -100,9 +101,10 @@ an older schema; every doc command from a fresh shell on this box.
 - A calendar that fails keeps its last busy time; one that has never synced
   blocks every slot. That is intended, not a bug.
 - penciled's own calendar events never count as busy time.
-- First-run `/admin/setup` is open until a password is set, by decision;
-  `PENCILED_SETUP_CODE` is the optional lock. Report what an attacker can do
-  with that window, not the fact of it.
+- First-run `/admin/setup` always asks for a setup code: `PENCILED_SETUP_CODE`
+  when set, otherwise one made at each start and printed once in the serve
+  log. The code in the log is intended. Attack every way to finish setup
+  without it.
 - The default clock is 12-hour (`[business] time_format`); CLI text other than `day` stays 24-hour.
 - Either of a booking's two tokens may cancel or reschedule over HTTP, by decision (PLAN §9).
 - The sign-in rate limit trusts the last `X-Forwarded-For` entry only when the peer is loopback or private.

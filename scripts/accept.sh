@@ -635,8 +635,44 @@ jar="$scratch/admin.cookies"
 curl -sf -c "$jar" -b "$jar" "$web_url/admin/setup" > "$scratch/setup.html"
 csrf="$(sed -n 's/.*name="csrf_token" value="\([^"]*\)".*/\1/p' "$scratch/setup.html" | head -1)"
 adm_pw="accept-owner-password-123"
+
+# Setup asks for the code serve printed in its log. Without it, or with a
+# guess, nothing is saved.
+setup_code=""
+i=0
+while [ -z "$setup_code" ] && [ "$i" -lt 50 ]; do
+  setup_code="$(sed -n 's/.*admin setup is open at \/admin\/setup; setup code: \([a-z2-7-]*\).*/\1/p' "$scratch/adm-serve.err" | head -1)"
+  if [ -z "$setup_code" ]; then
+    sleep 0.1
+    i=$((i + 1))
+  fi
+done
+if [ -z "$setup_code" ]; then
+  echo "accept: serve did not print a setup code:" >&2
+  cat "$scratch/adm-serve.err" >&2
+  exit 1
+fi
+for guess in "" "aaaa-aaaa-aaaa-aaaa"; do
+  code="$(curl -s -o /dev/null -c "$jar" -b "$jar" -w '%{http_code}' \
+    --data-urlencode "csrf_token=$csrf" \
+    --data-urlencode "setup_code=$guess" \
+    --data-urlencode "password=$adm_pw" \
+    --data-urlencode "password_confirm=$adm_pw" \
+    --data-urlencode "business_name=Accept Plumbing" \
+    --data-urlencode "time_zone=America/New_York" \
+    --data-urlencode "type_name=Estimate visit" \
+    --data-urlencode "type_kind=window" \
+    --data-urlencode "type_length=1h" \
+    "$web_url/admin/setup")"
+  if [ "$code" != "403" ] || [ -e "$adm_data/secrets/admin-password" ]; then
+    echo "accept: POST /admin/setup with setup code '$guess': status=$code, want 403 and no password saved" >&2
+    exit 1
+  fi
+done
+
 code="$(curl -s -o /dev/null -c "$jar" -b "$jar" -w '%{http_code}' \
   --data-urlencode "csrf_token=$csrf" \
+  --data-urlencode "setup_code=$setup_code" \
   --data-urlencode "password=$adm_pw" \
   --data-urlencode "password_confirm=$adm_pw" \
   --data-urlencode "business_name=Accept Plumbing" \

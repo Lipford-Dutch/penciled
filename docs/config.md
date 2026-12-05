@@ -56,7 +56,7 @@ counts as unset.
 | `PENCILED_DATA` | The data folder, when `--data` is not given. Default `./data`. |
 | `PENCILED_ADDR` | Listen address, over `server.addr`. The container image sets `0.0.0.0:8080`. |
 | `PENCILED_BASE_URL` | Public address, over `server.base_url`. |
-| `PENCILED_SETUP_CODE` | While no owner password exists, `/admin/setup` asks for this code. See [admin.md](admin.md). |
+| `PENCILED_SETUP_CODE` | While no owner password exists, `/admin/setup` asks for a setup code: this one if set, otherwise one `penciled serve` makes at each start and prints in its log. See [admin.md](admin.md). |
 | any name in `*_env` | A secret named by a `<name>_env` key (see [Secrets](#secrets)). |
 
 ### `[calendar]` (optional)

@@ -16,8 +16,8 @@ finds none, and IANA zones embedded in the binary (`time/tzdata`).
 validation before write, stale-hash conflict detection), PBKDF2-SHA256 owner
 password (`secrets/admin-password`, `penciled admin password`), session cookies
 (`0007_admin.sql`), CSRF (`http.CrossOriginProtection` + session/pre-session
-tokens), per-IP and global sign-in rate limits, first-run `/admin/setup` (with
-optional `PENCILED_SETUP_CODE`), event types, business/service-area settings,
+tokens), per-IP and global sign-in rate limits, first-run `/admin/setup` (it
+always asks for a setup code: one printed in the log, or `PENCILED_SETUP_CODE`), event types, business/service-area settings,
 `[business] time_format` (`12h`/`24h`), calendars (ICS + Google web OAuth),
 SMTP mail settings and test send, bookings management, and the day sheet moved
 to `/admin/day` (old `/day/<secret>` removed). Before that: M6 service-business
@@ -335,12 +335,9 @@ Decided on 2026-12-05, after the first review round:
    links open the same page, which offers both actions, so over HTTP either
    token may cancel or reschedule. The CLI works by booking id.
 9. **Visibility.** The repo is public.
-
-Still open:
-
-10. **First-run setup.** `/admin/setup` is open to whoever reaches it first
-    until a password is set; `PENCILED_SETUP_CODE` is the optional lock.
-    Whether a code should be required by default is not decided.
+10. **First-run setup always needs a code.** With no `PENCILED_SETUP_CODE`,
+    `penciled serve` makes one at each start and prints it in its log, so
+    only someone who can read the log can claim a new install.
 
 ## 10. Process
 

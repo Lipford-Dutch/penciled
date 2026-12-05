@@ -133,7 +133,7 @@ func (h *Handler) handleSetupGet(w http.ResponseWriter, r *http.Request) {
 	d := setupData{
 		Title:        "Set up penciled",
 		CSRFToken:    tok,
-		NeedCode:     h.setupCode() != "",
+		NeedCode:     true,
 		BusinessName: "My Business",
 		TimeZone:     "America/New_York",
 		TypeName:     "Estimate visit",
@@ -168,7 +168,7 @@ func (h *Handler) handleSetupPost(w http.ResponseWriter, r *http.Request) {
 	d := setupData{
 		Title:        "Set up penciled",
 		CSRFToken:    tok,
-		NeedCode:     h.setupCode() != "",
+		NeedCode:     true,
 		BusinessName: strings.TrimSpace(r.FormValue("business_name")),
 		TimeZone:     strings.TrimSpace(r.FormValue("time_zone")),
 		TypeName:     strings.TrimSpace(r.FormValue("type_name")),
@@ -208,12 +208,13 @@ func (h *Handler) handleSetupPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if wantCode := h.setupCode(); wantCode != "" {
-		gotSum := sha256.Sum256([]byte(r.FormValue("setup_code")))
-		wantSum := sha256.Sum256([]byte(wantCode))
+	// Setup always needs the code: the owner's, or the one in the server log.
+	{
+		gotSum := sha256.Sum256([]byte(strings.TrimSpace(r.FormValue("setup_code"))))
+		wantSum := sha256.Sum256([]byte(h.setupCode()))
 		if subtle.ConstantTimeCompare(gotSum[:], wantSum[:]) != 1 {
 			h.limiter.RecordFailure(clientKey(r), now)
-			fail(http.StatusForbidden, "The setup code does not match.")
+			fail(http.StatusForbidden, "The setup code does not match. It is in the log penciled wrote when it started, on the line that mentions /admin/setup.")
 			return
 		}
 	}

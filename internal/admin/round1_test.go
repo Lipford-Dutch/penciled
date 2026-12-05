@@ -144,3 +144,46 @@ func TestRateLimitBehindLocalProxy(t *testing.T) {
 		t.Fatalf("owner through the proxy after a stranger's failures: %d, want 303", code)
 	}
 }
+
+// First-run setup always asks for a code. With no PENCILED_SETUP_CODE it is
+// one made at start, which only the server log shows: a stranger who finds a
+// new install before its owner cannot claim it.
+func TestSetupNeedsGeneratedCodeByDefault(t *testing.T) {
+	env := newTestEnv(t, false)
+	env.code = "" // no PENCILED_SETUP_CODE
+	code := env.adm.SetupCode()
+	if len(code) != 19 || strings.Count(code, "-") != 3 || code == testSetupCode {
+		t.Fatalf("generated setup code = %q", code)
+	}
+	page := env.get("/admin/setup")
+	if !strings.Contains(page.Body.String(), `name="setup_code"`) {
+		t.Fatal("setup page does not ask for the code")
+	}
+	if strings.Contains(page.Body.String(), code) {
+		t.Fatal("setup page shows the code")
+	}
+	tok := extractCSRF(t, page.Body.String())
+	form := func(setupCode string) url.Values {
+		return url.Values{
+			"csrf_token": {tok}, "setup_code": {setupCode},
+			"password": {"owner-secret-pass-123"}, "password_confirm": {"owner-secret-pass-123"},
+			"business_name": {"Peak Plumbing"}, "time_zone": {"America/New_York"},
+			"type_name": {"Estimate visit"}, "type_kind": {"window"}, "type_length": {"1h"},
+		}
+	}
+	for _, wrong := range []string{"", " ", "aaaa-aaaa-aaaa-aaaa", testSetupCode} {
+		if rec := env.postForm("/admin/setup", form(wrong)); rec.Code != http.StatusForbidden {
+			t.Fatalf("setup with code %q: %d, want 403", wrong, rec.Code)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(env.dir, "secrets", "admin-password")); err == nil {
+		t.Fatal("a password was saved without the code")
+	}
+	if rec := env.postForm("/admin/setup", form(" "+code+"\n")); rec.Code != http.StatusSeeOther {
+		t.Fatalf("setup with the generated code: %d\n%s", rec.Code, rec.Body.String())
+	}
+	// Another start makes another code.
+	if other := newTestEnv(t, false); func() string { other.code = ""; return other.adm.SetupCode() }() == code {
+		t.Error("two handlers made the same setup code")
+	}
+}

@@ -23,7 +23,8 @@ mounted at `/admin`, `internal/config` atomic write path with stale-hash
 conflict detection, PBKDF2-SHA256 owner password (`secrets/admin-password`,
 `penciled admin password`), sessions (`0007_admin.sql`), CSRF
 (`http.CrossOriginProtection` + session/pre-session tokens), per-IP/global
-sign-in rate limits, first-run `/admin/setup` (optional `PENCILED_SETUP_CODE`),
+sign-in rate limits, first-run `/admin/setup` (always asks for a setup code: the one
+`serve` prints in its log, or `PENCILED_SETUP_CODE`),
 event types, business/service-area settings, `[business] time_format`
 (`12h` default, or `24h`), calendars (ICS + Google web OAuth), SMTP mail settings and test
 send, bookings management, and day sheet moved to `/admin/day` (old
