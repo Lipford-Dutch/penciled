@@ -123,8 +123,13 @@ func logPath(p string) string {
 
 // redactPath replaces the secret segment of /b/<token> with … so tokens are never logged.
 func redactPath(p string) string {
-	rest, ok := strings.CutPrefix(p, "/b/")
-	if !ok || rest == "" {
+	// Any case: /B/<token> is not a route, but a mistyped link must not
+	// put its token in the log either.
+	if len(p) < 3 || !strings.EqualFold(p[:3], "/b/") {
+		return p
+	}
+	rest := p[3:]
+	if rest == "" {
 		return p
 	}
 	if i := strings.IndexByte(rest, '/'); i >= 0 {

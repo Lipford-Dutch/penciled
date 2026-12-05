@@ -201,6 +201,8 @@ func TestLogNeverHoldsTokenOrForgedLine(t *testing.T) {
 		"/x/../b/" + b.RescheduleToken,
 		"/b//" + b.RescheduleToken,
 		"///b/" + b.CancelToken + "/cancel",
+		"/B/" + b.CancelToken,
+		"//B/" + b.RescheduleToken + "/cancel",
 	} {
 		req := httptest.NewRequest(http.MethodGet, "http://book.example.com/", nil)
 		req.URL.Path = p

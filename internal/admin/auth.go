@@ -48,7 +48,7 @@ func (h *Handler) handleSignInGet(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) handleSignInPost(w http.ResponseWriter, r *http.Request) {
 	secure := h.secureCookies()
 	if err := r.ParseForm(); err != nil {
-		h.renderAuthError(w, http.StatusBadRequest, "Invalid form submission", "Please reload the page and try again.")
+		h.renderBadForm(w, err)
 		return
 	}
 	if !verifyPreCSRF(r, r.FormValue("csrf_token")) {
@@ -156,7 +156,7 @@ func (h *Handler) handleSetupGet(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) handleSetupPost(w http.ResponseWriter, r *http.Request) {
 	secure := h.secureCookies()
 	if err := r.ParseForm(); err != nil {
-		h.renderAuthError(w, http.StatusBadRequest, "Invalid form submission", "Please reload the page and try again.")
+		h.renderBadForm(w, err)
 		return
 	}
 	if !verifyPreCSRF(r, r.FormValue("csrf_token")) {
@@ -253,10 +253,8 @@ func (h *Handler) handleSetupPost(w http.ResponseWriter, r *http.Request) {
 			fail(http.StatusBadRequest, "First event type length: enter a whole number of minutes or hours, like 30m, 1h or 1h30m.")
 			return
 		}
-		slug := config.Slugify(d.TypeName)
-		if slug == "" || config.IsReservedSlug(slug) {
-			slug = config.UniqueSlug(h.svc.DataDir, d.TypeName)
-		}
+		// The same bounded, never-reserved slug the event types page makes.
+		slug := config.UniqueSlug(h.svc.DataDir, d.TypeName)
 		existingHash, _ = config.EventTypeHash(h.svc.DataDir, slug)
 		firstET = &config.EventType{
 			Slug:          slug,

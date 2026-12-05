@@ -175,7 +175,7 @@ the value itself. They take a key pair, and exactly one of the two must be set:
 
 | Key | Meaning |
 |---|---|
-| `<name>_file` | Path relative to the data folder, conventionally `secrets/<name>`. It must stay inside the data folder (an absolute path or one with `..` is refused). The file must not be readable by group or others (`chmod 600`). Trailing line breaks are ignored. |
+| `<name>_file` | Path relative to the data folder, conventionally `secrets/<name>`. It must stay inside the data folder (an absolute path, one with `..`, or a symlink that leads out of the folder is refused). The file must not be readable by group or others (`chmod 600`). Trailing line breaks are ignored. |
 | `<name>_env` | The name of an environment variable holding the value. |
 
 ```toml

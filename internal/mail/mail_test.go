@@ -545,23 +545,62 @@ func TestMultiLineNoteFromBrowserStillSendsMail(t *testing.T) {
 // When the server refuses the visitor's address, the owner still gets their
 // copy on the same session.
 func TestRefusedVisitorStillNotifiesOwner(t *testing.T) {
-	srv, err := fakesmtp.Start(fakesmtp.Options{Username: "shop", Password: "secret-pass", RefuseRcpt: "bad@example.com"})
+	cases := map[string]fakesmtp.Options{
+		"refused":                      {RefuseRcpt: "bad@example.com"},
+		"refused, connection dropped":  {RefuseRcpt: "bad@example.com", DropAfterRcpt: true},
+		"refused, RSET not understood": {RefuseRcpt: "bad@example.com", RefuseRset: true},
+	}
+	for name, opts := range cases {
+		t.Run(name, func(t *testing.T) {
+			opts.Username, opts.Password = "shop", "secret-pass"
+			srv, err := fakesmtp.Start(opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer srv.Close()
+			_, _, svc := setupMailFixture(t, srv.Port(), "Fixture Plumbing")
+			now := time.Date(2027, 3, 1, 12, 0, 0, 0, time.UTC)
+			if _, err := svc.Book(context.Background(), booking.Request{
+				Type:  "intro-call",
+				Start: time.Date(2027, 3, 12, 14, 0, 0, 0, time.UTC),
+				Name:  "Bad",
+				Email: "bad@example.com",
+			}, now); err != nil {
+				t.Fatal(err)
+			}
+			msgs := srv.Messages()
+			if len(msgs) != 1 || len(msgs[0].To) != 1 || msgs[0].To[0] != "owner@example.com" {
+				t.Fatalf("messages = %+v, want the owner's copy only", msgs)
+			}
+		})
+	}
+}
+
+// A double quote cannot go into an invite's CN parameter. A visitor or a
+// business with one in its name must still get both mails.
+func TestQuoteInNameStillSendsMail(t *testing.T) {
+	srv, err := fakesmtp.Start(fakesmtp.Options{Username: "shop", Password: "secret-pass"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer srv.Close()
-	_, _, svc := setupMailFixture(t, srv.Port(), "Fixture Plumbing")
+	_, _, svc := setupMailFixture(t, srv.Port(), `Bob's "Best" Plumbing`)
 	now := time.Date(2027, 3, 1, 12, 0, 0, 0, time.UTC)
 	if _, err := svc.Book(context.Background(), booking.Request{
 		Type:  "intro-call",
 		Start: time.Date(2027, 3, 12, 14, 0, 0, 0, time.UTC),
-		Name:  "Bad",
-		Email: "bad@example.com",
+		Name:  `Ann "Annie" Smith; x=y, <z>`,
+		Email: "ann@example.com",
 	}, now); err != nil {
 		t.Fatal(err)
 	}
 	msgs := srv.Messages()
-	if len(msgs) != 1 || len(msgs[0].To) != 1 || msgs[0].To[0] != "owner@example.com" {
-		t.Fatalf("messages = %+v, want the owner's copy only", msgs)
+	if len(msgs) != 2 {
+		t.Fatalf("got %d messages, want 2", len(msgs))
+	}
+	_, ev := decodeICS(t, parseMIME(t, msgs[0].Raw).ICS)
+	att := ev.Props.Get(ical.PropAttendee)
+	if att == nil || att.Params.Get(ical.ParamCommonName) != `Ann 'Annie' Smith; x=y, <z>` || att.Value != "mailto:ann@example.com" {
+		t.Errorf("attendee = %+v", att)
 	}
 }

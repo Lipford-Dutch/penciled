@@ -14,6 +14,8 @@ import (
 	"github.com/Lipford-Dutch/penciled/internal/admin"
 	"github.com/Lipford-Dutch/penciled/internal/config"
 	"github.com/Lipford-Dutch/penciled/internal/store"
+	"os/signal"
+	"syscall"
 )
 
 // adminPasswordReader is overridden in tests to supply passwords without a TTY.
@@ -99,6 +101,17 @@ func readTTYPassword(promptOut io.Writer) (string, error) {
 			"(with Docker: printf '%s\\n' 'your password' | docker compose exec -T penciled /penciled admin password)")
 	}
 	defer func() { _ = setEcho(true) }()
+	// Ctrl-C at the prompt must not leave the terminal with typing hidden.
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
+	defer func() { signal.Stop(sig); close(sig) }()
+	go func() {
+		if _, ok := <-sig; ok {
+			_ = setEcho(true)
+			fmt.Fprintln(promptOut)
+			os.Exit(130)
+		}
+	}()
 
 	br := bufio.NewReader(os.Stdin)
 	fmt.Fprint(promptOut, "New password: ")
@@ -121,7 +134,11 @@ func readTTYPassword(promptOut io.Writer) (string, error) {
 	return p1, nil
 }
 
-func setEcho(on bool) error {
+// setEcho turns terminal echo on or off; a variable so tests can stand in
+// for a terminal without stty.
+var setEcho = sttyEcho
+
+func sttyEcho(on bool) error {
 	arg := "echo"
 	if !on {
 		arg = "-echo"

@@ -135,6 +135,7 @@ else, and listens on `127.0.0.1:8080`. As root:
 # journalctl -u penciled --no-pager
 penciled: no config.toml in /var/lib/penciled; wrote a starter one (finish setup at /admin/setup)
 penciled: listening on http://127.0.0.1:8080
+penciled: admin setup is open at /admin/setup; setup code: k3td-9xwq-4hmn-p7ra
 ```
 
 Run other commands as the `penciled` user, on its data folder:

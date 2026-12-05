@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -90,6 +91,11 @@ func ValidateEventType(cfg *Config, et *EventType) error {
 // and does not match the current file on disk, ErrStale is returned without
 // modifying the file. Returns the new file hash.
 func SaveConfig(dir string, cfg *Config, expectedHash string) (string, error) {
+	// One save at a time: the hash check and the write must not interleave
+	// with another save's, or two forms opened on the same file both succeed
+	// and the second silently undoes the first.
+	saveMu.Lock()
+	defer saveMu.Unlock()
 	path := filepath.Join(dir, "config.toml")
 	curHash, err := FileHash(path)
 	if err != nil {
@@ -147,6 +153,8 @@ func validateExistingTypes(dir, defaultTZ string, defaultLoc *time.Location) []F
 // it updates the existing file and returns ErrStale if the file changed.
 // Returns the new file hash.
 func SaveEventType(dir string, et *EventType, expectedHash string) (string, error) {
+	saveMu.Lock()
+	defer saveMu.Unlock()
 	rel := "types/" + et.Slug + ".toml"
 	if !validSlug(et.Slug) {
 		return "", Errors{{File: rel, Key: "slug", Msg: "must match [a-z0-9][a-z0-9-]*"}}
@@ -278,6 +286,9 @@ func Slugify(name string) string {
 	}
 	return strings.Trim(b.String(), "-")
 }
+
+// saveMu serialises SaveConfig and SaveEventType within this process.
+var saveMu sync.Mutex
 
 // maxSlugLen keeps a derived slug well inside a file name and a URL.
 const maxSlugLen = 64

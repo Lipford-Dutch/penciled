@@ -36,6 +36,8 @@ type Options struct {
 	RefuseAuth    bool
 	RefuseData    bool
 	RefuseRcpt    string // an address refused at RCPT TO with 550
+	DropAfterRcpt bool   // close the connection right after refusing RefuseRcpt
+	RefuseRset    bool   // answer RSET with an error and stay inside the transaction
 	GreetingDelay time.Duration
 }
 
@@ -209,6 +211,9 @@ func (s *Server) serveConn(conn net.Conn) {
 		case "RCPT":
 			if rcpt := extractAngleAddr(arg); s.opts.RefuseRcpt != "" && rcpt == s.opts.RefuseRcpt {
 				_ = tp.PrintfLine("550 5.1.1 User unknown")
+				if s.opts.DropAfterRcpt {
+					return
+				}
 				continue
 			}
 			to = append(to, extractAngleAddr(arg))
@@ -232,6 +237,10 @@ func (s *Server) serveConn(conn net.Conn) {
 			inMail = false
 			_ = tp.PrintfLine("250 2.0.0 OK")
 		case "RSET":
+			if s.opts.RefuseRset {
+				_ = tp.PrintfLine("500 5.5.1 RSET not available")
+				continue
+			}
 			from, to = "", nil
 			inMail = false
 			_ = tp.PrintfLine("250 OK")

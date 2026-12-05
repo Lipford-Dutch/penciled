@@ -187,3 +187,65 @@ func TestSetupNeedsGeneratedCodeByDefault(t *testing.T) {
 		t.Error("two handlers made the same setup code")
 	}
 }
+
+// Round 2 (macOS, PR #34).
+
+// The first event type made at setup gets the same bounded slug as one made
+// later; a very long name is not a raw "file name too long".
+func TestSetupLongTypeNameGetsBoundedSlug(t *testing.T) {
+	env := newTestEnv(t, false)
+	tok := extractCSRF(t, env.get("/admin/setup").Body.String())
+	rec := env.postForm("/admin/setup", url.Values{
+		"csrf_token": {tok},
+		"password":   {"owner-secret-pass-123"}, "password_confirm": {"owner-secret-pass-123"},
+		"business_name": {"Peak Plumbing"}, "time_zone": {"America/New_York"},
+		"type_name": {strings.Repeat("a", 300)}, "type_kind": {"window"}, "type_length": {"1h"},
+	})
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("setup with a 300-character type name: %d\n%s", rec.Code, rec.Body.String())
+	}
+	if _, err := os.Stat(filepath.Join(env.dir, "types", strings.Repeat("a", 64)+".toml")); err != nil {
+		t.Errorf("first event type not saved under a 64-byte slug: %v", err)
+	}
+}
+
+// Two saves made from the same copy of a file: one wins, the other is told
+// the file changed.
+func TestConcurrentSavesOneConflicts(t *testing.T) {
+	dir := t.TempDir()
+	if err := config.Init(dir); err != nil {
+		t.Fatal(err)
+	}
+	for round := 0; round < 20; round++ {
+		cfg, err := config.LoadConfig(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		hash, _ := config.ConfigHash(dir)
+		errs := make(chan error, 2)
+		for i := 0; i < 2; i++ {
+			next := *cfg
+			next.Business.Name = []string{"First", "Second"}[i] + " " + strings.Repeat("x", round)
+			go func() { _, err := config.SaveConfig(dir, &next, hash); errs <- err }()
+		}
+		a, b := <-errs, <-errs
+		if (a == nil) == (b == nil) {
+			t.Fatalf("round %d: save errors = %v and %v, want exactly one conflict", round, a, b)
+		}
+	}
+}
+
+// A form over the cap is answered 413 with a sentence, not "invalid form".
+func TestOversizedFormIs413(t *testing.T) {
+	env := newTestEnv(t, true)
+	tok := extractCSRF(t, env.get("/admin/sign-in").Body.String())
+	rec := env.postForm("/admin/sign-in", url.Values{"csrf_token": {tok}, "password": {strings.Repeat("x", 2<<20)}})
+	if rec.Code != http.StatusRequestEntityTooLarge || !strings.Contains(rec.Body.String(), "too large") {
+		t.Fatalf("2 MB sign-in: %d\n%s", rec.Code, rec.Body.String())
+	}
+	csrf := env.signIn(t, "owner-secret-pass-123")
+	rec = env.postForm("/admin/business", url.Values{"csrf_token": {csrf}, "business_name": {strings.Repeat("x", 2<<20)}})
+	if rec.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("2 MB business form: %d", rec.Code)
+	}
+}

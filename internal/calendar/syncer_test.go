@@ -155,6 +155,12 @@ func TestFetchLimits(t *testing.T) {
 			http.Redirect(w, r, "/loop", http.StatusFound)
 		case "/hop":
 			http.Redirect(w, r, "/ok", http.StatusFound)
+		case "/hop5", "/hop4", "/hop3", "/hop2": // /hopN redirects N times before /ok
+			http.Redirect(w, r, "/hop"+string(r.URL.Path[4]-1), http.StatusFound)
+		case "/hop1":
+			http.Redirect(w, r, "/ok", http.StatusFound)
+		case "/hop6":
+			http.Redirect(w, r, "/hop5", http.StatusFound)
 		case "/ok":
 			_, _ = w.Write([]byte(feed()))
 		default:
@@ -169,6 +175,8 @@ func TestFetchLimits(t *testing.T) {
 		{"/loop", "more than 5 redirects"},
 		{"/missing", "feed answered 404"},
 		{"/hop", ""},
+		{"/hop5", ""}, // five redirects are followed, as docs/config.md says
+		{"/hop6", "more than 5 redirects"},
 	}
 	for _, tt := range tests {
 		c := client

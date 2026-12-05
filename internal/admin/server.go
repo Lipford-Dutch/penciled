@@ -16,6 +16,7 @@ import (
 
 	"crypto/rand"
 	"encoding/base32"
+	"errors"
 	"github.com/Lipford-Dutch/penciled/internal/booking"
 	"github.com/Lipford-Dutch/penciled/internal/calendar"
 	"github.com/Lipford-Dutch/penciled/internal/config"
@@ -244,6 +245,17 @@ func (h *Handler) RegisteredRoutes() []RouteInfo {
 // form is a long list of postal codes).
 const maxFormBody = 1 << 20
 
+// renderBadForm answers a form that could not be read: 413 with a plain
+// sentence when it was over maxFormBody, 400 otherwise.
+func (h *Handler) renderBadForm(w http.ResponseWriter, err error) {
+	var tooBig *http.MaxBytesError
+	if errors.As(err, &tooBig) {
+		h.renderAuthError(w, http.StatusRequestEntityTooLarge, "That form is too large", "Nothing was saved. Go back, shorten what you entered and try again.")
+		return
+	}
+	h.renderAuthError(w, http.StatusBadRequest, "Invalid form submission", "Please reload the page and try again.")
+}
+
 // ServeHTTP enforces headers, cross-origin protection, setup/auth gates and CSRF.
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
@@ -296,7 +308,7 @@ func (h *Handler) dispatch(w http.ResponseWriter, r *http.Request) {
 	// Every authenticated POST must carry a valid session-bound CSRF token.
 	if r.Method == http.MethodPost {
 		if err := r.ParseForm(); err != nil {
-			h.renderAuthError(w, http.StatusBadRequest, "Invalid form submission", "Please reload the page and try again.")
+			h.renderBadForm(w, err)
 			return
 		}
 		if !verifySessionCSRF(sessToken, r.FormValue("csrf_token")) {

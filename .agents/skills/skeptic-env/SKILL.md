@@ -119,3 +119,5 @@ an older schema; every doc command from a fresh shell on this box.
 
 - 2026-12-05, main at 205a5f9 (Linux): `worklog/reports/penciled-review-2026-12-05.md`. Ten bugs and the
   real-Google findings were fixed on `fix/skeptic-round-1`. Re-check that each stayed fixed.
+- 2026-12-05, PR #34 at a2b69db (macOS): `worklog/reports/penciled-review-2026-12-05-r2.md`. Five bugs (three of them
+  round-1 fixes that stopped short: a symlink in `secrets/`, a dropped SMTP session, the setup page's slug) fixed on the PR.

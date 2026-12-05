@@ -114,6 +114,20 @@ func (n *Notifier) sendEvent(ctx context.Context, kind Kind, b booking.Booking, 
 	}
 
 	for _, r := range roles {
+		// A session the last message broke (the server dropped the connection
+		// or would not reset) is replaced, so one refused address does not
+		// cost the other recipient their mail.
+		if sess.Broken() {
+			_ = sess.Close()
+			fresh, oerr := sender.Open(ctx)
+			if oerr != nil {
+				errs = append(errs, fmt.Errorf("%s: %w", r.role, oerr))
+				_ = n.Store.RecordMail(ctx, store.MailLog{BookingID: b.ID, Kind: string(kind), RecipientRole: string(r.role),
+					Status: store.MailStatusFailed, Error: oerr.Error(), At: at})
+				continue
+			}
+			sess = fresh
+		}
 		sendErr := n.sendOne(sess, cfg, eventName, kind, r.role, r.to, b, old, seq, at)
 		status := store.MailStatusSent
 		errText := ""
