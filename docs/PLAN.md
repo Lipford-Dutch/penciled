@@ -1,9 +1,11 @@
 # penciled — Build Plan
 
 Status: **v1 feature-complete, release review under way** (2026-12-05).
-Round 1 of the review (Linux, main at 205a5f9) and the first run against a
-real Google account (#16) are done and their findings fixed on
-`fix/skeptic-round-1`; a macOS pass is still to run before a tag.
+Round 1 of the review (Linux, main at 205a5f9), round 2 (macOS, PR #34) and
+the first run against a real Google account (#16) are done and their findings
+fixed on `fix/skeptic-round-1`. Still to do before a tag: re-run the two
+Google fixes (#31, #32) against a real account, and try first-run setup once
+in Docker.
 **M8 done**: release archives (`scripts/build-release.sh`,
 `.github/workflows/release.yml`, draft release on a `v*` tag), Dockerfile
 (distroless, non-root, `/data`, `HEALTHCHECK` via `penciled healthcheck`),

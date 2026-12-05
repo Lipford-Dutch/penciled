@@ -10,8 +10,10 @@ shop who would otherwise pay for Calendly.
 
 ## Status
 v1 feature-complete, release review under way (2026-12-05). Skeptic round 1
-(Linux, main at 205a5f9) and the real-Google run (#16) are done and fixed on
-`fix/skeptic-round-1`; a macOS pass is owed before a tag. M0 to M8 done.
+(Linux, main at 205a5f9), round 2 (macOS, PR #34) and the real-Google run
+(#16) are done and fixed on `fix/skeptic-round-1`. Owed before a tag: the
+Google fixes (#31, #32) re-run against a real account, and first-run setup
+tried once in Docker. M0 to M8 done.
 M8 (#9, packaging and install docs): `scripts/build-release.sh`
 and `.github/workflows/release.yml` (draft release on a `v*` tag, dry run by
 hand), `Dockerfile` (distroless, non-root, `/data`), `compose.yaml`,
