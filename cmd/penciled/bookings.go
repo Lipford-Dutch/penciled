@@ -22,6 +22,7 @@ type jsonBooking struct {
 	End             string `json:"end"`
 	Name            string `json:"name"`
 	Email           string `json:"email"`
+	Phone           string `json:"phone,omitempty"`
 	TimeZone        string `json:"time_zone"`
 	Note            string `json:"note"`
 	Status          string `json:"status"`
@@ -40,7 +41,7 @@ func toJSON(b booking.Booking) jsonBooking {
 	f := func(t time.Time) string { return t.UTC().Format(time.RFC3339) }
 	return jsonBooking{
 		ID: b.ID, EventType: b.EventType, Kind: b.Kind, Start: f(b.Start), End: f(b.End),
-		Name: b.Name, Email: b.Email, TimeZone: b.TimeZone, Note: b.Note, Status: b.Status,
+		Name: b.Name, Email: b.Email, Phone: b.Phone, TimeZone: b.TimeZone, Note: b.Note, Status: b.Status,
 		CreatedAt: f(b.CreatedAt), UpdatedAt: f(b.UpdatedAt),
 		Street: b.Street, City: b.City, PostalCode: b.PostalCode, Zone: b.Zone,
 	}
@@ -52,6 +53,7 @@ func cmdBook(gf globalFlags, args []string, stdout, stderr io.Writer) int {
 	fs.BoolVar(&gf.asJSON, "json", gf.asJSON, "JSON output")
 	fs.StringVar(&r.Name, "name", "", "visitor name")
 	fs.StringVar(&r.Email, "email", "", "visitor email")
+	fs.StringVar(&r.Phone, "phone", "", "visitor phone number (visit types)")
 	fs.StringVar(&r.TimeZone, "zone", "", "visitor IANA time zone (default: the event type's)")
 	fs.StringVar(&r.Note, "note", "", "note")
 	fs.StringVar(&r.Street, "street", "", "street address (visit types)")
@@ -63,7 +65,7 @@ func cmdBook(gf globalFlags, args []string, stdout, stderr io.Writer) int {
 	}
 	if len(pos) != 2 {
 		fmt.Fprintln(stderr, "usage: penciled book <type> <start> --name <n> --email <e> [--zone <iana>] [--note <t>]\n"+
-			"                     [--street <s> --city <c> --postal <code>] [--json]")
+			"                     [--phone <p> --street <s> --city <c> --postal <code>] [--json]")
 		return exitUsage
 	}
 	r.Type = pos[0]
@@ -146,6 +148,9 @@ func cmdBookings(gf globalFlags, args []string, stdout, stderr io.Writer) int {
 			}
 			line := fmt.Sprintf("%d\t%s\t%s\t%s\t%s <%s>\t%s", b.ID, b.Status, b.EventType,
 				localSpan(b.Start, b.End, z(b.EventType)), b.Name, b.Email, mailCol)
+			if b.Phone != "" {
+				line += "\t" + b.Phone
+			}
 			if b.HasAddress() {
 				line += "\t" + b.Address()
 			}

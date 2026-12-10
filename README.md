@@ -11,7 +11,7 @@ account at anyone else's service and nothing to pay for.
 
 <p>
   <img src="docs/images/booking-phone.png" alt="Booking page on a phone: a postal code check, a calendar of open days and the 1:00 PM to 3:00 PM arrival window" width="260">
-  <img src="docs/images/admin-phone.png" alt="Day sheet on a phone: three visits in order with arrival windows, addresses, notes and the travel time between them" width="260">
+  <img src="docs/images/admin-phone.png" alt="Day sheet on a phone: three visits in order with arrival windows, phone numbers, addresses, notes and the travel time between them" width="260">
 </p>
 
 <img src="docs/images/booking-desktop.png" alt="Booking page on a computer: the visit's details beside the calendar and arrival windows" width="800">
@@ -26,14 +26,14 @@ Download the archive for your computer from the Releases page, then:
 $ tar -xzf penciled_<version>_<os>_<arch>.tar.gz
 $ ./penciled serve
 penciled: no config.toml in ./data; wrote a starter one (finish setup at /admin/setup)
-penciled: listening on http://127.0.0.1:8080
+penciled: listening on http://127.0.0.1:3003
 penciled: admin setup is open at /admin/setup; setup code: k3td-9xwq-4hmn-p7ra
 ```
 
-Open <http://127.0.0.1:8080/admin>, enter the setup code from that last line,
+Open <http://127.0.0.1:3003/admin>, enter the setup code from that last line,
 choose an owner password, enter your
 business name and time zone and your first event type. Your booking page is
-at <http://127.0.0.1:8080>.
+at <http://127.0.0.1:3003>.
 
 Or with Docker, from this folder: `docker compose up -d`, then the same
 address.
@@ -52,8 +52,8 @@ In version 1:
   do not cover.
 - **Travel time** between jobs, from zones and minutes you write down.
   Nothing is looked up on a map.
-- **Day sheet**: the day's jobs in order with windows, addresses, notes and
-  travel, on your phone or printed.
+- **Day sheet**: the day's jobs in order with windows, phone numbers, addresses,
+  notes and travel, on your phone or printed. Tap to call or open a map.
 - **Plain meeting links** with exact start times, buffers, minimum notice
   and how far ahead people can book.
 - **Google Calendar**: busy time read from it and bookings written to it,

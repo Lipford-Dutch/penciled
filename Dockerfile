@@ -2,9 +2,9 @@
 # non-root user, with the data folder at /data.
 #
 #   docker build -t penciled .
-#   docker run -d -p 8080:8080 -v penciled-data:/data penciled
+#   docker run -d -p 3003:3003 -v penciled-data:/data penciled
 #
-# Then open http://localhost:8080/admin to finish setup. See docs/install.md.
+# Then open http://localhost:3003/admin to finish setup. See docs/install.md.
 
 # Build on the host's platform and cross-compile for the target: no CGO, so
 # one command builds every platform.
@@ -31,9 +31,9 @@ COPY --from=build /src/LICENSE /src/THIRD_PARTY_NOTICES.md /licenses/
 COPY --from=build --chown=65532:65532 /out/data /data
 USER 65532:65532
 ENV PENCILED_DATA=/data \
-    PENCILED_ADDR=0.0.0.0:8080
+    PENCILED_ADDR=0.0.0.0:3003
 VOLUME ["/data"]
-EXPOSE 8080
+EXPOSE 3003
 # No shell in the image: the binary checks itself. Healthy while /healthz
 # answers 200 (ok or degraded); unhealthy when nothing can be booked.
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \

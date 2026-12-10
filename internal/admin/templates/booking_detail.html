@@ -10,7 +10,7 @@
     {{else}}
     <span class="status status--cancelled">{{iconSm "calendar-x"}} Cancelled</span>
     {{end}}
-    <a class="button button--small" href="/admin/bookings">Back to bookings</a>
+    <a class="button button--small" href="/admin/bookings{{if .IsPast}}?tab=past{{end}}">Back to bookings</a>
   </div>
 </div>
 
@@ -19,8 +19,14 @@
   <dl class="detail-list">
     <div class="detail-row">
       <dt>Visitor</dt>
-      <dd>{{.Booking.Name}} &lt;{{.Booking.Email}}&gt;</dd>
+      <dd>{{.Booking.Name}} &lt;<a href="mailto:{{.Booking.Email}}">{{.Booking.Email}}</a>&gt;</dd>
     </div>
+    {{if .Booking.Phone}}
+    <div class="detail-row">
+      <dt>Phone</dt>
+      <dd>{{if .PhoneURI}}<a href="{{.PhoneURI}}">{{.Booking.Phone}}</a>{{else}}{{.Booking.Phone}}{{end}}</dd>
+    </div>
+    {{end}}
     <div class="detail-row">
       <dt>Event type</dt>
       <dd>{{.EventName}} (<span class="mono">{{.Booking.EventType}}</span>)</dd>
@@ -36,7 +42,7 @@
     {{if .Address}}
     <div class="detail-row">
       <dt>Address</dt>
-      <dd>{{.Address}}{{if .Booking.Zone}} (zone: <span class="mono">{{.Booking.Zone}}</span>){{end}}</dd>
+      <dd><a href="{{.MapsURL}}">{{.Address}}</a>{{if .Booking.Zone}} (zone: <span class="mono">{{.Booking.Zone}}</span>){{end}}</dd>
     </div>
     {{end}}
     {{if .Booking.Note}}
@@ -48,7 +54,23 @@
   </dl>
 </section>
 
-{{if .IsConfirmed}}
+{{if .IsPast}}
+<section class="admin-card">
+  <p>This booking has passed, so it can no longer be moved or cancelled.</p>
+</section>
+{{else if .ShowCancel}}
+<section class="cancel-confirm" id="cancel" aria-labelledby="cancel-heading">
+  <h2 id="cancel-heading">Cancel this booking</h2>
+  <p>You are cancelling {{.EventName}} for {{.Booking.Name}} on {{.DateLabel}} ({{.WhenLabel}}). This releases the time.{{if .MailOn}} {{.Booking.Email}} gets an email.{{else}} Mail is off, so tell the customer yourself.{{end}}{{if .HasCalEvent}} The Google Calendar event is removed.{{end}}</p>
+  <div class="cancel-confirm__actions">
+    <form method="post" action="/admin/bookings/{{.Booking.ID}}/cancel">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <button class="button button--danger" type="submit">Confirm cancellation</button>
+    </form>
+    <a class="button button--quiet" href="/admin/bookings/{{.Booking.ID}}">Keep booking</a>
+  </div>
+</section>
+{{else if .IsConfirmed}}
 <section class="admin-card">
   <h2>Reschedule on customer's behalf</h2>
   {{if .OpenSlots}}
@@ -57,8 +79,13 @@
     <div class="field">
       <label for="start">New time ({{.TimeZone}})</label>
       <select class="input" id="start" name="start" required>
+        <option value="">Choose a new time</option>
         {{range .OpenSlots}}
-        <option value="{{.Value}}">{{.Label}}</option>
+        <optgroup label="{{.Label}}">
+          {{range .Slots}}
+          <option value="{{.Value}}">{{.Label}}</option>
+          {{end}}
+        </optgroup>
         {{end}}
       </select>
     </div>
@@ -73,11 +100,10 @@
 
 <section class="admin-card">
   <h2>Cancel booking</h2>
-  <p class="hint">Cancelling notifies the customer by email (if configured) and removes the Google Calendar event.</p>
-  <form method="post" action="/admin/bookings/{{.Booking.ID}}/cancel">
-    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-    <button class="button button--danger button--small" type="submit">Cancel booking</button>
-  </form>
+  <p class="hint">You will be asked to confirm before anything is cancelled.</p>
+  <div class="actions">
+    <a class="button button--danger-outline button--small" href="/admin/bookings/{{.Booking.ID}}?action=cancel#cancel">Cancel booking</a>
+  </div>
 </section>
 {{end}}
 
@@ -91,7 +117,7 @@
 
   {{if .MailLogs}}
   <div class="table-wrap">
-    <table class="table">
+    <table class="table table--stack">
       <thead>
         <tr>
           <th>When</th>
@@ -103,10 +129,10 @@
       <tbody>
         {{range .MailLogs}}
         <tr>
-          <td>{{.When}}</td>
-          <td>{{.Kind}}</td>
-          <td>{{.Recipient}}</td>
-          <td>{{.Status}}{{if .Error}} ({{.Error}}){{end}}</td>
+          <td data-label="When">{{.When}}</td>
+          <td data-label="Message">{{.Kind}}</td>
+          <td data-label="Recipient">{{.Recipient}}</td>
+          <td data-label="Status">{{.Status}}{{if .Error}} ({{.Error}}){{end}}</td>
         </tr>
         {{end}}
       </tbody>

@@ -26,6 +26,11 @@ type businessFormData struct {
 	shellData
 	FileHash       string
 	BusinessName   string
+	BusinessPhone  string
+	BusinessEmail  string
+	MaxPerIP       string
+	MaxPerEmail    string
+	MaxReschedules string
 	TimeZone       string
 	TimeFormat     string
 	BaseURL        string
@@ -80,6 +85,31 @@ func (h *Handler) handleBusinessPost(w http.ResponseWriter, r *http.Request) {
 	if _, sent := r.PostForm["base_url"]; sent {
 		nextCfg.Server.BaseURL = d.BaseURL
 	}
+
+	if _, sent := r.PostForm["business_phone"]; sent {
+		nextCfg.Business.Phone = d.BusinessPhone
+	}
+	if _, sent := r.PostForm["business_email"]; sent {
+		nextCfg.Business.Email = d.BusinessEmail
+	}
+	limits := [3]int{nextCfg.Server.MaxBookingsPerIP, nextCfg.Server.MaxUpcomingPerEmail, nextCfg.Server.MaxReschedulesPerBooking}
+	for i, f := range []struct{ name, value string }{
+		{"max_bookings_per_ip", d.MaxPerIP},
+		{"max_upcoming_per_email", d.MaxPerEmail},
+		{"max_reschedules_per_booking", d.MaxReschedules},
+	} {
+		if _, sent := r.PostForm[f.name]; !sent {
+			continue
+		}
+		n, err := strconv.Atoi(f.value)
+		if err != nil || n < 0 {
+			d.Error = f.name + ": must be 0 (no limit) or a whole number"
+			h.render(w, http.StatusBadRequest, "business.html", d)
+			return
+		}
+		limits[i] = n
+	}
+	nextCfg.Server.SetLimits(limits[0], limits[1], limits[2])
 
 	area := config.ServiceArea{
 		PostalCodes:    splitCodes(d.PostalCodes),
@@ -152,6 +182,11 @@ func configToBusinessForm(sh shellData, cfg *config.Config, hash string) busines
 		shellData:      sh,
 		FileHash:       hash,
 		BusinessName:   cfg.Business.Name,
+		BusinessPhone:  cfg.Business.Phone,
+		BusinessEmail:  cfg.Business.Email,
+		MaxPerIP:       strconv.Itoa(cfg.Server.MaxBookingsPerIP),
+		MaxPerEmail:    strconv.Itoa(cfg.Server.MaxUpcomingPerEmail),
+		MaxReschedules: strconv.Itoa(cfg.Server.MaxReschedulesPerBooking),
 		TimeZone:       cfg.Business.TimeZone,
 		TimeFormat:     cfg.Business.TimeFormat,
 		BaseURL:        cfg.Server.BaseURL,
@@ -213,6 +248,11 @@ func parseBusinessForm(r *http.Request, sh shellData) businessFormData {
 		shellData:      sh,
 		FileHash:       r.FormValue("file_hash"),
 		BusinessName:   strings.TrimSpace(r.FormValue("business_name")),
+		BusinessPhone:  strings.TrimSpace(r.FormValue("business_phone")),
+		BusinessEmail:  strings.TrimSpace(r.FormValue("business_email")),
+		MaxPerIP:       strings.TrimSpace(r.FormValue("max_bookings_per_ip")),
+		MaxPerEmail:    strings.TrimSpace(r.FormValue("max_upcoming_per_email")),
+		MaxReschedules: strings.TrimSpace(r.FormValue("max_reschedules_per_booking")),
 		TimeZone:       tz,
 		TimeFormat:     tf,
 		BaseURL:        strings.TrimSpace(r.FormValue("base_url")),

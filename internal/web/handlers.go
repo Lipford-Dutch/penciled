@@ -3,6 +3,7 @@ package web
 import (
 	"bytes"
 	"errors"
+	"html/template"
 	"net/http"
 
 	"github.com/Lipford-Dutch/penciled/internal/config"
@@ -21,6 +22,7 @@ type indexItem struct {
 	IsWindow    bool
 	WindowLabel string
 	LengthLabel string
+	Description string
 }
 
 type indexData struct {
@@ -34,6 +36,11 @@ type errorPageData struct {
 	BusinessName string
 	Heading      string
 	Message      string
+
+	// The owner's own phone and email, when config.toml has them.
+	Phone    string
+	PhoneURI template.URL
+	Email    string
 }
 
 func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
@@ -54,6 +61,7 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 			IsWindow:    et.Kind == "window",
 			WindowLabel: windowLabel(et),
 			LengthLabel: formatDuration(et.Length),
+			Description: et.Description,
 		})
 	}
 	s.render(w, http.StatusOK, "index.html", indexData{
@@ -110,10 +118,16 @@ func (s *Server) renderError(w http.ResponseWriter, status int, biz, heading, me
 	if biz != "" {
 		title = heading + " — " + biz
 	}
-	s.render(w, status, "error.html", errorPageData{
+	data := errorPageData{
 		Title:        title,
 		BusinessName: biz,
 		Heading:      heading,
 		Message:      message,
-	})
+	}
+	if cfg, err := config.LoadConfig(s.svc.DataDir); err == nil {
+		data.Email = cfg.Business.Email
+		data.Phone = cfg.Business.Phone
+		data.PhoneURI = template.URL(config.PhoneURI(cfg.Business.Phone)) // digits only
+	}
+	s.render(w, status, "error.html", data)
 }

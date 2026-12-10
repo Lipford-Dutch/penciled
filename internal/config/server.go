@@ -10,7 +10,7 @@ import (
 )
 
 // DefaultAddr is the listen address when [server] addr is not set.
-const DefaultAddr = "127.0.0.1:8080"
+const DefaultAddr = "127.0.0.1:3003"
 
 // Default public booking limits when not set in [server].
 const (
@@ -50,7 +50,7 @@ func parseServer(rel string, raw rawServer) (Server, []FieldError) {
 	}
 	_, port, err := net.SplitHostPort(s.Addr)
 	if err != nil || port == "" {
-		errs = append(errs, FieldError{File: addrFile, Key: addrKey, Msg: `must be host:port, like "127.0.0.1:8080"`})
+		errs = append(errs, FieldError{File: addrFile, Key: addrKey, Msg: `must be host:port, like "127.0.0.1:3003"`})
 	}
 	if s.BaseURL == "" && err == nil {
 		s.derivedBase = defaultBaseURLFor(s.Addr)
@@ -99,6 +99,15 @@ func parseServer(rel string, raw rawServer) (Server, []FieldError) {
 		}
 	}
 	return s, errs
+}
+
+// SetLimits sets the public booking limits (0 turns one off) so that saving
+// the config writes each one that is not the default, or that the file had.
+func (s *Server) SetLimits(perIP, perEmail, reschedules int) {
+	s.hasMaxBookingsPerIP = s.hasMaxBookingsPerIP || perIP != DefaultMaxBookingsPerIP
+	s.hasMaxUpcomingPerEmail = s.hasMaxUpcomingPerEmail || perEmail != DefaultMaxUpcomingPerEmail
+	s.hasMaxReschedulesPerBook = s.hasMaxReschedulesPerBook || reschedules != DefaultMaxReschedulesPerBooking
+	s.MaxBookingsPerIP, s.MaxUpcomingPerEmail, s.MaxReschedulesPerBooking = perIP, perEmail, reschedules
 }
 
 func parseProxyEntry(s string) (netip.Prefix, error) {

@@ -19,7 +19,7 @@ const (
 func visitForm(start, postal string) url.Values {
 	return url.Values{
 		"start": {start}, "tz": {"America/New_York"}, "name": {"Vic Visitor"}, "email": {"vic@example.com"},
-		"street": {"1 Main St"}, "city": {"Town"}, "postal_code": {postal},
+		"phone": {"555 123 4567"}, "street": {"1 Main St"}, "city": {"Town"}, "postal_code": {postal},
 	}
 }
 

@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -153,6 +155,35 @@ func (s *Store) LatestMailStatus(ctx context.Context, ids []int64) (map[int64]Ma
 		}
 	}
 	return out, rows.Err()
+}
+
+// VisitorMail says whether the visitor's latest mail about a booking has
+// gone out (MailStatusSent), waits for its first try (MailStatusPending),
+// could not be sent (MailStatusFailed), or was never asked for because mail
+// is off (MailStatusOff).
+func (s *Store) VisitorMail(ctx context.Context, bookingID int64) (string, error) {
+	var kind, status string
+	var attempts int
+	err := s.db.QueryRowContext(ctx, `SELECT kind, status, attempts FROM mail_outbox
+		WHERE booking_id = ? ORDER BY id DESC LIMIT 1`, bookingID).Scan(&kind, &status, &attempts)
+	if errors.Is(err, sql.ErrNoRows) {
+		return MailStatusOff, nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if status == MailStatusPending && attempts == 0 {
+		return MailStatusPending, nil
+	}
+	// The job covers both mails; the log says how the visitor's own went.
+	var logged string
+	err = s.db.QueryRowContext(ctx, `SELECT status FROM mail_log
+		WHERE booking_id = ? AND kind = ? AND recipient_role = ? ORDER BY id DESC LIMIT 1`,
+		bookingID, kind, MailRoleVisitor).Scan(&logged)
+	if errors.Is(err, sql.ErrNoRows) {
+		return MailStatusOff, nil
+	}
+	return logged, err
 }
 
 // EnqueueMail inserts a pending mail delivery job inside tx.

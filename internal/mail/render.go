@@ -61,6 +61,7 @@ type tmplData struct {
 	OldTimeLine   string
 	VisitorName   string
 	VisitorEmail  string
+	Phone         string
 	Address       string
 	Note          string
 	CancelURL     string
@@ -137,6 +138,7 @@ func Render(in RenderInput) (Rendered, error) {
 		OldTimeLine:  oldTimeLine,
 		VisitorName:  in.Booking.Name,
 		VisitorEmail: in.Booking.Email,
+		Phone:        in.Booking.Phone,
 		Address:      in.Booking.Address(),
 		Note:         in.Booking.Note,
 		IsOwner:      in.Role == RoleOwner,
@@ -169,7 +171,7 @@ func Render(in RenderInput) (Rendered, error) {
 		} else {
 			subject = fmt.Sprintf("Booking rescheduled: %s — %s on %s", in.Booking.Name, in.EventName, dateStr)
 			d.Heading = "Booking rescheduled"
-			d.Lead = fmt.Sprintf("%s (%s) rescheduled %s.", in.Booking.Name, in.Booking.Email, in.EventName)
+			d.Lead = ownerLead(in, "rescheduled")
 		}
 	case KindCancellation:
 		d.StatusWord = "Cancelled"
@@ -182,7 +184,7 @@ func Render(in RenderInput) (Rendered, error) {
 		} else {
 			subject = fmt.Sprintf("Booking cancelled: %s — %s on %s", in.Booking.Name, in.EventName, dateStr)
 			d.Heading = "Booking cancelled"
-			d.Lead = fmt.Sprintf("%s (%s) cancelled %s.", in.Booking.Name, in.Booking.Email, in.EventName)
+			d.Lead = ownerLead(in, "cancelled")
 		}
 	}
 
@@ -204,6 +206,19 @@ func Render(in RenderInput) (Rendered, error) {
 	}, nil
 }
 
+// ownerLead tells the owner who did what ("cancelled", "rescheduled") to a
+// booking. It names the customer only when the customer did it.
+func ownerLead(in RenderInput, did string) string {
+	who := fmt.Sprintf("%s (%s)", in.Booking.Name, in.Booking.Email)
+	switch in.Booking.ChangedBy {
+	case booking.ChangedByVisitor:
+		return fmt.Sprintf("%s %s %s.", who, did, in.EventName)
+	case booking.ChangedByOwner:
+		return fmt.Sprintf("You %s %s for %s.", did, in.EventName, who)
+	}
+	return fmt.Sprintf("%s for %s was %s.", in.EventName, who, did)
+}
+
 func renderPlain(d tmplData) string {
 	var b strings.Builder
 	b.WriteString(d.Heading + "\n\n")
@@ -220,6 +235,9 @@ func renderPlain(d tmplData) string {
 	}
 	if d.OldTimeLine != "" {
 		fmt.Fprintf(&b, "Previous time: %s\n", d.OldTimeLine)
+	}
+	if d.Phone != "" {
+		fmt.Fprintf(&b, "Phone: %s\n", d.Phone)
 	}
 	if d.Address != "" {
 		fmt.Fprintf(&b, "Address: %s\n", d.Address)
@@ -288,6 +306,9 @@ var emailHTMLTmpl = template.Must(template.New("mail").Parse(`<!DOCTYPE html>
       {{- end}}
       {{- if .OldTimeLine}}
       <div class="row"><span class="label">Previous time:</span> {{.OldTimeLine}}</div>
+      {{- end}}
+      {{- if .Phone}}
+      <div class="row"><span class="label">Phone:</span> {{.Phone}}</div>
       {{- end}}
       {{- if .Address}}
       <div class="row"><span class="label">Address:</span> {{.Address}}</div>

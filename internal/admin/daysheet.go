@@ -3,6 +3,7 @@ package admin
 import (
 	"errors"
 	"fmt"
+	"html/template"
 	"net/http"
 	"net/url"
 	"time"
@@ -31,7 +32,10 @@ type dayItem struct {
 	Name       string
 	EventName  string
 	Email      string
+	Phone      string
+	PhoneURI   template.URL
 	Address    string
+	MapsURL    template.URL
 	Note       string
 }
 
@@ -82,7 +86,10 @@ func (h *Handler) handleDaySheetGet(w http.ResponseWriter, r *http.Request) {
 			Name:      j.Name,
 			EventName: j.EventName,
 			Email:     j.Email,
+			Phone:     j.Phone,
+			PhoneURI:  telLink(j.Phone),
 			Address:   j.Address(),
+			MapsURL:   mapsLink(r, j.Address()),
 			Note:      j.Note,
 		})
 	}

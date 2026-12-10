@@ -2,7 +2,7 @@
 {{if .SetupDone}}
 <div class="notice notice--confirmed" role="status">
   {{iconSm "circle-check"}}
-  <span>Setup complete. Your public booking page is live at <a href="{{.PublicURL}}">{{.PublicURL}}</a>.</span>
+  <span>Your settings are saved. Work through the checklist below before you share your booking link.</span>
 </div>
 {{end}}
 
@@ -10,6 +10,13 @@
 <div class="notice notice--attention" role="status">
   {{iconSm "circle-alert"}}
   <span>{{.BaseURLWarning}} <a href="/admin/business">Update public address in Settings</a>.</span>
+</div>
+{{end}}
+
+{{if .MailOff}}
+<div class="notice notice--attention" role="status">
+  {{iconSm "circle-alert"}}
+  <span>Mail is off. Customers can still book, but neither you nor they get an email about it. <a href="/admin/mail">Set up mail</a>.</span>
 </div>
 {{end}}
 
@@ -30,6 +37,23 @@
     <a class="button button--small" href="/admin/event-types/new">New event type</a>
   </div>
 </div>
+
+{{if .Checklist}}
+<section class="admin-card" aria-labelledby="checklist-heading">
+  <h2 id="checklist-heading">Before you share your booking link</h2>
+  <ol class="checklist">
+    {{range .Checklist}}
+    <li class="checklist__item{{if .Done}} checklist__item--done{{end}}">
+      {{if .Done}}{{icon "circle-check"}}{{else}}{{icon "circle"}}{{end}}
+      <div>
+        <strong>{{.Title}}</strong> <span class="sr-only">{{if .Done}}(done){{else}}(to do){{end}}</span>
+        {{if not .Done}}<p class="hint">{{.Why}} <a href="{{.Href}}">{{.Link}}</a></p>{{end}}
+      </div>
+    </li>
+    {{end}}
+  </ol>
+</section>
+{{end}}
 
 <section class="admin-grid">
   <div class="admin-card">

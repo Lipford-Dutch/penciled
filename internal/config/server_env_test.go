@@ -21,9 +21,9 @@ func TestServerEnvOverridesFile(t *testing.T) {
 	tests := []struct {
 		name, toml, envAddr, envBase, addr, base string
 	}{
-		{"env addr, no file", "", "0.0.0.0:8080", "", "0.0.0.0:8080", "http://localhost:8080"},
+		{"env addr, no file", "", "0.0.0.0:3003", "", "0.0.0.0:3003", "http://localhost:3003"},
 		{"env beats file", "[server]\naddr = \"127.0.0.1:9000\"\nbase_url = \"https://a.example.com\"\n",
-			"0.0.0.0:8080", "https://b.example.com", "0.0.0.0:8080", "https://b.example.com"},
+			"0.0.0.0:3003", "https://b.example.com", "0.0.0.0:3003", "https://b.example.com"},
 		{"env base only", "[server]\naddr = \"127.0.0.1:9000\"\n", "", "https://b.example.com", "127.0.0.1:9000", "https://b.example.com"},
 		{"no env", "[server]\naddr = \"127.0.0.1:9000\"\n", "", "", "127.0.0.1:9000", "http://127.0.0.1:9000"},
 	}
@@ -43,7 +43,7 @@ func TestServerEnvOverridesFile(t *testing.T) {
 }
 
 func TestServerEnvInvalid(t *testing.T) {
-	t.Setenv(EnvAddr, "8080")
+	t.Setenv(EnvAddr, "3003")
 	_, err := LoadConfig(writeConfig(t, ""))
 	if err == nil || !strings.Contains(err.Error(), "environment: PENCILED_ADDR: must be host:port") {
 		t.Fatalf("err = %v", err)
@@ -59,7 +59,7 @@ func TestServerEnvInvalid(t *testing.T) {
 // Saving a config loaded with env overrides writes the file's values back,
 // never the environment's.
 func TestServerEnvNotWrittenBack(t *testing.T) {
-	t.Setenv(EnvAddr, "0.0.0.0:8080")
+	t.Setenv(EnvAddr, "0.0.0.0:3003")
 	t.Setenv(EnvBaseURL, "https://env.example.com")
 	for _, toml := range []string{"", "[server]\naddr = \"127.0.0.1:9000\"\nbase_url = \"https://file.example.com\"\n"} {
 		dir := writeConfig(t, toml)

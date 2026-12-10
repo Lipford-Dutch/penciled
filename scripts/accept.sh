@@ -576,7 +576,7 @@ V10=2027-03-12T15:00:00Z # 10:00 to 12:00
 V13=2027-03-12T18:00:00Z # 13:00 to 15:00
 visit() {
   "$bin" book --data "$svc_data" "$now" service-visit "$1" --name "$2" --email "$3" \
-    --street "$4" --city "$5" --postal "$6" --note "${7:-}" >/dev/null
+    --phone "(386) 555-0142" --street "$4" --city "$5" --postal "$6" --note "${7:-}" >/dev/null
 }
 visit "$V13" "Cy South" cy@example.com "9 Pine Rd" Southtown 32110
 visit "$V8" "Ann North" ann@example.com "1 Main St" Northtown "32101-1234" "Gate code 12"
@@ -603,7 +603,7 @@ fi
 # After a north job at 08:00, the far (south) 10:00 window is gone and the
 # near (north) one stays.
 expect_exit 0 "book north" "$bin" book --data "$live_data" "$now" service-visit "$V8" \
-  --name N --email n@example.com --street "1 Main St" --city Town --postal 32101
+  --name N --email n@example.com --phone 5551234567 --street "1 Main St" --city Town --postal 32101
 window_listed() {
   if "$bin" slots service-visit --data "$live_data" --from 2027-03-12 --to 2027-03-12 \
     --postal "$1" "$now" --json 2>/dev/null | grep -q "\"start\": \"$2\""; then

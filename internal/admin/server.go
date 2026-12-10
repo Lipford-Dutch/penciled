@@ -156,6 +156,9 @@ func (h *Handler) loadTemplates() error {
 		"asset":  assetPath,
 		"icon":   iconFn,
 		"iconSm": iconSmFn,
+		"inc":    func(i int) int { return i + 1 },
+		// errorHref links an error message to the field it is about.
+		"errorHref": errorHref,
 	}
 
 	authPages := []string{"setup.html", "signin.html", "error.html"}

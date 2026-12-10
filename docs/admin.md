@@ -16,6 +16,9 @@ through:
 3. Creating your first event type (defaulting to an arrival-window visit).
 
 Once the owner password is saved, `/admin/setup` is permanently closed (404).
+You land on the dashboard, which lists what is left before you share your
+booking link: mail, a calendar (optional), your public address and a test
+booking. The list goes away once the rest are done.
 
 ### The setup code
 
@@ -69,8 +72,8 @@ printf '%s\n' 'your password' | docker compose exec -T penciled /penciled admin 
   address counted is the visitor's, taken from the last entry the proxy adds
   to `X-Forwarded-For`, so a stranger's wrong guesses do not lock you out.
   When penciled is reached directly, that header is ignored.
-- Change your password any time from **Password** in the admin header, or reset
-  it from the command line with `penciled admin password`. Changing the password
+- Change your password any time under **Settings** (*Owner password*, at the
+  bottom of the page), or reset it from the command line with `penciled admin password`. Changing the password
   signs out every active browser session.
 
 ## Files remain the source of truth
@@ -93,23 +96,31 @@ Every settings page in the web admin reads from and writes directly to
 ## Pages
 
 - **Dashboard (`/admin`):** today's and upcoming booking counts, calendar and
-  mail status, and your public booking link.
+  mail status, your public booking link, and what is left to set up. While mail
+  is off it says so in amber: people can still book, but nobody is emailed,
+  and the booking page tells the customer to save the page instead.
 - **Day sheet (`/admin/day`):** today's (or any day's) confirmed jobs in order
-  with arrival windows, addresses, notes and travel times between visits. Print
-  directly from your browser for a clipboard sheet with checkboxes.
+  with arrival windows, phone numbers, addresses, notes and travel times
+  between visits. Tap a number to call, an address to open your maps app or an
+  email address to write. **Print** gives a clipboard sheet with checkboxes
+  (without JavaScript, use your browser's own print command).
 - **Bookings (`/admin/bookings`):** upcoming and past bookings (paged). Open
-  any booking to inspect its address, note, mail log and calendar write-back
-  state, or to reschedule or cancel on the customer's behalf (sending email and
-  updating Google Calendar).
+  any booking to see its phone number, address, note, mail log and calendar
+  write-back state, or to reschedule or cancel on the customer's behalf (sending
+  email and updating Google Calendar). Cancelling asks you to confirm first. A
+  booking that has passed can only be read.
 - **Event types (`/admin/event-types`):** create, edit, pause and resume exact
-  and arrival-window event types, weekly hours, windows, daily caps and travel
+  and arrival-window event types, their descriptions, weekly hours, windows, daily caps and travel
   buffers.
 - **Calendars (`/admin/calendars`):** add or remove ICS feeds, enter Google
   OAuth credentials, connect or disconnect Google Calendar through the web
   redirect flow (`/admin/calendars/google/callback`), choose busy and write
   calendars, and trigger a sync.
 - **Mail (`/admin/mail`):** configure SMTP settings and send a test message.
-- **Settings (`/admin/business`):** business name, default time zone, 12-hour
-  or 24-hour clock format, public booking address (`base_url`; while
+- **Settings (`/admin/business`):** business name, optional business phone and
+  email (shown to visitors when booking is paused or a page cannot be shown),
+  default time zone, 12-hour or 24-hour clock format, public booking address (`base_url`; while
   `PENCILED_BASE_URL` is set, that wins), service-area postal codes,
-  out-of-area message, zones and travel-time table.
+  out-of-area message, zones and travel-time table, booking limits (per
+  internet address, per email address and reschedules per booking), and the
+  owner password.

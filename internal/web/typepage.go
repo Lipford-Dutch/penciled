@@ -18,6 +18,7 @@ type formValues struct {
 	Start          string
 	Name           string
 	Email          string
+	Phone          string
 	Note           string
 	Street         string
 	City           string
@@ -41,9 +42,11 @@ type pickerPageData struct {
 	WindowLabel  string
 	LengthLabel  string
 	Picker       pickerView
+	ShowZone     bool // offer the time zone switcher (meetings only)
 	Form         formValues
 	FieldErrors  map[string]string
 	BannerError  string
+	ErrorLinks   []errorLink
 
 	// A visit asks for the postal code first; the picker shows once it is
 	// in the service area.
@@ -52,6 +55,9 @@ type pickerPageData struct {
 	PostalError  string
 	Outside      string // the owner's message for a code outside the area
 	ShowPicker   bool
+	Day          string // the day shown, carried while the postal code is checked
+	Typed        bool   // the visitor has filled in some of the form already
+	CheckedCode  string // what the postal code field was when the times were worked out
 }
 
 // loadEnabledType loads an enabled event type, or answers the request with
@@ -94,7 +100,7 @@ func (s *Server) handleEventTypePost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	tz, loc := resolveZone(strings.TrimSpace(r.FormValue("tz")), et.TimeZone)
+	tz, loc := pickerZone(et, strings.TrimSpace(r.FormValue("tz")))
 	fv := formValues{
 		Start:          strings.TrimSpace(r.FormValue("start")),
 		Name:           strings.TrimSpace(r.FormValue("name")),
@@ -103,6 +109,7 @@ func (s *Server) handleEventTypePost(w http.ResponseWriter, r *http.Request) {
 		IdempotencyKey: strings.TrimSpace(r.FormValue("idempotency_key")),
 	}
 	if et.NeedsAddress {
+		fv.Phone = strings.TrimSpace(r.FormValue("phone"))
 		fv.Street = strings.TrimSpace(r.FormValue("street"))
 		fv.City = strings.TrimSpace(r.FormValue("city"))
 		fv.PostalCode = strings.TrimSpace(r.FormValue("postal_code"))
@@ -122,8 +129,23 @@ func (s *Server) handleEventTypePost(w http.ResponseWriter, r *http.Request) {
 	if !startTime.IsZero() {
 		dayParam = startTime.In(loc).Format("2006-01-02")
 	}
+	// The postal code decides which times are open, so a new one means
+	// showing the times again, with everything typed so far, not booking.
+	if et.NeedsAddress {
+		checked, sent := r.PostForm["checked_postal"]
+		changed := sent && config.NormalizePostal(checked[0]) != config.NormalizePostal(fv.PostalCode)
+		if r.PostForm.Get("action") == "check_postal" {
+			retry(http.StatusOK, nil, "")
+			return
+		}
+		if changed {
+			retry(http.StatusOK, nil, "You changed your postal code. Check the time below, then confirm again.")
+			return
+		}
+	}
+
 	if len(fieldErrs) > 0 {
-		retry(http.StatusBadRequest, fieldErrs, "Check the fields marked below and try again.")
+		retry(http.StatusBadRequest, fieldErrs, "Check these fields and try again.")
 		return
 	}
 
@@ -144,6 +166,7 @@ func (s *Server) handleEventTypePost(w http.ResponseWriter, r *http.Request) {
 		Start:               startTime,
 		Name:                fv.Name,
 		Email:               fv.Email,
+		Phone:               fv.Phone,
 		TimeZone:            tz,
 		Note:                fv.Note,
 		Street:              fv.Street,
@@ -168,7 +191,7 @@ func (s *Server) handleEventTypePost(w http.ResponseWriter, r *http.Request) {
 			retry(http.StatusTooManyRequests, nil, "You already have the maximum number of upcoming bookings for this email address.")
 		case errors.As(err, &ve):
 			refund()
-			retry(http.StatusBadRequest, map[string]string{ve.Field: ve.Msg}, "Check the fields marked below and try again.")
+			retry(http.StatusBadRequest, map[string]string{ve.Field: ve.Msg}, "Check these fields and try again.")
 		default:
 			refund()
 			s.logf("web: book %q: %v", et.Slug, err)
@@ -195,7 +218,7 @@ func (s *Server) renderPicker(
 		fv.IdempotencyKey = newIdempotencyKey()
 	}
 	now := s.now()
-	tz, loc := resolveZone(reqTZ, et.TimeZone)
+	tz, loc := pickerZone(et, reqTZ)
 	data := pickerPageData{
 		Title:        et.Name + " — " + cfg.Business.Name,
 		BusinessName: cfg.Business.Name,
@@ -208,7 +231,15 @@ func (s *Server) renderPicker(
 		BannerError:  bannerErr,
 		NeedsAddress: et.NeedsAddress,
 		Postal:       postal,
+		ShowZone:     !et.NeedsAddress,
+		ErrorLinks:   errorLinks(fieldErrs),
+		Typed:        fv.Name+fv.Email+fv.Phone+fv.Street+fv.City+fv.Note != "",
+		Day:          dayParam,
+		CheckedCode:  postal,
 		ShowPicker:   !et.NeedsAddress || postal != "",
+	}
+	if bannerErr != "" {
+		data.Title = "Error: " + data.Title
 	}
 	if !et.NeedsAddress {
 		postal = ""
@@ -224,6 +255,9 @@ func (s *Server) renderPicker(
 		case errors.As(err, &oa):
 			data.Outside, data.ShowPicker = oa.Message, false
 		case errors.As(err, &ve):
+			if len(fieldErrs) == 0 {
+				data.Title = "Error: " + et.Name + " — " + cfg.Business.Name
+			}
 			data.PostalError, data.ShowPicker = "Enter a postal code (letters and digits).", false
 		case err != nil:
 			s.logf("web: open slots %q: %v", et.Slug, err)
@@ -241,6 +275,15 @@ func (s *Server) renderPicker(
 			TimeFormat:    cfg.Business.TimeFormat,
 			Now:           now,
 		})
+	}
+	if data.Outside != "" || data.PostalError != "" {
+		// The page is only about the postal code now.
+		if bannerErr != "" && data.Outside != "" {
+			data.Title = et.Name + " — " + cfg.Business.Name
+		}
+		data.BannerError, data.ErrorLinks = "", nil
+	} else if !data.ShowPicker {
+		data.ErrorLinks = errorLinks(map[string]string{"postal_code": fieldErrs["postal_code"]})
 	}
 	if data.Form.PostalCode == "" {
 		data.Form.PostalCode = postal

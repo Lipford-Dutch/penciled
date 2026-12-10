@@ -25,8 +25,9 @@ type Request struct {
 	TimeZone string // visitor's IANA zone; empty means the event type's zone
 	Note     string
 
-	// The customer's address, required for a visit (needs_address) and
-	// ignored otherwise.
+	// The customer's phone and address, required for a visit
+	// (needs_address) and ignored otherwise.
+	Phone      string
 	Street     string
 	City       string
 	PostalCode string
@@ -151,7 +152,7 @@ func (s *Service) Cancel(ctx context.Context, ref Ref, now time.Time) (Booking, 
 		if ref.Token != "" && !b.End.After(now.UTC()) {
 			return ErrBookingEnded
 		}
-		b.Status, b.UpdatedAt = StatusCancelled, now.UTC()
+		b.Status, b.UpdatedAt, b.ChangedBy = StatusCancelled, now.UTC(), ref.changedBy()
 		if err := tx.Update(ctx, b); err != nil {
 			return err
 		}
@@ -225,6 +226,7 @@ func (s *Service) RescheduleWithLimit(ctx context.Context, ref Ref, newStart, no
 		}
 		moved = old
 		moved.Start, moved.End, moved.UpdatedAt = sl.Start, sl.End, now.UTC()
+		moved.ChangedBy = ref.changedBy()
 		moved.RescheduleCount = old.RescheduleCount + 1
 		if err := tx.Update(ctx, moved); err != nil {
 			return err

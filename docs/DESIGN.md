@@ -28,7 +28,8 @@ When the two pull apart, the visitor wins on the public pages.
   windows are radio buttons in a form. Script may make it nicer, never
   necessary.
 - **Always say whose clock.** Any list of times says which time zone it is
-  in and offers a way to change it.
+  in. A meeting offers a way to change it; a visit happens at the customer's
+  door, so its times stay in the event type's own zone.
 - **One color to act on.** `brand` (teal) fills the one primary button and
   marks what the visitor chose.
 - **State is a word and an icon, then a color.** Confirmed, cancelled, full,
@@ -62,7 +63,7 @@ When the two pull apart, the visitor wins on the public pages.
 - A real error says what to do next: "That window was just taken. Pick
   another one below."
 - Ask for no more than the booking needs: name, email, and for a visit the
-  street address and postal code.
+  phone number, street address, city and postal code.
 
 ## 4. Color and surface elevation
 
@@ -234,7 +235,9 @@ slot is at least `44px` tall. The admin may use `34px` buttons.
   - Today is marked with a `4px` dot centered below the date number (`brand`
     normally, `on-brand` when selected) — never an inset ring that collides
     with the selected fill or focus ring.
-  - Each day tells a screen reader its full date and state.
+  - Each day tells a screen reader its full date and state: a label on a
+    link, hidden text on a day without one. The grid is a labelled group, not
+    an ARIA `grid`, since it has no arrow-key navigation.
   - **Empty-month state:** When a month has no openings, show a calm inline
     notice with a direct `"Next available: <date>"` link that jumps straight
     to that month and day.
@@ -244,16 +247,25 @@ slot is at least `44px` tall. The admin may use `34px` buttons.
   grid; arrival windows stack in a column, each with remaining capacity
   (`"1 spot left"`, `"Full"`). Chosen is a `brand` fill with `on-brand` text.
   Full or taken is dashed, `surface-muted`, `ink-muted`, struck through and
-  disabled. The time zone line and switcher sit directly underneath.
+  disabled. The time zone line sits directly underneath, with a switcher for
+  meetings.
 - **Booking form (M3, address in M6):** Summary of what was chosen (in the
   left rail on desktop and directly above the form on mobile); then name,
-  email, and for a visit street address and postal code (pre-filled from the
-  upfront check when present), each with the right `autocomplete`. One
+  email, and for a visit phone number, street address and city (the postal
+  code is the one checked at the top of the stage, and checking another keeps
+  what was typed), each with the right `autocomplete`. One
   full-width primary button: `"Confirm booking"`.
+- **Errors:** A form sent back starts with a `danger-tint` summary that takes
+  focus and links to each field at fault, and the page `<title>` starts
+  `"Error: "`. Each field repeats its message underneath.
 - **Confirmation and booking management (`GET /b/<token>`, M3):**
   - Confirmed view: `"You are booked"` with the `confirmed` icon, the summary
     restated as a promise, `"Add to calendar"` (the `.ics` file) and quiet
     Reschedule and Cancel actions. The same page serves the links in the mail.
+    It says `"We've emailed…"` only when mail was sent or queued, and otherwise
+    `"Save this page"`.
+  - **Past view:** once the booking is over, `"This booking has passed"` and
+    the summary, with nothing to change.
   - **Cancel safeguard:** Never cancel in one click. Choosing `"Cancel
     booking"` opens a confirmation step that restates the appointment and
     requires an explicit `"Confirm cancellation"` submit (`danger` button)
@@ -271,9 +283,10 @@ slot is at least `44px` tall. The admin may use `34px` buttons.
   - Desktop: a single-line `.admin-header` on `surface-subtle` with a `1px`
     `line` bottom border. The brand wordmark clearly outranks the nav links in
     size and weight. Nav links sit in order: `Day sheet`, `Bookings`,
-    `Event types`, `Calendars`, `Settings`. The current section has a `2px`
-    `brand` bottom underline.
-  - Mobile (`< 720px`): zero horizontal overflow. Use a compact two-row bar
+    `Event types`, `Calendars`, `Mail`, `Settings`. A business name too long
+    for the bar is cut short with an ellipsis; Sign out always shows. The
+    current section has a `2px` `brand` bottom underline.
+  - Narrow (`< 900px`): zero horizontal overflow. Use a compact two-row bar
     (brand and sign-out on top, a horizontally scrollable single-line nav
     strip below) so links stay easy to tap and never wrap into a crowded pile.
   - Every admin view lives inside `.admin-main` (`max-width: 1040px`,
@@ -281,13 +294,14 @@ slot is at least `44px` tall. The admin may use `34px` buttons.
 - **Day sheet (M6):**
   - Top bar: date in `display` (`<h1>`), compact dispatch summary
     (`4 jobs · 8:00 to 17:00`) and day switcher (`Prev` / `Today` / `Next` /
-    `Print`).
+    `Print`, which only appears where scripts run).
   - Desktop (`>= 640px`): structured timeline per job — left column (`160px`)
     for the arrival window in bold `tabular-nums`, right column for visitor
-    name, street address, tappable `tel:` phone link and note.
+    name, tappable phone (`tel:`), address (the device's maps app) and email
+    (`mailto:`) links, and note.
   - Mobile (`< 640px`): truck-friendly vertical layout where the arrival
     window sits as a `surface-subtle` top band across each job card, followed
-    by visitor, address, large tappable `tel:` link and note.
+    by visitor, `44px` tall phone, address and email links, and note.
   - Notes: a left-accented callout (`3px solid var(--line-strong)` on
     `surface-subtle`) rather than a bordered card nested inside the job card.
   - Between jobs: a dashed hairline with the `route` icon, travel minutes and
@@ -304,6 +318,9 @@ slot is at least `44px` tall. The admin may use `34px` buttons.
 - **Bookings (M7):** A dense table inside a `surface-raised` container with a
   `surface-subtle` header row in sentence case. Status cells pair icon, word
   and semantic color. Dates as `2026-12-10`, times in `tabular-nums`.
+  Under `640px` each row becomes a card of labelled lines. Cancelling takes the
+  same confirmation step as the public page, and new times to reschedule to
+  are grouped by date.
 - **Calendars (M4, M7):** Each connection says what is read and written and
   when it last synced, as an absolute time. A failed sync is `attention` and
   says plainly what that means for bookings.
@@ -311,16 +328,16 @@ slot is at least `44px` tall. The admin may use `34px` buttons.
   `surface-canvas`. Brand wordmark, `"Sign in"` heading, credential field(s),
   one full-width primary `"Sign in"` button and an inline `danger-tint` error
   on failure.
-- **First-run setup (M7):** A 3-step linear checklist inside a centered
-  `surface-raised` sheet (`max-width: 640px`):
-  1. **Business info** — business name, default time zone, phone number and
-     out-of-area message.
-  2. **First event type** — pick visit (arrival windows) or meeting (exact
-     times), set length/windows and weekly hours.
-  3. **Connect calendar and mail** — Google Calendar / ICS feed and SMTP
-     settings, each with a quiet `"Set up later"` skip path.
-  Each step shows the TOML file it writes and switches to a `confirmed`
-  checkmark once saved.
+- **First-run setup (M7):** One form in three sections inside a centered
+  `surface-raised` sheet (`max-width: 640px`), each naming the file it writes:
+  1. **Owner password** — the setup code from the log, and the password.
+  2. **Business details** — business name and default time zone.
+  3. **First event type** — its name, arrival windows or exact times, length,
+     and whether it is a visit.
+- **Dashboard checklist:** After setup, the dashboard lists what is left before
+  the booking link is shared: mail, a calendar (optional), the public address
+  and a test booking. Done items get a `confirmed` checkmark. Mail being off is
+  also an `attention` notice for as long as it lasts.
 - **Service area and travel zone editor (M6, M7):** Grouped `surface-raised`
   zone cards (zone name, postal code list and remove action, plus `"Add
   zone"`) above a compact symmetric travel-time matrix table (zone × zone

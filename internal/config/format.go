@@ -14,6 +14,12 @@ func FormatConfig(cfg *Config) []byte {
 	b.WriteString("# Managed by penciled. Edits made by hand are kept; comments in this file are not.\n\n")
 	b.WriteString("[business]\n")
 	fmt.Fprintf(&b, "name = %s\n", tomlString(cfg.Business.Name))
+	if cfg.Business.Phone != "" {
+		fmt.Fprintf(&b, "phone = %s\n", tomlString(cfg.Business.Phone))
+	}
+	if cfg.Business.Email != "" {
+		fmt.Fprintf(&b, "email = %s\n", tomlString(cfg.Business.Email))
+	}
 	fmt.Fprintf(&b, "time_zone = %s\n", tomlString(cfg.Business.TimeZone))
 	if cfg.Business.TimeFormat != "" && cfg.Business.TimeFormat != TimeFormat12h {
 		fmt.Fprintf(&b, "time_format = %s\n", tomlString(cfg.Business.TimeFormat))
@@ -156,6 +162,9 @@ func FormatEventType(et *EventType, defaultTZ string) []byte {
 	var b strings.Builder
 	b.WriteString("# Managed by penciled. Edits made by hand are kept; comments in this file are not.\n\n")
 	fmt.Fprintf(&b, "name = %s\n", tomlString(et.Name))
+	if et.Description != "" {
+		fmt.Fprintf(&b, "description = %s\n", tomlString(et.Description))
+	}
 	fmt.Fprintf(&b, "kind = %s\n", tomlString(et.Kind))
 	fmt.Fprintf(&b, "length = %s\n", tomlString(formatDuration(et.Length)))
 	if et.Step != 0 && (et.Kind != "exact" || et.Step != et.Length) {

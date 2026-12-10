@@ -12,6 +12,9 @@
       <a class="event-row" href="/{{.Slug}}">
         <div class="event-row__body">
           <span class="event-row__title">{{.Name}}</span>
+          {{with .Description}}
+          <span class="event-row__about">{{.}}</span>
+          {{end}}
           <div class="event-row__facts">
             {{if .IsWindow}}
             <span>{{icon "calendar-clock"}}{{.WindowLabel}}</span>

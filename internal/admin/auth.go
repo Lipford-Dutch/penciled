@@ -400,7 +400,9 @@ type dashboardData struct {
 	SetupDone      bool
 	PublicURL      string
 	BaseURLWarning string
+	MailOff        bool // bookings are taken but nobody is emailed
 	MailWarning    string
+	Checklist      []checkItem // empty once everything needed is done
 	TodayCount     int
 	UpcomingCount  int
 	TypesCount     int
@@ -408,6 +410,31 @@ type dashboardData struct {
 	CalendarStatus string // "active", "attention", "paused" (neutral)
 	MailState      string
 	MailStatus     string // "active", "attention", "paused" (neutral)
+}
+
+// checkItem is one line of the checklist that follows first-run setup.
+type checkItem struct {
+	Done  bool
+	Title string
+	Why   string
+	Href  string
+	Link  string
+}
+
+// setupChecklist is what is left to do before strangers should book. It
+// stays on the dashboard until all of it but the calendar, which a shop may
+// do without, is done; just after setup it always shows.
+func setupChecklist(cfg *config.Config, calendarOK, booked, justSetUp bool) []checkItem {
+	items := []checkItem{
+		{cfg.Mail != nil, "Turn on mail", "So you and your customers hear about each booking.", "/admin/mail", "Set up mail"},
+		{calendarOK, "Connect a calendar (optional)", "So nobody can book a time you are already busy.", "/admin/calendars", "Connect a calendar"},
+		{!isLoopbackBaseURL(cfg.Server.BaseURL), "Set your public address", "So links in mail open on your customers' phones.", "/admin/business#base_url", "Set the address"},
+		{booked, "Make a test booking", "Book yourself once, then cancel it, to see what customers see.", cfg.Server.BaseURL, "Open your booking page"},
+	}
+	if justSetUp || !items[0].Done || !items[2].Done || !items[3].Done {
+		return items
+	}
+	return nil
 }
 
 func hostWithoutPort(hostport string) string {
@@ -454,6 +481,11 @@ func (h *Handler) handleDashboard(w http.ResponseWriter, r *http.Request) {
 		d.UpcomingCount = len(list)
 	}
 
+	booked := false
+	if all, err := h.svc.List(r.Context(), booking.Filter{IncludeCancelled: true}); err == nil {
+		booked = len(all) > 0
+	}
+
 	sources := cfg.Calendar.Sources()
 	if len(sources) == 0 {
 		d.CalendarState = "Not connected"
@@ -475,6 +507,7 @@ func (h *Handler) handleDashboard(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if cfg.Mail == nil {
+		d.MailOff = true
 		d.MailState = "Not configured"
 		d.MailStatus = "paused"
 	} else if failed, err := h.svc.Store.FailedMailCount(r.Context()); err == nil && failed > 0 {
@@ -485,5 +518,6 @@ func (h *Handler) handleDashboard(w http.ResponseWriter, r *http.Request) {
 		d.MailState = "Configured (" + cfg.Mail.Host + ")"
 		d.MailStatus = "active"
 	}
+	d.Checklist = setupChecklist(cfg, d.CalendarStatus == "active", booked, d.SetupDone)
 	h.render(w, http.StatusOK, "dashboard.html", d)
 }

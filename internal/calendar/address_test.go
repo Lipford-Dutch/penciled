@@ -29,7 +29,7 @@ func TestWriteBackAddressIsLocation(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := booking.Request{Type: "home-visit", Start: visit8, Name: "Cal", Email: "cal@example.com",
-		Street: "1 Main St", City: "Town", PostalCode: "32101"}
+		Phone: "555 123 4567", Street: "1 Main St", City: "Town", PostalCode: "32101"}
 	b, err := svc.Book(ctx, r, now)
 	if err != nil {
 		t.Fatal(err)
