@@ -16,15 +16,11 @@ const (
 // HealthDegraded or HealthUnavailable.
 type StatusCheck func() (name, level, detail string)
 
-type healthCheckResult struct {
-	OK     bool   `json:"ok"`
-	Status string `json:"status"`
-	Detail string `json:"detail,omitempty"`
-}
-
+// healthResponse is the public /healthz payload. It reports only the overall
+// status so unauthenticated callers never see calendar IDs, owner emails, or
+// raw internal error strings (detailed status lives in /admin and `penciled check`).
 type healthResponse struct {
-	Status string                       `json:"status"`
-	Checks map[string]healthCheckResult `json:"checks,omitempty"`
+	Status string `json:"status"`
 }
 
 // RegisterStatusCheck adds a named check with levels that /healthz runs.
@@ -61,17 +57,13 @@ func (s *Server) handleHealthz(w http.ResponseWriter, r *http.Request) {
 	s.healthMu.RUnlock()
 
 	resp := healthResponse{Status: HealthOK}
-	if len(checks) > 0 {
-		resp.Checks = make(map[string]healthCheckResult, len(checks))
-		for _, fn := range checks {
-			name, level, detail := fn()
-			if level != HealthOK && level != HealthDegraded {
-				level = HealthUnavailable
-			}
-			resp.Checks[name] = healthCheckResult{OK: level == HealthOK, Status: level, Detail: detail}
-			if level == HealthUnavailable || (level == HealthDegraded && resp.Status == HealthOK) {
-				resp.Status = level
-			}
+	for _, fn := range checks {
+		_, level, _ := fn()
+		if level != HealthOK && level != HealthDegraded {
+			level = HealthUnavailable
+		}
+		if level == HealthUnavailable || (level == HealthDegraded && resp.Status == HealthOK) {
+			resp.Status = level
 		}
 	}
 	status := http.StatusOK

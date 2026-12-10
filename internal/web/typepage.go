@@ -1,8 +1,12 @@
 package web
 
 import (
+	"crypto/rand"
+	"encoding/base64"
 	"errors"
+	"math"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -11,13 +15,22 @@ import (
 )
 
 type formValues struct {
-	Start      string
-	Name       string
-	Email      string
-	Note       string
-	Street     string
-	City       string
-	PostalCode string
+	Start          string
+	Name           string
+	Email          string
+	Note           string
+	Street         string
+	City           string
+	PostalCode     string
+	IdempotencyKey string
+}
+
+func newIdempotencyKey() string {
+	buf := make([]byte, 16)
+	if _, err := rand.Read(buf); err != nil {
+		return ""
+	}
+	return base64.RawURLEncoding.EncodeToString(buf)
 }
 
 type pickerPageData struct {
@@ -83,10 +96,11 @@ func (s *Server) handleEventTypePost(w http.ResponseWriter, r *http.Request) {
 
 	tz, loc := resolveZone(strings.TrimSpace(r.FormValue("tz")), et.TimeZone)
 	fv := formValues{
-		Start: strings.TrimSpace(r.FormValue("start")),
-		Name:  strings.TrimSpace(r.FormValue("name")),
-		Email: strings.TrimSpace(r.FormValue("email")),
-		Note:  strings.TrimSpace(r.FormValue("note")),
+		Start:          strings.TrimSpace(r.FormValue("start")),
+		Name:           strings.TrimSpace(r.FormValue("name")),
+		Email:          strings.TrimSpace(r.FormValue("email")),
+		Note:           strings.TrimSpace(r.FormValue("note")),
+		IdempotencyKey: strings.TrimSpace(r.FormValue("idempotency_key")),
 	}
 	if et.NeedsAddress {
 		fv.Street = strings.TrimSpace(r.FormValue("street"))
@@ -98,6 +112,12 @@ func (s *Server) handleEventTypePost(w http.ResponseWriter, r *http.Request) {
 		s.renderPicker(w, r, status, cfg, et, tz, dayParam, "", fv.PostalCode, fv, errs, banner)
 	}
 
+	// Honeypot field: real visitors never fill this hidden input.
+	if strings.TrimSpace(r.FormValue("website")) != "" {
+		retry(http.StatusBadRequest, nil, "We could not process your booking. Please try again.")
+		return
+	}
+
 	startTime, fieldErrs := validateBookingForm(fv, et.NeedsAddress)
 	if !startTime.IsZero() {
 		dayParam = startTime.In(loc).Format("2006-01-02")
@@ -107,28 +127,50 @@ func (s *Server) handleEventTypePost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	now := s.now()
+	allowed, retryAfter, refund := s.limiter.Reserve(r, cfg.Server.TrustedProxies, cfg.Server.MaxBookingsPerIP, now)
+	if !allowed {
+		secs := int(math.Ceil(retryAfter.Seconds()))
+		if secs < 1 {
+			secs = 1
+		}
+		w.Header().Set("Retry-After", strconv.Itoa(secs))
+		retry(http.StatusTooManyRequests, nil, "Too many booking requests from your address. Please wait a while and try again.")
+		return
+	}
+
 	b, err := s.svc.Book(r.Context(), booking.Request{
-		Type:       et.Slug,
-		Start:      startTime,
-		Name:       fv.Name,
-		Email:      fv.Email,
-		TimeZone:   tz,
-		Note:       fv.Note,
-		Street:     fv.Street,
-		City:       fv.City,
-		PostalCode: fv.PostalCode,
-	}, s.now())
+		Type:                et.Slug,
+		Start:               startTime,
+		Name:                fv.Name,
+		Email:               fv.Email,
+		TimeZone:            tz,
+		Note:                fv.Note,
+		Street:              fv.Street,
+		City:                fv.City,
+		PostalCode:          fv.PostalCode,
+		IdempotencyKey:      fv.IdempotencyKey,
+		MaxUpcomingPerEmail: cfg.Server.MaxUpcomingPerEmail,
+	}, now)
 	if err != nil {
 		var ve *booking.ValidationError
 		switch {
 		case s.paused(w, cfg.Business.Name, "book "+et.Slug, err):
+			refund()
 		case errors.Is(err, booking.ErrOutsideArea):
+			refund()
 			retry(http.StatusOK, nil, "") // the page shows the owner's message
 		case errors.Is(err, booking.ErrSlotTaken):
+			refund()
 			retry(http.StatusConflict, nil, takenMessage(et.Kind))
+		case errors.Is(err, booking.ErrTooManyBookings):
+			refund()
+			retry(http.StatusTooManyRequests, nil, "You already have the maximum number of upcoming bookings for this email address.")
 		case errors.As(err, &ve):
+			refund()
 			retry(http.StatusBadRequest, map[string]string{ve.Field: ve.Msg}, "Check the fields marked below and try again.")
 		default:
+			refund()
 			s.logf("web: book %q: %v", et.Slug, err)
 			s.renderError(w, http.StatusInternalServerError, cfg.Business.Name, "Something went wrong", "We could not save your booking. Please try again.")
 		}
@@ -149,6 +191,9 @@ func (s *Server) renderPicker(
 	fieldErrs map[string]string,
 	bannerErr string,
 ) {
+	if fv.IdempotencyKey == "" {
+		fv.IdempotencyKey = newIdempotencyKey()
+	}
 	now := s.now()
 	tz, loc := resolveZone(reqTZ, et.TimeZone)
 	data := pickerPageData{

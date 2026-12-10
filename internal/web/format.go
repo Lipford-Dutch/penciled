@@ -70,44 +70,15 @@ func resolveZone(requested, defaultZone string) (string, *time.Location) {
 	return "UTC", time.UTC
 }
 
-var commonZones = []string{
-	"UTC",
-	"America/New_York",
-	"America/Chicago",
-	"America/Denver",
-	"America/Los_Angeles",
-	"America/Anchorage",
-	"Pacific/Honolulu",
-	"America/Toronto",
-	"America/Vancouver",
-	"America/Sao_Paulo",
-	"Europe/London",
-	"Europe/Dublin",
-	"Europe/Paris",
-	"Europe/Berlin",
-	"Europe/Amsterdam",
-	"Europe/Madrid",
-	"Europe/Rome",
-	"Europe/Stockholm",
-	"Europe/Warsaw",
-	"Europe/Athens",
-	"Asia/Dubai",
-	"Asia/Kolkata",
-	"Asia/Singapore",
-	"Asia/Tokyo",
-	"Asia/Seoul",
-	"Australia/Sydney",
-	"Pacific/Auckland",
-}
-
-// ZoneOptions returns a sorted list of common IANA zones including extra zones.
+// ZoneOptions returns a sorted list of all canonical IANA time zones,
+// including any extra zones passed in.
 func ZoneOptions(extra ...string) []string { return zoneOptions(extra...) }
 
-// zoneOptions returns a sorted list of common IANA zones including extra zones.
+// zoneOptions returns a sorted list of all canonical IANA time zones plus extra.
 func zoneOptions(extra ...string) []string {
-	seen := make(map[string]bool, len(commonZones)+len(extra))
-	out := make([]string, 0, len(commonZones)+len(extra))
-	for _, z := range commonZones {
+	seen := make(map[string]bool, len(ianaZones)+len(extra))
+	out := make([]string, 0, len(ianaZones)+len(extra))
+	for _, z := range ianaZones {
 		if !seen[z] {
 			seen[z] = true
 			out = append(out, z)

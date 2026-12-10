@@ -55,7 +55,11 @@ func BuildICS(p ICSParams) ([]byte, error) {
 	}
 
 	ev := ical.NewEvent()
-	ev.Props.SetText(ical.PropUID, EventUID(p.Booking.ID, p.BaseURL))
+	uid := p.Booking.InviteUID
+	if uid == "" {
+		uid = EventUID(p.Booking.ID, p.BaseURL)
+	}
+	ev.Props.SetText(ical.PropUID, uid)
 	ev.Props.SetDateTime(ical.PropDateTimeStamp, p.Now.UTC())
 	ev.Props.SetDateTime(ical.PropDateTimeStart, p.Booking.Start.UTC())
 	ev.Props.SetDateTime(ical.PropDateTimeEnd, p.Booking.End.UTC())

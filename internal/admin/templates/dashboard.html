@@ -13,6 +13,13 @@
 </div>
 {{end}}
 
+{{if .MailWarning}}
+<div class="notice notice--attention" role="status">
+  {{iconSm "circle-alert"}}
+  <span>{{.MailWarning}} <a href="/admin/mail">Review Mail settings</a>.</span>
+</div>
+{{end}}
+
 <div class="page-heading">
   <div>
     <h1>Dashboard</h1>

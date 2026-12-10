@@ -44,7 +44,11 @@ func writeServerTOML(b *strings.Builder, s Server) {
 	}
 	hasAddr := addr != DefaultAddr
 	hasBase := baseURL != "" && baseURL != defaultBaseURLFor(addr)
-	if !hasAddr && !hasBase {
+	hasProxies := len(s.TrustedProxies) > 0
+	hasMaxIP := s.hasMaxBookingsPerIP || (s.MaxBookingsPerIP != 0 && s.MaxBookingsPerIP != DefaultMaxBookingsPerIP)
+	hasMaxEmail := s.hasMaxUpcomingPerEmail || (s.MaxUpcomingPerEmail != 0 && s.MaxUpcomingPerEmail != DefaultMaxUpcomingPerEmail)
+	hasMaxResched := s.hasMaxReschedulesPerBook || (s.MaxReschedulesPerBooking != 0 && s.MaxReschedulesPerBooking != DefaultMaxReschedulesPerBooking)
+	if !hasAddr && !hasBase && !hasProxies && !hasMaxIP && !hasMaxEmail && !hasMaxResched {
 		return
 	}
 	b.WriteString("\n[server]\n")
@@ -53,6 +57,18 @@ func writeServerTOML(b *strings.Builder, s Server) {
 	}
 	if hasBase {
 		fmt.Fprintf(b, "base_url = %s\n", tomlString(baseURL))
+	}
+	if hasProxies {
+		fmt.Fprintf(b, "trusted_proxies = %s\n", tomlStringSlice(s.TrustedProxies))
+	}
+	if hasMaxIP {
+		fmt.Fprintf(b, "max_bookings_per_ip = %d\n", s.MaxBookingsPerIP)
+	}
+	if hasMaxEmail {
+		fmt.Fprintf(b, "max_upcoming_per_email = %d\n", s.MaxUpcomingPerEmail)
+	}
+	if hasMaxResched {
+		fmt.Fprintf(b, "max_reschedules_per_booking = %d\n", s.MaxReschedulesPerBooking)
 	}
 }
 

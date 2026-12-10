@@ -36,7 +36,7 @@ func openService(ctx context.Context, dataDir string, stderr io.Writer) (*bookin
 }
 
 // newWebServer builds the public HTTP handler, mounts /admin and registers any health checks.
-func newWebServer(svc *booking.Service, opts web.Options) (*web.Server, *admin.Handler, error) {
+func newWebServer(svc *booking.Service, opts web.Options, triggerSync func()) (*web.Server, *admin.Handler, error) {
 	srv, err := web.New(svc, opts)
 	if err != nil {
 		return nil, nil, err
@@ -46,6 +46,7 @@ func newWebServer(svc *booking.Service, opts web.Options) (*web.Server, *admin.H
 		Logf:            opts.Logf,
 		Assets:          srv,
 		GoogleEndpoints: googleEndpoints,
+		TriggerSync:     triggerSync,
 	})
 	if err != nil {
 		return nil, nil, err

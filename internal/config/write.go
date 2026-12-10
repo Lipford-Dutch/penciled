@@ -119,7 +119,7 @@ func SaveConfig(dir string, cfg *Config, expectedHash string) (string, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
-	if err := atomicWriteFile(path, content, 0o644); err != nil {
+	if err := atomicWriteFile(path, content, 0o600); err != nil {
 		return "", err
 	}
 	return hashBytes(content), nil
@@ -190,7 +190,7 @@ func SaveEventType(dir string, et *EventType, expectedHash string) (string, erro
 	if err := os.MkdirAll(typesDir, 0o755); err != nil {
 		return "", err
 	}
-	if err := atomicWriteFile(path, content, 0o644); err != nil {
+	if err := atomicWriteFile(path, content, 0o600); err != nil {
 		return "", err
 	}
 	return hashBytes(content), nil

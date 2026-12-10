@@ -230,7 +230,10 @@ func TestFullLifecycleWindowAndExact(t *testing.T) {
 
 	cal, ev := decodeICS(t, vis.ICS)
 	uid, _ := ev.Props.Text(ical.PropUID)
-	wantUID := fmt.Sprintf("booking-%d@book.example.com", b.ID)
+	wantUID := b.InviteUID
+	if wantUID == "" || !strings.HasSuffix(wantUID, "@book.example.com") {
+		t.Fatalf("unexpected booking InviteUID = %q", wantUID)
+	}
 	if uid != wantUID {
 		t.Errorf("UID = %q, want %q", uid, wantUID)
 	}

@@ -37,14 +37,21 @@ type Config struct {
 // a value after Load: the environment's (PENCILED_ADDR, PENCILED_BASE_URL),
 // the file's or the default, in that order.
 type Server struct {
-	Addr    string // listen address, host:port
-	BaseURL string // absolute http(s) URL without a trailing slash
+	Addr                     string   // listen address, host:port
+	BaseURL                  string   // absolute http(s) URL without a trailing slash
+	TrustedProxies           []string // optional CIDRs/IPs trusted to send X-Forwarded-For
+	MaxBookingsPerIP         int      // public bookings per IP per hour (default 5; 0 disables)
+	MaxUpcomingPerEmail      int      // upcoming confirmed bookings per email (default 3; 0 disables)
+	MaxReschedulesPerBooking int      // visitor reschedules per booking (default 5; 0 disables)
 
 	// What the file and the environment said, so that saving the config
 	// writes back the file's values and never the environment's.
-	fileAddr, fileBaseURL string
-	envAddr, envBaseURL   string
-	derivedBase           string // BaseURL when it was derived from Addr
+	fileAddr, fileBaseURL    string
+	envAddr, envBaseURL      string
+	derivedBase              string // BaseURL when it was derived from Addr
+	hasMaxBookingsPerIP      bool
+	hasMaxUpcomingPerEmail   bool
+	hasMaxReschedulesPerBook bool
 }
 
 // Clock format values for [business] time_format.
@@ -219,4 +226,40 @@ func LoadConfig(dir string) (*Config, error) {
 		return nil, Errors(errs)
 	}
 	return cfg, nil
+}
+
+// LoadValidTypes reads every types/*.toml under dir against cfg, returning
+// whichever event types are valid alongside any per-file errors. One invalid
+// event-type file does not prevent the valid ones from loading.
+func LoadValidTypes(dir string, cfg *Config) ([]*EventType, []error) {
+	typesDir := filepath.Join(dir, "types")
+	entries, err := os.ReadDir(typesDir)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, []error{err}
+	}
+	var names []string
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".toml") {
+			continue
+		}
+		names = append(names, entry.Name())
+	}
+	sort.Strings(names)
+
+	var types []*EventType
+	var errs []error
+	for _, name := range names {
+		slug := strings.TrimSuffix(name, ".toml")
+		rel := "types/" + name
+		et, fErrs := loadEventTypeFile(filepath.Join(typesDir, name), rel, slug, cfg.Business.TimeZone, cfg.Business.Location)
+		if len(fErrs) > 0 {
+			errs = append(errs, Errors(fErrs))
+			continue
+		}
+		types = append(types, et)
+	}
+	return types, errs
 }

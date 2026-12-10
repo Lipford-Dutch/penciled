@@ -161,7 +161,7 @@ func TestServeHTTPBookingSendsMail(t *testing.T) {
 	handler, _, err := newWebServer(svc, web.Options{
 		Now:  func() time.Time { return pinned },
 		Logf: func(string, ...any) {},
-	})
+	}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

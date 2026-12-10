@@ -102,13 +102,44 @@ func (h *Handler) handleMailPost(w http.ResponseWriter, r *http.Request) {
 		next.Mail = m
 	}
 
+	if err := config.ValidateConfig(h.svc.DataDir, &next); err != nil {
+		d := parseMailForm(r, h.newShell(r, "Mail", "mail"), cfg)
+		d.Error = err.Error()
+		h.render(w, http.StatusBadRequest, "mail.html", d)
+		return
+	}
+	if fh != "" {
+		if curHash, herr := config.ConfigHash(h.svc.DataDir); herr == nil && curHash != fh {
+			fresh, _ := config.ConfigHash(h.svc.DataDir)
+			d := parseMailForm(r, h.newShell(r, "Mail", "mail"), cfg)
+			d.FileHash = fresh
+			d.StaleConflict = true
+			if cur, lerr := config.LoadConfig(h.svc.DataDir); lerr == nil && cur != nil {
+				d.CurrentOnDisk = string(config.FormatConfig(cur))
+			}
+			d.Error = "config.toml changed on disk since you opened this page. Review the current file below and save again to overwrite it."
+			h.render(w, http.StatusConflict, "mail.html", d)
+			return
+		}
+	}
+	if r.FormValue("action") != "disable" {
+		if pw := r.FormValue("password"); pw != "" {
+			if _, werr := config.WriteSecret(h.svc.DataDir, "smtp_password", pw); werr != nil {
+				d := parseMailForm(r, h.newShell(r, "Mail", "mail"), cfg)
+				d.Error = "Could not save SMTP password."
+				h.render(w, http.StatusInternalServerError, "mail.html", d)
+				return
+			}
+		}
+	}
+
 	_, err = config.SaveConfig(h.svc.DataDir, &next, fh)
 	if errors.Is(err, config.ErrStale) {
 		fresh, _ := config.ConfigHash(h.svc.DataDir)
 		d := parseMailForm(r, h.newShell(r, "Mail", "mail"), cfg)
 		d.FileHash = fresh
 		d.StaleConflict = true
-		if cur, lerr := config.LoadConfig(h.svc.DataDir); lerr == nil {
+		if cur, lerr := config.LoadConfig(h.svc.DataDir); lerr == nil && cur != nil {
 			d.CurrentOnDisk = string(config.FormatConfig(cur))
 		}
 		d.Error = "config.toml changed on disk since you opened this page. Review the current file below and save again to overwrite it."
@@ -120,16 +151,6 @@ func (h *Handler) handleMailPost(w http.ResponseWriter, r *http.Request) {
 		d.Error = err.Error()
 		h.render(w, http.StatusBadRequest, "mail.html", d)
 		return
-	}
-	if r.FormValue("action") != "disable" {
-		if pw := r.FormValue("password"); pw != "" {
-			if _, werr := config.WriteSecret(h.svc.DataDir, "smtp_password", pw); werr != nil {
-				d := parseMailForm(r, h.newShell(r, "Mail", "mail"), cfg)
-				d.Error = "Could not save SMTP password."
-				h.render(w, http.StatusInternalServerError, "mail.html", d)
-				return
-			}
-		}
 	}
 	http.Redirect(w, r, "/admin/mail?saved=1", http.StatusSeeOther)
 }

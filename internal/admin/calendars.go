@@ -6,6 +6,8 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -83,6 +85,8 @@ func (h *Handler) handleCalendarsGet(w http.ResponseWriter, r *http.Request) {
 		d.Flash = "Google Calendar connected."
 	case "google_disconnected":
 		d.Flash = "Google Calendar disconnected."
+	case "google_removed":
+		d.Flash = "Google Calendar credentials removed from config.toml."
 	case "google_calendars":
 		d.Flash = "Google Calendar selection saved to config.toml."
 	case "synced":
@@ -195,6 +199,12 @@ func (h *Handler) buildCalendarsData(r *http.Request, cfg *config.Config, hash s
 	return d
 }
 
+func (h *Handler) fireSync() {
+	if h.triggerSync != nil {
+		h.triggerSync()
+	}
+}
+
 func (h *Handler) handleICSAddPost(w http.ResponseWriter, r *http.Request) {
 	cfg, err := config.LoadConfig(h.svc.DataDir)
 	if err != nil {
@@ -210,6 +220,7 @@ func (h *Handler) handleICSAddPost(w http.ResponseWriter, r *http.Request) {
 	if err := h.saveCalendarsConfig(w, r, &next, fh); err != nil {
 		return
 	}
+	h.fireSync()
 	http.Redirect(w, r, "/admin/calendars?flash=ics_added", http.StatusSeeOther)
 }
 
@@ -232,6 +243,7 @@ func (h *Handler) handleICSRemovePost(w http.ResponseWriter, r *http.Request) {
 	if err := h.saveCalendarsConfig(w, r, &next, fh); err != nil {
 		return
 	}
+	h.fireSync()
 	http.Redirect(w, r, "/admin/calendars?flash=ics_removed", http.StatusSeeOther)
 }
 
@@ -250,7 +262,9 @@ func (h *Handler) handleGoogleCredsPost(w http.ResponseWriter, r *http.Request) 
 	if cfg.Calendar.Google != nil {
 		g = *cfg.Calendar.Google
 	} else {
-		g = config.Google{Busy: []string{"primary"}, Write: "primary"}
+		// Leave Busy empty until OAuth finishes so saving credentials never
+		// 503-locks the public booking pages before the owner signs in.
+		g = config.Google{Busy: []string{}, Write: ""}
 	}
 	g.ClientID = clientID
 	if clientSecret != "" {
@@ -258,8 +272,21 @@ func (h *Handler) handleGoogleCredsPost(w http.ResponseWriter, r *http.Request) 
 		g.ClientSecretEnv = ""
 	}
 	next.Calendar.Google = &g
-	if err := h.saveCalendarsConfig(w, r, &next, fh); err != nil {
+
+	// Validate config and check stale hash BEFORE writing the secret file so a
+	// refused save (400 or 409) leaves any existing secret untouched, while a
+	// valid save writes the secret before config.toml points to it.
+	if err := config.ValidateConfig(h.svc.DataDir, &next); err != nil {
+		d := h.buildCalendarsData(r, cfg, fh)
+		d.Error = err.Error()
+		h.render(w, http.StatusBadRequest, "calendars.html", d)
 		return
+	}
+	if fh != "" {
+		if curHash, herr := config.ConfigHash(h.svc.DataDir); herr == nil && curHash != fh {
+			h.renderStaleCalendars(w, r)
+			return
+		}
 	}
 	if clientSecret != "" {
 		if _, err := config.WriteSecret(h.svc.DataDir, "google_client_secret", clientSecret); err != nil {
@@ -269,7 +296,28 @@ func (h *Handler) handleGoogleCredsPost(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 	}
+	if err := h.saveCalendarsConfig(w, r, &next, fh); err != nil {
+		return
+	}
 	http.Redirect(w, r, "/admin/calendars?flash=google_saved", http.StatusSeeOther)
+}
+
+func (h *Handler) handleGoogleRemovePost(w http.ResponseWriter, r *http.Request) {
+	cfg, err := config.LoadConfig(h.svc.DataDir)
+	if err != nil {
+		h.renderAuthError(w, http.StatusInternalServerError, "Could not load config", err.Error())
+		return
+	}
+	fh := r.FormValue("file_hash")
+	next := *cfg
+	next.Calendar.Google = nil
+	if err := h.saveCalendarsConfig(w, r, &next, fh); err != nil {
+		return
+	}
+	_ = calendar.DeleteToken(h.svc.DataDir)
+	_ = os.Remove(filepath.Join(h.svc.DataDir, "secrets", "google_client_secret"))
+	h.fireSync()
+	http.Redirect(w, r, "/admin/calendars?flash=google_removed", http.StatusSeeOther)
 }
 
 func (h *Handler) handleGoogleStartPost(w http.ResponseWriter, r *http.Request) {
@@ -348,6 +396,7 @@ func (h *Handler) handleGoogleCallbackGet(w http.ResponseWriter, r *http.Request
 		http.Redirect(w, r, "/admin/calendars?err=token_save_failed", http.StatusSeeOther)
 		return
 	}
+	h.fireSync()
 	http.Redirect(w, r, "/admin/calendars?flash=google_connected", http.StatusSeeOther)
 }
 
@@ -370,6 +419,7 @@ func (h *Handler) handleGoogleCalendarsPost(w http.ResponseWriter, r *http.Reque
 	if err := h.saveCalendarsConfig(w, r, &next, fh); err != nil {
 		return
 	}
+	h.fireSync()
 	http.Redirect(w, r, "/admin/calendars?flash=google_calendars", http.StatusSeeOther)
 }
 
@@ -396,22 +446,32 @@ func (h *Handler) handleCalendarsSyncPost(w http.ResponseWriter, r *http.Request
 	http.Redirect(w, r, "/admin/calendars?flash=synced", http.StatusSeeOther)
 }
 
+func (h *Handler) renderStaleCalendars(w http.ResponseWriter, r *http.Request) {
+	cur, err := config.LoadConfig(h.svc.DataDir)
+	if err != nil || cur == nil {
+		h.renderAuthError(w, http.StatusConflict, "config.toml changed on disk", "config.toml changed on disk and could not be reloaded. Reload the page and try again.")
+		return
+	}
+	fresh, _ := config.ConfigHash(h.svc.DataDir)
+	d := h.buildCalendarsData(r, cur, fresh)
+	d.StaleConflict = true
+	d.CurrentOnDisk = string(config.FormatConfig(cur))
+	d.Error = "config.toml changed on disk since you opened this page. Review and try again."
+	h.render(w, http.StatusConflict, "calendars.html", d)
+}
+
 func (h *Handler) saveCalendarsConfig(w http.ResponseWriter, r *http.Request, next *config.Config, fh string) error {
 	_, err := config.SaveConfig(h.svc.DataDir, next, fh)
 	if errors.Is(err, config.ErrStale) {
-		cur, _ := config.LoadConfig(h.svc.DataDir)
-		fresh, _ := config.ConfigHash(h.svc.DataDir)
-		d := h.buildCalendarsData(r, cur, fresh)
-		d.StaleConflict = true
-		if cur != nil {
-			d.CurrentOnDisk = string(config.FormatConfig(cur))
-		}
-		d.Error = "config.toml changed on disk since you opened this page. Review and try again."
-		h.render(w, http.StatusConflict, "calendars.html", d)
+		h.renderStaleCalendars(w, r)
 		return err
 	}
 	if err != nil {
-		cur, _ := config.LoadConfig(h.svc.DataDir)
+		cur, lerr := config.LoadConfig(h.svc.DataDir)
+		if lerr != nil || cur == nil {
+			h.renderAuthError(w, http.StatusBadRequest, "Could not save calendars", err.Error())
+			return err
+		}
 		d := h.buildCalendarsData(r, cur, fh)
 		d.Error = err.Error()
 		h.render(w, http.StatusBadRequest, "calendars.html", d)

@@ -38,6 +38,9 @@ type Options struct {
 	Logf            func(format string, args ...any)
 	Assets          Assets
 	GoogleEndpoints calendar.Endpoints
+	// TriggerSync wakes the background calendar sync loop after calendar
+	// settings change or Google OAuth completes.
+	TriggerSync func()
 	// SetupCode is the code first-run setup asks for; nil means the
 	// PENCILED_SETUP_CODE environment variable. Whenever it gives "", a code
 	// made at start (see Handler.SetupCode) is asked for instead: setup is
@@ -59,8 +62,10 @@ type Handler struct {
 	logf        func(format string, args ...any)
 	assets      Assets
 	googleEP    calendar.Endpoints
+	triggerSync func()
 	setupCode   func() string
 	limiter     *rateLimiter
+	authSem     chan struct{} // bounds concurrent PBKDF2 checks
 	setupMu     sync.Mutex
 	oauthMu     sync.Mutex
 	oauthStates map[string]oauthPending
@@ -109,8 +114,10 @@ func New(svc *booking.Service, opts Options) (*Handler, error) {
 		logf:        logf,
 		assets:      opts.Assets,
 		googleEP:    opts.GoogleEndpoints,
+		triggerSync: opts.TriggerSync,
 		setupCode:   setupCode,
 		limiter:     newRateLimiter(),
+		authSem:     make(chan struct{}, 4),
 		oauthStates: make(map[string]oauthPending),
 		templates:   make(map[string]*template.Template),
 		mux:         http.NewServeMux(),
@@ -206,6 +213,7 @@ func (h *Handler) registerRoutes() {
 	h.addRoute("GET", "/admin/calendars/google/callback", false, h.handleGoogleCallbackGet)
 	h.addRoute("POST", "/admin/calendars/google/calendars", false, h.handleGoogleCalendarsPost)
 	h.addRoute("POST", "/admin/calendars/google/disconnect", false, h.handleGoogleDisconnectPost)
+	h.addRoute("POST", "/admin/calendars/google/remove", false, h.handleGoogleRemovePost)
 	h.addRoute("POST", "/admin/calendars/sync", false, h.handleCalendarsSyncPost)
 	h.addRoute("GET", "/admin/mail", false, h.handleMailGet)
 	h.addRoute("POST", "/admin/mail", false, h.handleMailPost)

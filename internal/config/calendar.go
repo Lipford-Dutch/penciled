@@ -73,7 +73,11 @@ func (c Calendar) Origins() map[string]string {
 	}
 	if c.Google != nil {
 		for _, id := range c.Google.Busy {
-			out["google:"+id] = ""
+			if id == "primary" {
+				out["google:"+id] = ""
+			} else {
+				out["google:"+id] = id
+			}
 		}
 	}
 	return out

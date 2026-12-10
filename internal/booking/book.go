@@ -4,8 +4,11 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"net/mail"
+	"net/url"
 	"strings"
 	"time"
 	"unicode"
@@ -27,6 +30,10 @@ type Request struct {
 	Street     string
 	City       string
 	PostalCode string
+
+	// Optional public-web guards.
+	IdempotencyKey      string // if already used, returns the original booking without re-notifying
+	MaxUpcomingPerEmail int    // if > 0, enforces max upcoming confirmed bookings per email
 }
 
 const (
@@ -58,6 +65,9 @@ func (s *Service) Book(ctx context.Context, req Request, now time.Time) (Booking
 	if b.RescheduleToken, err = newToken(); err != nil {
 		return Booking{}, err
 	}
+	if b.InviteUID, err = newInviteUID(cfg.Server.BaseURL); err != nil {
+		return Booking{}, err
+	}
 	start := req.Start.UTC()
 	// External busy time is fetched before the write lock is taken.
 	lo, hi := lookRange(et, start, start.Add(time.Minute))
@@ -65,7 +75,26 @@ func (s *Service) Book(ctx context.Context, req Request, now time.Time) (Booking
 	if err != nil {
 		return Booking{}, err
 	}
+	var replayed bool
 	err = s.Store.WithTx(ctx, func(tx *store.Tx) error {
+		if req.IdempotencyKey != "" {
+			if existing, ierr := tx.BookingByIdempotencyKey(ctx, req.IdempotencyKey); ierr == nil {
+				b = existing
+				replayed = true
+				return nil
+			} else if !errors.Is(ierr, store.ErrNoBooking) {
+				return ierr
+			}
+		}
+		if req.MaxUpcomingPerEmail > 0 {
+			n, cerr := tx.CountUpcomingByEmail(ctx, b.Email, now)
+			if cerr != nil {
+				return cerr
+			}
+			if n >= req.MaxUpcomingPerEmail {
+				return ErrTooManyBookings
+			}
+		}
 		sl, ok, err := s.offered(ctx, tx, cfg, et, b.Zone, start, now, external, 0)
 		if err != nil {
 			return err
@@ -78,17 +107,35 @@ func (s *Service) Book(ctx context.Context, req Request, now time.Time) (Booking
 		b.Status = StatusConfirmed
 		b.CreatedAt, b.UpdatedAt = now.UTC(), now.UTC()
 		b, err = tx.Insert(ctx, b)
-		return err
+		if err != nil {
+			return err
+		}
+		if req.IdempotencyKey != "" {
+			if err := tx.PutIdempotencyKey(ctx, req.IdempotencyKey, b.ID, now); err != nil {
+				return err
+			}
+		}
+		for _, n := range s.Notifiers {
+			if tn, ok := n.(TxNotifier); ok {
+				if err := tn.OnBookedTx(ctx, tx, b); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		return Booking{}, err
 	}
-	s.notify(ctx, "booked", b.ID, func(nctx context.Context, n Notifier) error { return n.Booked(nctx, b) })
+	if !replayed {
+		s.notify(ctx, "booked", b.ID, func(nctx context.Context, n Notifier) error { return n.Booked(nctx, b) })
+	}
 	return b, nil
 }
 
 // Cancel cancels a booking by id or by its cancel token. Cancelling a
-// cancelled booking returns it with ErrAlreadyCancelled.
+// cancelled booking returns it with ErrAlreadyCancelled. Visitors cannot
+// cancel a booking after it has ended.
 func (s *Service) Cancel(ctx context.Context, ref Ref, now time.Time) (Booking, error) {
 	var b Booking
 	var already bool
@@ -101,8 +148,21 @@ func (s *Service) Cancel(ctx context.Context, ref Ref, now time.Time) (Booking, 
 		if already = b.Status == StatusCancelled; already {
 			return nil
 		}
+		if ref.Token != "" && !b.End.After(now.UTC()) {
+			return ErrBookingEnded
+		}
 		b.Status, b.UpdatedAt = StatusCancelled, now.UTC()
-		return tx.Update(ctx, b)
+		if err := tx.Update(ctx, b); err != nil {
+			return err
+		}
+		for _, n := range s.Notifiers {
+			if tn, ok := n.(TxNotifier); ok {
+				if err := tn.OnCancelledTx(ctx, tx, b); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		return Booking{}, err
@@ -119,6 +179,13 @@ func (s *Service) Cancel(ctx context.Context, ref Ref, now time.Time) (Booking, 
 // The id, both tokens and the address stay the same; travel is checked again
 // from the address's zone.
 func (s *Service) Reschedule(ctx context.Context, ref Ref, newStart, now time.Time) (Booking, error) {
+	return s.RescheduleWithLimit(ctx, ref, newStart, now, 0)
+}
+
+// RescheduleWithLimit is Reschedule with an optional per-booking reschedule
+// cap (when maxReschedules > 0). Visitors cannot reschedule a booking after
+// it has ended.
+func (s *Service) RescheduleWithLimit(ctx context.Context, ref Ref, newStart, now time.Time, maxReschedules int) (Booking, error) {
 	cur, err := s.Get(ctx, ref)
 	if err != nil {
 		return Booking{}, err
@@ -143,6 +210,12 @@ func (s *Service) Reschedule(ctx context.Context, ref Ref, newStart, now time.Ti
 		if old.Status != StatusConfirmed {
 			return &ValidationError{Field: "booking", Msg: "is cancelled"}
 		}
+		if ref.Token != "" && !old.End.After(now.UTC()) {
+			return ErrBookingEnded
+		}
+		if maxReschedules > 0 && old.RescheduleCount >= maxReschedules {
+			return ErrTooManyReschedules
+		}
 		sl, ok, err := s.offered(ctx, tx, cfg, et, old.Zone, start, now, external, old.ID)
 		if err != nil {
 			return err
@@ -152,7 +225,18 @@ func (s *Service) Reschedule(ctx context.Context, ref Ref, newStart, now time.Ti
 		}
 		moved = old
 		moved.Start, moved.End, moved.UpdatedAt = sl.Start, sl.End, now.UTC()
-		return tx.Update(ctx, moved)
+		moved.RescheduleCount = old.RescheduleCount + 1
+		if err := tx.Update(ctx, moved); err != nil {
+			return err
+		}
+		for _, n := range s.Notifiers {
+			if tn, ok := n.(TxNotifier); ok {
+				if err := tn.OnRescheduledTx(ctx, tx, old, moved); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		return Booking{}, err
@@ -238,4 +322,18 @@ func newToken() (string, error) {
 		return "", err
 	}
 	return base64.RawURLEncoding.EncodeToString(buf), nil
+}
+
+// newInviteUID returns a stable random iCalendar UID for a booking's emailed
+// .ics invites, using the host from baseURL (or "localhost").
+func newInviteUID(baseURL string) (string, error) {
+	buf := make([]byte, 16)
+	if _, err := rand.Read(buf); err != nil {
+		return "", err
+	}
+	host := "localhost"
+	if u, err := url.Parse(baseURL); err == nil && u.Hostname() != "" {
+		host = u.Hostname()
+	}
+	return fmt.Sprintf("penciled-%s@%s", hex.EncodeToString(buf), host), nil
 }

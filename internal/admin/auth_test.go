@@ -315,20 +315,22 @@ func TestRateLimitPerIPAndGlobal(t *testing.T) {
 		t.Fatal("429 missing Retry-After header")
 	}
 
-	// 25 more failures across distinct IPs (total 30 global failures).
-	for i := 0; i < 25; i++ {
+	// Failures from other IPs must NOT globally lock out a fresh IP (e.g. the owner).
+	for i := 0; i < 6; i++ {
 		ip := fmt.Sprintf("198.51.100.%d:1000", 20+i)
 		res := attempt(ip, "")
 		if res.Code != http.StatusUnauthorized {
-			t.Fatalf("global failure %d (%s): got %d, want 401", i+6, ip, res.Code)
+			t.Fatalf("other IP failure %d (%s): got %d, want 401", i+1, ip, res.Code)
 		}
 	}
-	// 31st attempt from a brand-new IP -> 429 global limit!
-	r = attempt("192.0.2.1:9999", "")
-	if r.Code != http.StatusTooManyRequests {
-		t.Fatalf("31st global attempt from fresh IP: got %d, want 429", r.Code)
-	}
-	if r.Header().Get("Retry-After") == "" {
-		t.Fatal("global 429 missing Retry-After header")
+	// Fresh IP with the right password still signs in cleanly.
+	req := httptest.NewRequest(http.MethodPost, "/admin/sign-in", strings.NewReader(url.Values{
+		"csrf_token": {tok},
+		"password":   {"owner-secret-pass-123"},
+	}.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.RemoteAddr = "192.0.2.1:9999"
+	if res := env.do(req); res.Code != http.StatusSeeOther {
+		t.Fatalf("fresh IP sign-in after other IPs failed: got %d, want 303", res.Code)
 	}
 }

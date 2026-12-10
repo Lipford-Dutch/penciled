@@ -21,6 +21,7 @@ import (
 )
 
 func TestCalendarsICSAndGoogleFlow(t *testing.T) {
+	t.Setenv("PENCILED_ALLOW_LOCAL_FEEDS", "1")
 	const (
 		gClientID     = "test-client-id-123"
 		gClientSecret = "SUPER-SECRET-GOOGLE-8888"

@@ -155,7 +155,7 @@ func TestICSSkipsFreeAndOwn(t *testing.T) {
 func TestICSErrors(t *testing.T) {
 	tests := []struct{ body, want string }{
 		{"not a calendar", "not a valid iCalendar feed"},
-		{feed("UID:x\nDTSTART;TZID=Eastern Standard Time:20270310T120000\nDURATION:PT1H"), `event x: DTSTART: unknown TZID "Eastern Standard Time"`},
+		{feed("UID:x\nDTSTART;TZID=Mars/Olympus_Mons:20270310T120000\nDURATION:PT1H"), `event x: DTSTART: unknown TZID "Mars/Olympus_Mons"`},
 		{feed("UID:x\nDTSTART:2027-03-10\nDURATION:PT1H"), "invalid date-time"},
 		{feed("UID:x\nDTSTART:20270310T120000Z\nDURATION:PT1H\nRRULE:FREQ=SOMETIMES"), "RRULE"},
 		{feed("UID:x\nDTSTART:20270310T120000Z\nDURATION:PT1H\nEXDATE;TZID=Mars/Base:20270311T120000"), "EXDATE: unknown TZID"},

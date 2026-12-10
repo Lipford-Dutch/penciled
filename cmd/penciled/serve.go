@@ -100,14 +100,24 @@ func serve(ctx context.Context, addrFlag, dataDir string, nowFn func() time.Time
 		}
 	}()
 
-	// The first calendar sync runs before the listener accepts requests.
-	stopCalendars := startCalendars(ctx, svc, nowFn, logf)
-	defer stopCalendars()
+	// Deliver mail and Google Calendar write-backs asynchronously from a bounded
+	// background worker so slow SMTP/Google never hits HTTP WriteTimeout.
+	wakeDelivery, drainDelivery := startDeliveryWorker(svc, nowFn, logf)
+	svc.AsyncNotify = true
+	svc.WakeNotify = wakeDelivery
+
+	// Always start the calendar sync loop (running an initial SyncOnce only
+	// when calendars are already configured).
+	triggerSync, stopCalendars := startCalendars(ctx, svc, nowFn, logf)
+	defer func() {
+		stopCalendars()
+		drainDelivery()
+	}()
 
 	handler, adm, err := newWebServer(svc, web.Options{
 		Now:  nowFn,
 		Logf: logf,
-	})
+	}, triggerSync)
 	if err != nil {
 		return err
 	}

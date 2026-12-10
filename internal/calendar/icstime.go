@@ -34,9 +34,9 @@ func parseICSTime(value string, params ical.Params, loc *time.Location) (icsTime
 		return icsTime{t: t}, nil
 	}
 	if tzid := strings.Trim(params.Get(ical.ParamTimezoneID), `"`); tzid != "" {
-		zone, err := time.LoadLocation(strings.TrimPrefix(tzid, "/"))
-		if err != nil || tzid == "Local" {
-			return icsTime{}, fmt.Errorf("unknown TZID %q (not an IANA time zone)", tzid)
+		zone, err := loadICSTimezone(tzid)
+		if err != nil {
+			return icsTime{}, fmt.Errorf("unknown TZID %q (not an IANA or Windows time zone)", tzid)
 		}
 		loc = zone
 	}
