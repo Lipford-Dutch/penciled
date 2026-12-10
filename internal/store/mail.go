@@ -16,10 +16,26 @@ const (
 	MailRoleVisitor = "visitor"
 	MailRoleOwner   = "owner"
 
-	MailStatusSent   = "sent"
-	MailStatusFailed = "failed"
-	MailStatusOff    = "off"
+	MailStatusSent    = "sent"
+	MailStatusFailed  = "failed"
+	MailStatusOff     = "off"
+	MailStatusPending = "pending"
 )
+
+// MailOutboxJob is one durable async mail delivery job in mail_outbox.
+type MailOutboxJob struct {
+	ID        int64
+	BookingID int64
+	Kind      string
+	OldStart  time.Time
+	OldEnd    time.Time
+	Status    string
+	Attempts  int
+	NextTryAt time.Time
+	LastError string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
 
 // MailLog is one row of the mail_log table.
 type MailLog struct {
@@ -137,4 +153,111 @@ func (s *Store) LatestMailStatus(ctx context.Context, ids []int64) (map[int64]Ma
 		}
 	}
 	return out, rows.Err()
+}
+
+// EnqueueMail inserts a pending mail delivery job inside tx.
+func (tx *Tx) EnqueueMail(ctx context.Context, job MailOutboxJob) (int64, error) {
+	oldStart, oldEnd := "", ""
+	if !job.OldStart.IsZero() {
+		oldStart = formatTime(job.OldStart)
+	}
+	if !job.OldEnd.IsZero() {
+		oldEnd = formatTime(job.OldEnd)
+	}
+	now := job.CreatedAt
+	if now.IsZero() {
+		now = time.Now().UTC()
+	}
+	nextTry := job.NextTryAt
+	if nextTry.IsZero() {
+		nextTry = now
+	}
+	res, err := tx.q.ExecContext(ctx, `INSERT INTO mail_outbox
+		(booking_id, kind, old_start, old_end, status, attempts, next_try_at, last_error, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, 0, ?, '', ?, ?)`,
+		job.BookingID, job.Kind, oldStart, oldEnd, MailStatusPending, formatTime(nextTry), formatTime(now), formatTime(now))
+	if err != nil {
+		return 0, err
+	}
+	return res.LastInsertId()
+}
+
+// DueMailOutbox returns up to limit pending mail jobs whose next_try_at <= now.
+func (s *Store) DueMailOutbox(ctx context.Context, now time.Time, limit int) ([]MailOutboxJob, error) {
+	if limit <= 0 {
+		limit = 20
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT id, booking_id, kind, old_start, old_end, status, attempts, next_try_at, last_error, created_at, updated_at
+		FROM mail_outbox WHERE status = ? AND next_try_at <= ? ORDER BY id LIMIT ?`,
+		MailStatusPending, formatTime(now), limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []MailOutboxJob
+	for rows.Next() {
+		var j MailOutboxJob
+		var oldStart, oldEnd, nextTry, created, updated string
+		if err := rows.Scan(&j.ID, &j.BookingID, &j.Kind, &oldStart, &oldEnd, &j.Status, &j.Attempts, &nextTry, &j.LastError, &created, &updated); err != nil {
+			return nil, err
+		}
+		if oldStart != "" {
+			if j.OldStart, err = parseTime(oldStart); err != nil {
+				return nil, err
+			}
+		}
+		if oldEnd != "" {
+			if j.OldEnd, err = parseTime(oldEnd); err != nil {
+				return nil, err
+			}
+		}
+		if j.NextTryAt, err = parseTime(nextTry); err != nil {
+			return nil, err
+		}
+		if j.CreatedAt, err = parseTime(created); err != nil {
+			return nil, err
+		}
+		if j.UpdatedAt, err = parseTime(updated); err != nil {
+			return nil, err
+		}
+		out = append(out, j)
+	}
+	return out, rows.Err()
+}
+
+// MarkMailOutboxSent marks job id as sent.
+func (s *Store) MarkMailOutboxSent(ctx context.Context, id int64, now time.Time) error {
+	return s.WithTx(ctx, func(tx *Tx) error {
+		_, err := tx.q.ExecContext(ctx, `UPDATE mail_outbox SET status = ?, last_error = '', updated_at = ? WHERE id = ?`,
+			MailStatusSent, formatTime(now), id)
+		return err
+	})
+}
+
+// MarkMailOutboxRetry records a failed attempt and schedules a retry at nextTryAt.
+func (s *Store) MarkMailOutboxRetry(ctx context.Context, id int64, attempts int, nextTryAt time.Time, errMsg string, now time.Time) error {
+	return s.WithTx(ctx, func(tx *Tx) error {
+		_, err := tx.q.ExecContext(ctx, `UPDATE mail_outbox SET status = ?, attempts = ?, next_try_at = ?, last_error = ?, updated_at = ? WHERE id = ?`,
+			MailStatusPending, attempts, formatTime(nextTryAt), errMsg, formatTime(now), id)
+		return err
+	})
+}
+
+// MarkMailOutboxFailed permanently marks job id as failed after exhausting retries.
+func (s *Store) MarkMailOutboxFailed(ctx context.Context, id int64, attempts int, errMsg string, now time.Time) error {
+	return s.WithTx(ctx, func(tx *Tx) error {
+		_, err := tx.q.ExecContext(ctx, `UPDATE mail_outbox SET status = ?, attempts = ?, last_error = ?, updated_at = ? WHERE id = ?`,
+			MailStatusFailed, attempts, errMsg, formatTime(now), id)
+		return err
+	})
+}
+
+// FailedMailCount returns the number of mail outbox jobs that permanently failed
+// plus any pending jobs that have already failed at least one attempt.
+func (s *Store) FailedMailCount(ctx context.Context) (int, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM mail_outbox
+		WHERE status = ? OR (status = ? AND attempts > 0)`,
+		MailStatusFailed, MailStatusPending).Scan(&n)
+	return n, err
 }

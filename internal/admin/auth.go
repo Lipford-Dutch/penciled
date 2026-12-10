@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -19,6 +20,14 @@ import (
 	"github.com/Lipford-Dutch/penciled/internal/config"
 	"github.com/Lipford-Dutch/penciled/internal/web"
 )
+
+func (h *Handler) clientKey(r *http.Request) string {
+	var trusted []string
+	if cfg, err := config.LoadConfig(h.svc.DataDir); err == nil {
+		trusted = cfg.Server.TrustedProxies
+	}
+	return clientKeyFor(r, trusted)
+}
 
 type signInData struct {
 	Title     string
@@ -59,7 +68,8 @@ func (h *Handler) handleSignInPost(w http.ResponseWriter, r *http.Request) {
 	tok, _ := ensurePreCSRF(w, r, secure)
 
 	now := h.now()
-	if allowed, retryAfter := h.limiter.Allow(clientKey(r), now); !allowed {
+	allowed, retryAfter, refund := h.limiter.Reserve(h.clientKey(r), now)
+	if !allowed {
 		secs := int(math.Ceil(retryAfter.Seconds()))
 		if secs < 1 {
 			secs = 1
@@ -74,12 +84,20 @@ func (h *Handler) handleSignInPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Bound concurrent PBKDF2 checks so a parallel burst cannot exhaust CPU.
+	select {
+	case h.authSem <- struct{}{}:
+		defer func() { <-h.authSem }()
+	case <-r.Context().Done():
+		refund()
+		return
+	}
+
 	ok, err := CheckPassword(h.svc.DataDir, r.FormValue("password"))
 	if err != nil {
 		h.logf("admin: check password: %v", err)
 	}
 	if !ok {
-		h.limiter.RecordFailure(clientKey(r), now)
 		h.render(w, http.StatusUnauthorized, "signin.html", signInData{
 			Title:     "Sign in — penciled",
 			CSRFToken: tok,
@@ -88,6 +106,7 @@ func (h *Handler) handleSignInPost(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
+	refund()
 
 	if _, err := h.createSession(r.Context(), w, secure); err != nil {
 		h.logf("admin: create session: %v", err)
@@ -189,8 +208,17 @@ func (h *Handler) handleSetupPost(w http.ResponseWriter, r *http.Request) {
 		h.render(w, status, "setup.html", d)
 	}
 
+	h.setupMu.Lock()
+	defer h.setupMu.Unlock()
+
+	if HasPassword(h.svc.DataDir) {
+		h.renderAuthError(w, http.StatusNotFound, "Page not found", "That page is not available.")
+		return
+	}
+
 	now := h.now()
-	if allowed, retryAfter := h.limiter.Allow(clientKey(r), now); !allowed {
+	allowed, retryAfter, refund := h.limiter.Reserve(h.clientKey(r), now)
+	if !allowed {
 		secs := int(math.Ceil(retryAfter.Seconds()))
 		if secs < 1 {
 			secs = 1
@@ -200,24 +228,16 @@ func (h *Handler) handleSetupPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.setupMu.Lock()
-	defer h.setupMu.Unlock()
-
-	if HasPassword(h.svc.DataDir) {
-		h.renderAuthError(w, http.StatusNotFound, "Page not found", "That page is not available.")
-		return
-	}
-
 	// Setup always needs the code: the owner's, or the one in the server log.
 	{
 		gotSum := sha256.Sum256([]byte(strings.TrimSpace(r.FormValue("setup_code"))))
 		wantSum := sha256.Sum256([]byte(h.setupCode()))
 		if subtle.ConstantTimeCompare(gotSum[:], wantSum[:]) != 1 {
-			h.limiter.RecordFailure(clientKey(r), now)
 			fail(http.StatusForbidden, "The setup code does not match. It is in the log penciled wrote when it started, on the line that mentions /admin/setup.")
 			return
 		}
 	}
+	refund()
 
 	pw := r.FormValue("password")
 	pwConfirm := r.FormValue("password_confirm")
@@ -231,8 +251,14 @@ func (h *Handler) handleSetupPost(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Build and validate config and first event type BEFORE writing anything.
+	// Refuse to silently overwrite an existing corrupt config.toml.
+	cfgPath := filepath.Join(h.svc.DataDir, "config.toml")
 	cfg, err := config.LoadConfig(h.svc.DataDir)
 	if err != nil {
+		if _, statErr := os.Stat(cfgPath); statErr == nil || !errors.Is(statErr, os.ErrNotExist) {
+			fail(http.StatusInternalServerError, "Existing config.toml could not be parsed ("+err.Error()+"). Fix or remove config.toml before completing setup.")
+			return
+		}
 		cfg = &config.Config{}
 	}
 	cfg.Business.Name = d.BusinessName
@@ -374,6 +400,7 @@ type dashboardData struct {
 	SetupDone      bool
 	PublicURL      string
 	BaseURLWarning string
+	MailWarning    string
 	TodayCount     int
 	UpcomingCount  int
 	TypesCount     int
@@ -450,6 +477,10 @@ func (h *Handler) handleDashboard(w http.ResponseWriter, r *http.Request) {
 	if cfg.Mail == nil {
 		d.MailState = "Not configured"
 		d.MailStatus = "paused"
+	} else if failed, err := h.svc.Store.FailedMailCount(r.Context()); err == nil && failed > 0 {
+		d.MailState = fmt.Sprintf("%d delivery failure(s)", failed)
+		d.MailStatus = "attention"
+		d.MailWarning = fmt.Sprintf("%d booking email(s) failed to deliver. Check SMTP settings and Bookings for details.", failed)
 	} else {
 		d.MailState = "Configured (" + cfg.Mail.Host + ")"
 		d.MailStatus = "active"

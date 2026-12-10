@@ -15,18 +15,28 @@ type Interval struct {
 // SourceState is the last sync of one calendar source. LastOK is zero until
 // a sync has worked; LastError is "" while the source is healthy. Origin is
 // what the source was read from when that state was recorded (see
-// ResetSource).
+// ResetSource). CoveredUntil is the end of the window last read from the source.
 type SourceState struct {
-	Source    string
-	Origin    string
-	LastOK    time.Time
-	LastTry   time.Time
-	LastError string
+	Source       string
+	Origin       string
+	LastOK       time.Time
+	LastTry      time.Time
+	LastError    string
+	CoveredUntil time.Time
 }
 
 // ReplaceBusy swaps the cached busy time of source for ivs and records a
-// successful sync at at, in one transaction.
-func (s *Store) ReplaceBusy(ctx context.Context, source string, ivs []Interval, at time.Time) error {
+// successful sync at at covering up to coveredUntil, in one transaction.
+// If origin is non-empty it is stored as the source's origin.
+func (s *Store) ReplaceBusy(ctx context.Context, source string, ivs []Interval, at, coveredUntil time.Time, origin ...string) error {
+	orig := ""
+	if len(origin) > 0 {
+		orig = origin[0]
+	}
+	cov := ""
+	if !coveredUntil.IsZero() {
+		cov = formatTime(coveredUntil)
+	}
 	return s.WithTx(ctx, func(tx *Tx) error {
 		if _, err := tx.q.ExecContext(ctx, `DELETE FROM busy_intervals WHERE source = ?`, source); err != nil {
 			return err
@@ -37,10 +47,19 @@ func (s *Store) ReplaceBusy(ctx context.Context, source string, ivs []Interval, 
 				return err
 			}
 		}
-		_, err := tx.q.ExecContext(ctx, `INSERT INTO calendar_sources (source, last_ok_at, last_try_at, last_error)
-			VALUES (?, ?, ?, '') ON CONFLICT (source) DO UPDATE SET
-			last_ok_at = excluded.last_ok_at, last_try_at = excluded.last_try_at, last_error = ''`,
-			source, formatTime(at), formatTime(at))
+		if orig != "" {
+			_, err := tx.q.ExecContext(ctx, `INSERT INTO calendar_sources (source, origin, last_ok_at, last_try_at, last_error, covered_until)
+				VALUES (?, ?, ?, ?, '', ?) ON CONFLICT (source) DO UPDATE SET
+				origin = excluded.origin, last_ok_at = excluded.last_ok_at, last_try_at = excluded.last_try_at,
+				last_error = '', covered_until = excluded.covered_until`,
+				source, orig, formatTime(at), formatTime(at), cov)
+			return err
+		}
+		_, err := tx.q.ExecContext(ctx, `INSERT INTO calendar_sources (source, last_ok_at, last_try_at, last_error, covered_until)
+			VALUES (?, ?, ?, '', ?) ON CONFLICT (source) DO UPDATE SET
+			last_ok_at = excluded.last_ok_at, last_try_at = excluded.last_try_at,
+			last_error = '', covered_until = excluded.covered_until`,
+			source, formatTime(at), formatTime(at), cov)
 		return err
 	})
 }
@@ -55,9 +74,9 @@ func (s *Store) ResetSource(ctx context.Context, source, origin string, at time.
 		if _, err := tx.q.ExecContext(ctx, `DELETE FROM busy_intervals WHERE source = ?`, source); err != nil {
 			return err
 		}
-		_, err := tx.q.ExecContext(ctx, `INSERT INTO calendar_sources (source, origin, last_ok_at, last_try_at, last_error)
-			VALUES (?, ?, NULL, ?, '') ON CONFLICT (source) DO UPDATE SET
-			origin = excluded.origin, last_ok_at = NULL, last_try_at = excluded.last_try_at, last_error = ''`,
+		_, err := tx.q.ExecContext(ctx, `INSERT INTO calendar_sources (source, origin, last_ok_at, last_try_at, last_error, covered_until)
+			VALUES (?, ?, NULL, ?, '', '') ON CONFLICT (source) DO UPDATE SET
+			origin = excluded.origin, last_ok_at = NULL, last_try_at = excluded.last_try_at, last_error = '', covered_until = ''`,
 			source, origin, formatTime(at))
 		return err
 	})
@@ -76,7 +95,7 @@ func (s *Store) RecordSyncError(ctx context.Context, source string, at time.Time
 
 // SourceStates returns the recorded state of every source that has been tried.
 func (s *Store) SourceStates(ctx context.Context) (map[string]SourceState, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT source, origin, last_ok_at, last_try_at, last_error FROM calendar_sources`)
+	rows, err := s.db.QueryContext(ctx, `SELECT source, origin, last_ok_at, last_try_at, last_error, covered_until FROM calendar_sources`)
 	if err != nil {
 		return nil, err
 	}
@@ -85,8 +104,8 @@ func (s *Store) SourceStates(ctx context.Context) (map[string]SourceState, error
 	for rows.Next() {
 		var st SourceState
 		var ok sql.NullString
-		var try string
-		if err := rows.Scan(&st.Source, &st.Origin, &ok, &try, &st.LastError); err != nil {
+		var try, cov string
+		if err := rows.Scan(&st.Source, &st.Origin, &ok, &try, &st.LastError, &cov); err != nil {
 			return nil, err
 		}
 		if st.LastTry, err = parseTime(try); err != nil {
@@ -94,6 +113,11 @@ func (s *Store) SourceStates(ctx context.Context) (map[string]SourceState, error
 		}
 		if ok.Valid {
 			if st.LastOK, err = parseTime(ok.String); err != nil {
+				return nil, err
+			}
+		}
+		if cov != "" {
+			if st.CoveredUntil, err = parseTime(cov); err != nil {
 				return nil, err
 			}
 		}

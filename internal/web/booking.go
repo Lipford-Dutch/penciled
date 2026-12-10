@@ -23,6 +23,7 @@ type bookingPageData struct {
 	TimeLabel     string
 	Promise       string
 	TimeZone      string
+	CanCancel     bool
 	CanReschedule bool
 	CanRebook     bool
 	ShowCancel    bool
@@ -69,6 +70,10 @@ func (s *Server) handleBookingCancel(w http.ResponseWriter, r *http.Request) {
 	}
 	_, err = s.svc.Cancel(r.Context(), booking.ByToken(b.CancelToken), s.now())
 	if err != nil && !errors.Is(err, booking.ErrAlreadyCancelled) {
+		if errors.Is(err, booking.ErrBookingEnded) {
+			s.renderBookingPage(w, r, http.StatusBadRequest, token, b, "", "", "", "", "", "This booking has already ended and can no longer be cancelled.")
+			return
+		}
 		s.logf("web: cancel booking %d: %v", b.ID, err)
 		s.renderError(w, http.StatusInternalServerError, "", "Something went wrong", "We could not cancel your booking. Please try again.")
 		return
@@ -105,9 +110,22 @@ func (s *Server) handleBookingReschedule(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	_, err = s.svc.Reschedule(r.Context(), booking.ByToken(b.RescheduleToken), newStart.UTC(), s.now())
+	maxReschedules := config.DefaultMaxReschedulesPerBooking
+	if cfg, cerr := config.LoadConfig(s.svc.DataDir); cerr == nil {
+		maxReschedules = cfg.Server.MaxReschedulesPerBooking
+	}
+
+	_, err = s.svc.RescheduleWithLimit(r.Context(), booking.ByToken(b.RescheduleToken), newStart.UTC(), s.now(), maxReschedules)
 	if err != nil {
 		if s.paused(w, "", "reschedule booking", err) {
+			return
+		}
+		if errors.Is(err, booking.ErrBookingEnded) {
+			s.renderBookingPage(w, r, http.StatusBadRequest, token, b, "", reqTZ, dayParam, "", "", "This booking has already ended and can no longer be rescheduled.")
+			return
+		}
+		if errors.Is(err, booking.ErrTooManyReschedules) {
+			s.renderBookingPage(w, r, http.StatusTooManyRequests, token, b, "", reqTZ, dayParam, "", "", "This booking has reached the maximum number of reschedules.")
 			return
 		}
 		if errors.Is(err, booking.ErrSlotTaken) {
@@ -159,14 +177,16 @@ func (s *Server) renderBookingPage(
 		timeLabel = formatWindow(st, en, timeFormat)
 	}
 
+	now := s.now()
 	isConfirmed := b.Status == booking.StatusConfirmed
-	canReschedule := isConfirmed && et != nil && et.Enabled
-	showCancel := isConfirmed && action == "cancel"
+	isEnded := !b.End.After(now)
+	canCancel := isConfirmed && !isEnded
+	canReschedule := isConfirmed && !isEnded && et != nil && et.Enabled
+	showCancel := canCancel && action == "cancel"
 	showResched := canReschedule && action == "reschedule"
 
 	var pv pickerView
 	if showResched {
-		now := s.now()
 		pickTZ, pickLoc := resolveZone(reqTZ, tz)
 		to := now.Add(time.Duration(et.HowFarAhead+2) * 24 * time.Hour)
 		open, err := s.svc.OpenForMove(r.Context(), b, now, to, now)
@@ -214,6 +234,7 @@ func (s *Server) renderBookingPage(
 		TimeLabel:     timeLabel,
 		Promise:       promiseSentence(b.Kind, st, en, timeFormat),
 		TimeZone:      tz,
+		CanCancel:     canCancel,
 		CanReschedule: canReschedule,
 		CanRebook:     et != nil && et.Enabled,
 		ShowCancel:    showCancel,

@@ -141,13 +141,14 @@ func Init(dir string) error {
 	files := []struct {
 		path    string
 		content string
+		perm    os.FileMode
 	}{
-		{filepath.Join(dir, "config.toml"), sampleConfigTOML},
-		{filepath.Join(typesDir, "estimate-visit.toml"), sampleWindowTypeTOML},
-		{filepath.Join(typesDir, "intro-call.toml"), sampleExactTypeTOML},
+		{filepath.Join(dir, "config.toml"), sampleConfigTOML, 0o600},
+		{filepath.Join(typesDir, "estimate-visit.toml"), sampleWindowTypeTOML, 0o644},
+		{filepath.Join(typesDir, "intro-call.toml"), sampleExactTypeTOML, 0o644},
 	}
 	for _, f := range files {
-		if err := os.WriteFile(f.path, []byte(f.content), 0o644); err != nil {
+		if err := os.WriteFile(f.path, []byte(f.content), f.perm); err != nil {
 			return err
 		}
 	}

@@ -25,6 +25,7 @@ type Fake struct {
 	dropNext  int // API writes that take effect but answer 500
 	requests  []string
 	scope     string
+	primaryID string // real calendar ID returned for "primary"
 }
 
 type grant struct{ challenge, redirect string }
@@ -45,6 +46,7 @@ func (f *Fake) Handler() http.Handler {
 	mux.HandleFunc("GET /o/oauth2/auth", f.authorize)
 	mux.HandleFunc("POST /token", f.token)
 	mux.HandleFunc("GET /calendar/v3/users/me/calendarList", f.api(f.calendarList))
+	mux.HandleFunc("GET /calendar/v3/calendars/{cal}", f.api(f.getCalendar))
 	mux.HandleFunc("GET /calendar/v3/calendars/{cal}/events", f.api(f.list))
 	mux.HandleFunc("POST /calendar/v3/calendars/{cal}/events", f.api(f.insert))
 	mux.HandleFunc("PUT /calendar/v3/calendars/{cal}/events/{id}", f.api(f.update))
@@ -88,6 +90,9 @@ func (f *Fake) FailNext(n int) { f.mu.Lock(); f.failNext = n; f.mu.Unlock() }
 // DropNext makes the next n API writes take effect but answer 500, as if
 // the answer had been lost.
 func (f *Fake) DropNext(n int) { f.mu.Lock(); f.dropNext = n; f.mu.Unlock() }
+
+// SetPrimaryID sets the real calendar ID returned for GET /calendars/primary.
+func (f *Fake) SetPrimaryID(id string) { f.mu.Lock(); f.primaryID = id; f.mu.Unlock() }
 
 // SetPageSize sets how many items a listing page holds at most.
 func (f *Fake) SetPageSize(n int) { f.mu.Lock(); f.pageSize = n; f.mu.Unlock() }

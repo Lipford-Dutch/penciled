@@ -99,6 +99,11 @@
       <button class="button button--danger-outline button--small" type="submit">Disconnect Google</button>
     </form>
     {{end}}
+    <form class="inline-form" method="post" action="/admin/calendars/google/remove">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <input type="hidden" name="file_hash" value="{{.FileHash}}">
+      <button class="button button--quiet button--small" type="submit">Remove Google credentials</button>
+    </form>
   </div>
   {{end}}
 

@@ -17,6 +17,7 @@ import (
 // up against local fakes, the browser step of sign-in done by an HTTP GET.
 func calendarFixture(t *testing.T) (string, *fakegoogle.Fake) {
 	t.Helper()
+	t.Setenv("PENCILED_ALLOW_LOCAL_FEEDS", "1")
 	dir := fixtureCopy(t)
 	feeds := t.TempDir()
 	if err := os.WriteFile(filepath.Join(feeds, "work.ics"), []byte("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//t//EN\r\n"+

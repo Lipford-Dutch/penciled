@@ -8,6 +8,7 @@ import (
 	"github.com/Lipford-Dutch/penciled/internal/booking"
 	"github.com/Lipford-Dutch/penciled/internal/calendar"
 	"github.com/Lipford-Dutch/penciled/internal/config"
+	"github.com/Lipford-Dutch/penciled/internal/mail"
 	"github.com/Lipford-Dutch/penciled/internal/store"
 	"github.com/Lipford-Dutch/penciled/internal/web"
 )
@@ -15,101 +16,149 @@ import (
 // firstSyncTimeout bounds the calendar sync serve runs before it listens.
 const firstSyncTimeout = 30 * time.Second
 
+// deliveryDrainTimeout bounds how long serve waits for queued mail and
+// calendar write-backs to finish when shutting down.
+const deliveryDrainTimeout = 5 * time.Second
+
 // calendarsConfigured reports whether there is anything to sync.
 func calendarsConfigured(cfg *config.Config) bool {
 	return len(cfg.Calendar.Sources()) > 0 || cfg.Calendar.Google != nil
 }
 
-// startCalendars syncs every calendar once (at most 30 seconds; a failure
-// is logged and serve starts anyway, since a never-synced source already
-// offers nothing), then keeps syncing in the background until ctx is done.
-// The returned stop waits for the background loop to end. With no
-// calendars configured it does nothing.
-func startCalendars(ctx context.Context, svc *booking.Service, nowFn func() time.Time, logf func(string, ...any)) (stop func()) {
-	cfg, err := config.LoadConfig(svc.DataDir)
-	if err != nil || !calendarsConfigured(cfg) {
-		return func() {}
-	}
+// startCalendars always starts the background sync loop so calendars added
+// after serve starts (via /admin/calendars or config edits) sync immediately
+// on Trigger or on the next refresh tick. When calendars are already configured
+// at startup, it also runs one bounded SyncOnce before returning.
+func startCalendars(ctx context.Context, svc *booking.Service, nowFn func() time.Time, logf func(string, ...any)) (trigger func(), stop func()) {
 	s := &calendar.Syncer{DataDir: svc.DataDir, Store: svc.Store, Endpoints: googleEndpoints, Now: nowFn, Logf: logf}
-	first, cancelFirst := context.WithTimeout(ctx, firstSyncTimeout)
-	if err := s.SyncOnce(first); err != nil {
-		logf("penciled: calendar sync: %v", err)
+	if cfg, err := config.LoadConfig(svc.DataDir); err == nil && calendarsConfigured(cfg) {
+		first, cancelFirst := context.WithTimeout(ctx, firstSyncTimeout)
+		if err := s.SyncOnce(first); err != nil {
+			logf("penciled: calendar sync: %v", err)
+		}
+		cancelFirst()
 	}
-	cancelFirst()
 	loopCtx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		_ = s.Loop(loopCtx)
 	}()
-	return func() { cancel(); <-done }
+	return s.Trigger, func() { cancel(); <-done }
 }
 
-// registerCalendarChecks adds one /healthz check per calendar source and one
-// for calendar writes, with the sentences `penciled check` prints. A source
-// that has never synced is unavailable (nothing can be booked); one that is
-// failing is degraded (older busy time is in use).
-func registerCalendarChecks(srv *web.Server, svc *booking.Service, nowFn func() time.Time) {
-	cfg, err := config.LoadConfig(svc.DataDir)
-	if err != nil || !calendarsConfigured(cfg) {
-		return
+// startDeliveryWorker runs a bounded background worker that processes queued
+// mail_outbox and calendar_events write-back jobs asynchronously, retrying on
+// failure and draining cleanly on shutdown.
+func startDeliveryWorker(svc *booking.Service, nowFn func() time.Time, logf func(string, ...any)) (wake func(), drain func()) {
+	wakeCh := make(chan struct{}, 1)
+	stopCh := make(chan struct{})
+	done := make(chan struct{})
+
+	mn := &mail.Notifier{DataDir: svc.DataDir, Store: svc.Store, Clock: nowFn}
+	cw := calendar.NewWriter(svc.DataDir, svc.Store, googleEndpoints)
+
+	runOnce := func(ctx context.Context) {
+		if _, err := mn.ProcessPending(ctx, 20); err != nil && ctx.Err() == nil {
+			logf("penciled: mail delivery: %v", err)
+		}
+		if cfg, err := config.LoadConfig(svc.DataDir); err == nil && cfg.Calendar.Google != nil {
+			if _, err := cw.Retry(ctx); err != nil && ctx.Err() == nil {
+				logf("penciled: calendar write-back: %v", err)
+			}
+		}
 	}
+
+	go func() {
+		defer close(done)
+		ticker := time.NewTicker(15 * time.Second)
+		defer ticker.Stop()
+		// Drain anything left pending from a previous run.
+		initCtx, cancelInit := context.WithTimeout(context.Background(), 30*time.Second)
+		runOnce(initCtx)
+		cancelInit()
+
+		for {
+			select {
+			case <-stopCh:
+				drainCtx, cancelDrain := context.WithTimeout(context.Background(), deliveryDrainTimeout)
+				runOnce(drainCtx)
+				cancelDrain()
+				return
+			case <-wakeCh:
+				workCtx, cancelWork := context.WithTimeout(context.Background(), 30*time.Second)
+				runOnce(workCtx)
+				cancelWork()
+			case <-ticker.C:
+				workCtx, cancelWork := context.WithTimeout(context.Background(), 30*time.Second)
+				runOnce(workCtx)
+				cancelWork()
+			}
+		}
+	}()
+
+	wake = func() {
+		select {
+		case wakeCh <- struct{}{}:
+		default:
+		}
+	}
+	drain = func() {
+		close(stopCh)
+		<-done
+	}
+	return wake, drain
+}
+
+// registerCalendarChecks adds a dynamic /healthz check that reads live
+// config.toml on every request so calendars added or removed after startup
+// are reflected immediately, and stale syncs are marked degraded.
+func registerCalendarChecks(srv *web.Server, svc *booking.Service, nowFn func() time.Time) {
 	now := func() time.Time {
 		if nowFn != nil {
 			return nowFn().UTC()
 		}
 		return time.Now().UTC()
 	}
-	for _, src := range cfg.Calendar.Sources() {
-		name := "calendar " + src
-		srv.RegisterStatusCheck(func() (string, string, string) {
-			state, found, err := sourceState(svc, src)
-			switch {
-			case err != nil:
-				return name, web.HealthUnavailable, err.Error()
-			case !found:
-				return name, web.HealthOK, "no longer in config.toml"
-			}
-			switch state.Status {
-			case calendar.StatusOK:
-				return name, web.HealthOK, state.Describe(now())
-			case calendar.StatusFailing:
-				return name, web.HealthDegraded, state.Describe(now())
-			}
-			return name, web.HealthUnavailable, state.Describe(now())
-		})
-	}
-	if cfg.Calendar.Google != nil {
-		srv.RegisterStatusCheck(func() (string, string, string) {
-			pending, err := calendar.PendingWrites(context.Background(), svc.Store)
-			if err != nil {
-				return "calendar write-back", web.HealthDegraded, err.Error()
-			}
-			if len(pending) > 0 {
-				return "calendar write-back", web.HealthDegraded, pendingSentence(pending)
-			}
-			return "calendar write-back", web.HealthOK, ""
-		})
-	}
-}
-
-// sourceState is the current state of one source; found is false once the
-// source has been removed from the config (it then blocks nothing).
-func sourceState(svc *booking.Service, src string) (calendar.SourceState, bool, error) {
-	cfg, err := config.LoadConfig(svc.DataDir)
-	if err != nil {
-		return calendar.SourceState{}, false, err
-	}
-	states, err := calendar.States(context.Background(), cfg, svc.Store)
-	if err != nil {
-		return calendar.SourceState{}, false, err
-	}
-	for _, s := range states {
-		if s.Source == src {
-			return s, true, nil
+	srv.RegisterStatusCheck(func() (string, string, string) {
+		cfg, err := config.LoadConfig(svc.DataDir)
+		if err != nil {
+			return "calendars", web.HealthUnavailable, ""
 		}
-	}
-	return calendar.SourceState{}, false, nil
+		if !calendarsConfigured(cfg) {
+			return "calendars", web.HealthOK, ""
+		}
+		states, err := calendar.States(context.Background(), cfg, svc.Store)
+		if err != nil {
+			return "calendars", web.HealthUnavailable, ""
+		}
+		level := web.HealthOK
+		refresh := cfg.Calendar.Refresh
+		if refresh <= 0 {
+			refresh = config.DefaultRefresh
+		}
+		staleAfter := 2 * refresh
+		curNow := now()
+		for _, st := range states {
+			switch st.Status {
+			case calendar.StatusNeverSynced:
+				return "calendars", web.HealthUnavailable, ""
+			case calendar.StatusFailing:
+				level = web.HealthDegraded
+			case calendar.StatusOK:
+				if curNow.Sub(st.LastOK) > staleAfter {
+					level = web.HealthDegraded
+				}
+			}
+		}
+		if cfg.Calendar.Google != nil {
+			pending, err := calendar.PendingWrites(context.Background(), svc.Store)
+			if err != nil || len(pending) > 0 {
+				level = web.HealthDegraded
+			}
+		}
+		return "calendars", level, ""
+	})
 }
 
 // pendingSentence describes calendar writes still to do.

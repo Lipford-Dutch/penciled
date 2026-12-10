@@ -110,6 +110,7 @@ func getHealth(t *testing.T, base string) (int, health) {
 }
 
 func TestServeSyncsCalendarsBeforeListening(t *testing.T) {
+	t.Setenv("PENCILED_ALLOW_LOCAL_FEEDS", "1")
 	feeds := t.TempDir()
 	ics := "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//t//EN\r\nBEGIN:VEVENT\r\nUID:dentist\r\nDTSTAMP:20270101T000000Z\r\n" +
 		"DTSTART:20270312T140000Z\r\nDTEND:20270312T142000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
@@ -127,19 +128,18 @@ func TestServeSyncsCalendarsBeforeListening(t *testing.T) {
 		t.Errorf("type page %d: busy 09:00 listed or 10:00 missing\n%s", code, logs.String())
 	}
 	code, h := getHealth(t, base)
-	if c := h.Checks["calendar ics:work"]; code != http.StatusOK || h.Status != "ok" || !c.OK || !strings.HasPrefix(c.Detail, "ok, synced") {
+	if code != http.StatusOK || h.Status != "ok" || len(h.Checks) != 0 {
 		t.Errorf("healthz %d %+v", code, h)
 	}
 
 	// The feed starts failing: older busy time is in use, so the site keeps
-	// working and /healthz says degraded with 200.
+	// working and /healthz says degraded with 200 (without leaking raw errors).
 	if err := os.WriteFile(filepath.Join(feeds, "work.ics.fail"), nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	expect(t, exitError, "sync", "--data", dir, fixedNow)
 	code, h = getHealth(t, base)
-	c := h.Checks["calendar ics:work"]
-	if code != http.StatusOK || h.Status != "degraded" || c.OK || c.Status != "degraded" || !strings.Contains(c.Detail, "failing: feed answered 503") {
+	if code != http.StatusOK || h.Status != "degraded" || len(h.Checks) != 0 {
 		t.Errorf("healthz while failing %d %+v", code, h)
 	}
 	if code, page := httpGet(t, base+"/intro-call?day=2027-03-12"); code != http.StatusOK || strings.Contains(page, "2027-03-12T14:00:00Z") {
@@ -161,8 +161,7 @@ func TestServeNeverSyncedPausesBooking(t *testing.T) {
 		t.Errorf("index %d", code)
 	}
 	code, h := getHealth(t, base)
-	c := h.Checks["calendar ics:work"]
-	if code != http.StatusServiceUnavailable || h.Status != "unavailable" || c.Status != "unavailable" || !strings.HasPrefix(c.Detail, "never synced") {
+	if code != http.StatusServiceUnavailable || h.Status != "unavailable" || len(h.Checks) != 0 {
 		t.Errorf("healthz %d %+v", code, h)
 	}
 }

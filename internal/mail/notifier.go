@@ -30,6 +30,112 @@ func NewNotifier(dataDir string, st *store.Store) *Notifier {
 	return &Notifier{DataDir: dataDir, Store: st}
 }
 
+var (
+	_ booking.Notifier   = (*Notifier)(nil)
+	_ booking.TxNotifier = (*Notifier)(nil)
+)
+
+const maxMailAttempts = 5
+
+func mailRetryDelay(attempt int) time.Duration {
+	switch attempt {
+	case 1:
+		return 5 * time.Second
+	case 2:
+		return 30 * time.Second
+	case 3:
+		return 2 * time.Minute
+	default:
+		return 10 * time.Minute
+	}
+}
+
+// OnBookedTx enqueues a confirmation mail job inside the booking transaction.
+func (n *Notifier) OnBookedTx(ctx context.Context, tx *store.Tx, b booking.Booking) error {
+	return n.enqueueTx(ctx, tx, KindConfirmation, b, nil)
+}
+
+// OnCancelledTx enqueues a cancellation mail job inside the cancel transaction.
+func (n *Notifier) OnCancelledTx(ctx context.Context, tx *store.Tx, b booking.Booking) error {
+	return n.enqueueTx(ctx, tx, KindCancellation, b, nil)
+}
+
+// OnRescheduledTx enqueues a reschedule mail job inside the reschedule transaction.
+func (n *Notifier) OnRescheduledTx(ctx context.Context, tx *store.Tx, old, updated booking.Booking) error {
+	return n.enqueueTx(ctx, tx, KindReschedule, updated, &old)
+}
+
+func (n *Notifier) enqueueTx(ctx context.Context, tx *store.Tx, kind Kind, b booking.Booking, old *booking.Booking) error {
+	cfg, err := config.LoadConfig(n.DataDir)
+	if err != nil || cfg.Mail == nil {
+		return nil
+	}
+	at := b.UpdatedAt
+	if at.IsZero() {
+		at = n.now()
+	}
+	job := store.MailOutboxJob{
+		BookingID: b.ID,
+		Kind:      string(kind),
+		CreatedAt: at,
+		NextTryAt: at,
+	}
+	if old != nil {
+		job.OldStart = old.Start
+		job.OldEnd = old.End
+	}
+	_, err = tx.EnqueueMail(ctx, job)
+	return err
+}
+
+// ProcessPending delivers due mail_outbox jobs, scheduling retries with backoff
+// on failure and marking jobs failed after maxMailAttempts. Returns the number
+// of jobs processed.
+func (n *Notifier) ProcessPending(ctx context.Context, limit int) (int, error) {
+	now := n.now()
+	jobs, err := n.Store.DueMailOutbox(ctx, now, limit)
+	if err != nil {
+		return 0, err
+	}
+	var errs []error
+	for _, job := range jobs {
+		if ctx.Err() != nil {
+			break
+		}
+		if err := n.processJob(ctx, job); err != nil {
+			errs = append(errs, fmt.Errorf("mail job %d (booking %d): %w", job.ID, job.BookingID, err))
+		}
+	}
+	return len(jobs), errors.Join(errs...)
+}
+
+func (n *Notifier) processJob(ctx context.Context, job store.MailOutboxJob) error {
+	now := n.now()
+	b, err := n.Store.ByID(ctx, job.BookingID)
+	if err != nil {
+		_ = n.Store.MarkMailOutboxFailed(ctx, job.ID, job.Attempts+1, err.Error(), now)
+		return err
+	}
+	var old *booking.Booking
+	if !job.OldStart.IsZero() {
+		o := b
+		o.Start = job.OldStart
+		o.End = job.OldEnd
+		old = &o
+	}
+	sendErr := n.sendEvent(ctx, Kind(job.Kind), b, old)
+	if sendErr == nil {
+		return n.Store.MarkMailOutboxSent(ctx, job.ID, now)
+	}
+	attempts := job.Attempts + 1
+	if attempts >= maxMailAttempts {
+		_ = n.Store.MarkMailOutboxFailed(ctx, job.ID, attempts, sendErr.Error(), now)
+	} else {
+		_ = n.Store.MarkMailOutboxRetry(ctx, job.ID, attempts, now.Add(mailRetryDelay(attempts)), sendErr.Error(), now)
+	}
+	return sendErr
+}
+
 func (n *Notifier) now() time.Time {
 	if n.Clock != nil {
 		return n.Clock().UTC()
@@ -39,17 +145,37 @@ func (n *Notifier) now() time.Time {
 
 // Booked sends confirmation emails to the visitor and the owner.
 func (n *Notifier) Booked(ctx context.Context, b booking.Booking) error {
-	return n.sendEvent(ctx, KindConfirmation, b, nil)
+	return n.deliverSync(ctx, KindConfirmation, b, nil)
 }
 
 // Rescheduled sends reschedule emails to the visitor and the owner.
 func (n *Notifier) Rescheduled(ctx context.Context, old, updated booking.Booking) error {
-	return n.sendEvent(ctx, KindReschedule, updated, &old)
+	return n.deliverSync(ctx, KindReschedule, updated, &old)
 }
 
 // Cancelled sends cancellation emails to the visitor and the owner.
 func (n *Notifier) Cancelled(ctx context.Context, b booking.Booking) error {
-	return n.sendEvent(ctx, KindCancellation, b, nil)
+	return n.deliverSync(ctx, KindCancellation, b, nil)
+}
+
+// deliverSync is called when Service.AsyncNotify is false (CLI and direct
+// unit tests). If a pending outbox job exists for this booking, it processes
+// it so the outbox state stays in sync; otherwise it sends directly.
+func (n *Notifier) deliverSync(ctx context.Context, kind Kind, b booking.Booking, old *booking.Booking) error {
+	if n.Store != nil {
+		at := b.UpdatedAt
+		if at.IsZero() {
+			at = n.now()
+		}
+		if jobs, err := n.Store.DueMailOutbox(ctx, at.Add(time.Second), 50); err == nil {
+			for _, j := range jobs {
+				if j.BookingID == b.ID && j.Kind == string(kind) {
+					return n.processJob(ctx, j)
+				}
+			}
+		}
+	}
+	return n.sendEvent(ctx, kind, b, old)
 }
 
 func (n *Notifier) sendEvent(ctx context.Context, kind Kind, b booking.Booking, old *booking.Booking) error {

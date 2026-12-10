@@ -20,11 +20,12 @@ const (
 
 // SourceState is what `penciled check` and /healthz report for one source.
 type SourceState struct {
-	Source  string    `json:"source"`
-	Status  string    `json:"status"`
-	LastOK  time.Time `json:"last_ok_at"`  // zero when never synced
-	LastTry time.Time `json:"last_try_at"` // zero when never tried
-	Error   string    `json:"error"`
+	Source       string    `json:"source"`
+	Status       string    `json:"status"`
+	LastOK       time.Time `json:"last_ok_at"`  // zero when never synced
+	LastTry      time.Time `json:"last_try_at"` // zero when never tried
+	CoveredUntil time.Time `json:"covered_until,omitempty"`
+	Error        string    `json:"error"`
 }
 
 // States returns the state of every configured source, in config order.
@@ -37,11 +38,11 @@ func States(ctx context.Context, cfg *config.Config, st *store.Store) ([]SourceS
 	origins := cfg.Calendar.Origins()
 	for _, name := range cfg.Calendar.Sources() {
 		r := recs[name]
-		if r.Origin != origins[name] {
+		if expected := origins[name]; expected != "" && r.Origin != expected {
 			// Read from somewhere else (the feed was replaced): not this source's state.
 			r = store.SourceState{}
 		}
-		s := SourceState{Source: name, LastOK: r.LastOK, LastTry: r.LastTry, Error: r.LastError}
+		s := SourceState{Source: name, LastOK: r.LastOK, LastTry: r.LastTry, CoveredUntil: r.CoveredUntil, Error: r.LastError}
 		switch {
 		case r.LastOK.IsZero():
 			s.Status = StatusNeverSynced
@@ -117,18 +118,35 @@ func (b *Busy) Busy(ctx context.Context, from, to time.Time) ([]slots.Interval, 
 		return nil, err
 	}
 	origins := cfg.Calendar.Origins()
+	var uncovered []slots.Interval
 	for _, name := range sources {
-		if recs[name].LastOK.IsZero() || recs[name].Origin != origins[name] {
+		rec := recs[name]
+		expected := origins[name]
+		if rec.LastOK.IsZero() || (expected != "" && rec.Origin != expected) {
 			return nil, fmt.Errorf("calendar %s has never synced, so no times are offered; run `penciled sync` and see `penciled check`", name)
+		}
+		// Fail closed outside the last-read sync window: anything after
+		// CoveredUntil (or everything if CoveredUntil is unset) is busy.
+		if to.After(from) {
+			if rec.CoveredUntil.IsZero() {
+				uncovered = append(uncovered, slots.Interval{Start: from, End: to})
+			} else if to.After(rec.CoveredUntil) {
+				start := rec.CoveredUntil
+				if start.Before(from) {
+					start = from
+				}
+				uncovered = append(uncovered, slots.Interval{Start: start, End: to})
+			}
 		}
 	}
 	rows, err := b.Store.BusyOverlapping(ctx, sources, from, to)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]slots.Interval, len(rows))
-	for i, r := range rows {
-		out[i] = slots.Interval{Start: r.Start, End: r.End}
+	out := make([]slots.Interval, 0, len(rows)+len(uncovered))
+	for _, r := range rows {
+		out = append(out, slots.Interval{Start: r.Start, End: r.End})
 	}
+	out = append(out, uncovered...)
 	return out, nil
 }

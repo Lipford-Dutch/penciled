@@ -93,11 +93,15 @@ func eventBusy(ev *ical.Component, loc *time.Location, from, to time.Time, skip 
 // and RDATE instances, less EXDATE and overridden instances.
 func recurrences(ev *ical.Component, start icsTime, loc *time.Location, lo, hi time.Time, skip map[int64]bool) ([]time.Time, error) {
 	set := map[int64]time.Time{start.t.Unix(): start.t}
-	opt, err := ev.Props.RecurrenceRule()
-	if err != nil {
-		return nil, fmt.Errorf("RRULE: %v", err)
-	}
-	if opt != nil {
+	if p := ev.Props.Get(ical.PropRecurrenceRule); p != nil {
+		// Parse RRULE in start.t.Location() so date-only and floating UNTIL
+		// values are evaluated in the event's local time zone rather than UTC
+		// (west of UTC, UTC midnight precedes local midnight and drops the
+		// final occurrence).
+		opt, err := rrule.StrToROptionInLocation(p.Value, start.t.Location())
+		if err != nil {
+			return nil, fmt.Errorf("RRULE: %v", err)
+		}
 		opt.Dtstart = start.t
 		rule, err := rrule.NewRRule(*opt)
 		if err != nil {
@@ -161,11 +165,17 @@ func eventErr(ev *ical.Component, err error) error {
 	return err
 }
 
-// ownUID reports whether a feed UID is one of penciled's own events. Google
-// publishes an event with id X under the UID "X@google.com".
+// ownUID reports whether a feed UID is one of penciled's own events: either an
+// emailed invite UID stored on a booking, or a Google Calendar event id X
+// published under "X@google.com".
 func ownUID(ids map[string]bool) func(string) bool {
 	return func(uid string) bool {
-		base, _, _ := strings.Cut(uid, "@")
-		return ids[uid] || ids[base]
+		if ids[uid] {
+			return true
+		}
+		if base, domain, ok := strings.Cut(uid, "@"); ok && strings.EqualFold(domain, "google.com") {
+			return ids[base]
+		}
+		return false
 	}
 }

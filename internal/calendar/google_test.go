@@ -96,7 +96,7 @@ func TestGoogleBusyPagingAndSkips(t *testing.T) {
 	if err := e.syncer().SyncOnce(ctx); err != nil {
 		t.Fatal(err)
 	}
-	ivs, err := NewBusy(e.dir, e.st).Busy(ctx, now, now.Add(40*24*time.Hour))
+	ivs, err := NewBusy(e.dir, e.st).Busy(ctx, now, now.Add(30*24*time.Hour))
 	if err != nil {
 		t.Fatal(err)
 	}

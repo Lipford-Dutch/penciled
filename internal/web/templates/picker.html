@@ -129,6 +129,11 @@
     <form class="form" method="post" action="/{{.EventType.Slug}}" novalidate>
       <input type="hidden" name="tz" value="{{.Picker.TimeZone}}">
       <input type="hidden" name="day" value="{{.Picker.SelectedDay}}">
+      <input type="hidden" name="idempotency_key" value="{{.Form.IdempotencyKey}}">
+      <div class="hp-field" aria-hidden="true">
+        <label for="visitor-website">Website</label>
+        <input id="visitor-website" name="website" type="text" tabindex="-1" autocomplete="off">
+      </div>
 
       <div id="slots">
         {{if .Picker.SelectedDayLabel}}

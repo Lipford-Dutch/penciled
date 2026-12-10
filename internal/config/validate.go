@@ -17,8 +17,12 @@ type rawConfig struct {
 }
 
 type rawServer struct {
-	Addr    string `toml:"addr"`
-	BaseURL string `toml:"base_url"`
+	Addr                     string   `toml:"addr"`
+	BaseURL                  string   `toml:"base_url"`
+	TrustedProxies           []string `toml:"trusted_proxies"`
+	MaxBookingsPerIP         *int     `toml:"max_bookings_per_ip"`
+	MaxUpcomingPerEmail      *int     `toml:"max_upcoming_per_email"`
+	MaxReschedulesPerBooking *int     `toml:"max_reschedules_per_booking"`
 }
 
 type rawBusiness struct {

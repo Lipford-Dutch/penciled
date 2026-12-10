@@ -46,6 +46,26 @@ func (t Time) instant() time.Time {
 	return v
 }
 
+func (f *Fake) getCalendar(w http.ResponseWriter, r *http.Request) {
+	calID := r.PathValue("cal")
+	f.mu.Lock()
+	_, ok := f.calendars[calID]
+	realID := calID
+	if calID == "primary" {
+		if f.primaryID != "" {
+			realID = f.primaryID
+		} else {
+			realID = "primary@example.com"
+		}
+	}
+	f.mu.Unlock()
+	if !ok {
+		apiError(w, http.StatusNotFound, "Not Found")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"id": realID, "summary": "Calendar " + realID})
+}
+
 func (f *Fake) calendarList(w http.ResponseWriter, _ *http.Request) {
 	f.mu.Lock()
 	var items []map[string]any

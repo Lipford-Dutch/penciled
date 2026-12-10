@@ -1,7 +1,9 @@
 package config
 
 import (
+	"fmt"
 	"net"
+	"net/netip"
 	"net/url"
 	"os"
 	"strings"
@@ -10,10 +12,18 @@ import (
 // DefaultAddr is the listen address when [server] addr is not set.
 const DefaultAddr = "127.0.0.1:8080"
 
+// Default public booking limits when not set in [server].
+const (
+	DefaultMaxBookingsPerIP         = 5
+	DefaultMaxUpcomingPerEmail      = 3
+	DefaultMaxReschedulesPerBooking = 5
+)
+
 // Environment variables that override [server] in config.toml.
 const (
-	EnvAddr    = "PENCILED_ADDR"
-	EnvBaseURL = "PENCILED_BASE_URL"
+	EnvAddr           = "PENCILED_ADDR"
+	EnvBaseURL        = "PENCILED_BASE_URL"
+	EnvTrustedProxies = "PENCILED_TRUSTED_PROXIES"
 )
 
 // parseServer validates [server], applies the PENCILED_ADDR and
@@ -49,7 +59,85 @@ func parseServer(rel string, raw rawServer) (Server, []FieldError) {
 	if msg := checkBaseURL(s.BaseURL); msg != "" && s.BaseURL != "" {
 		errs = append(errs, FieldError{File: baseFile, Key: baseKey, Msg: msg})
 	}
+	for i, entry := range raw.TrustedProxies {
+		entry = strings.TrimSpace(entry)
+		if entry == "" {
+			errs = append(errs, FieldError{File: rel, Key: fmt.Sprintf("server.trusted_proxies[%d]", i), Msg: "must not be empty"})
+			continue
+		}
+		if _, err := parseProxyEntry(entry); err != nil {
+			errs = append(errs, FieldError{File: rel, Key: fmt.Sprintf("server.trusted_proxies[%d]", i), Msg: "must be an IP address or CIDR like 172.17.0.0/16"})
+			continue
+		}
+		s.TrustedProxies = append(s.TrustedProxies, entry)
+	}
+	s.MaxBookingsPerIP = DefaultMaxBookingsPerIP
+	if raw.MaxBookingsPerIP != nil {
+		s.hasMaxBookingsPerIP = true
+		if *raw.MaxBookingsPerIP < 0 {
+			errs = append(errs, FieldError{File: rel, Key: "server.max_bookings_per_ip", Msg: "must be 0 or greater"})
+		} else {
+			s.MaxBookingsPerIP = *raw.MaxBookingsPerIP
+		}
+	}
+	s.MaxUpcomingPerEmail = DefaultMaxUpcomingPerEmail
+	if raw.MaxUpcomingPerEmail != nil {
+		s.hasMaxUpcomingPerEmail = true
+		if *raw.MaxUpcomingPerEmail < 0 {
+			errs = append(errs, FieldError{File: rel, Key: "server.max_upcoming_per_email", Msg: "must be 0 or greater"})
+		} else {
+			s.MaxUpcomingPerEmail = *raw.MaxUpcomingPerEmail
+		}
+	}
+	s.MaxReschedulesPerBooking = DefaultMaxReschedulesPerBooking
+	if raw.MaxReschedulesPerBooking != nil {
+		s.hasMaxReschedulesPerBook = true
+		if *raw.MaxReschedulesPerBooking < 0 {
+			errs = append(errs, FieldError{File: rel, Key: "server.max_reschedules_per_booking", Msg: "must be 0 or greater"})
+		} else {
+			s.MaxReschedulesPerBooking = *raw.MaxReschedulesPerBooking
+		}
+	}
 	return s, errs
+}
+
+func parseProxyEntry(s string) (netip.Prefix, error) {
+	if strings.Contains(s, "/") {
+		return netip.ParsePrefix(s)
+	}
+	addr, err := netip.ParseAddr(s)
+	if err != nil {
+		return netip.Prefix{}, err
+	}
+	return netip.PrefixFrom(addr.Unmap(), addr.Unmap().BitLen()), nil
+}
+
+// IsTrustedProxy reports whether peerIP is allowed to supply X-Forwarded-For.
+// Loopback peers are always trusted (local reverse proxy like Caddy or
+// cloudflared on the same host). Other peers are trusted only if they match
+// an entry in trusted (from [server] trusted_proxies) or PENCILED_TRUSTED_PROXIES.
+func IsTrustedProxy(peerIP string, trusted []string) bool {
+	addr, err := netip.ParseAddr(peerIP)
+	if err != nil {
+		return false
+	}
+	addr = addr.Unmap()
+	if addr.IsLoopback() {
+		return true
+	}
+	for _, entry := range trusted {
+		if p, err := parseProxyEntry(strings.TrimSpace(entry)); err == nil && p.Contains(addr) {
+			return true
+		}
+	}
+	if env := strings.TrimSpace(os.Getenv(EnvTrustedProxies)); env != "" {
+		for _, entry := range strings.Split(env, ",") {
+			if p, err := parseProxyEntry(strings.TrimSpace(entry)); err == nil && p.Contains(addr) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // fileValues returns the addr and base_url to write back to config.toml:

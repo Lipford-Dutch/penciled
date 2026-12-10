@@ -37,6 +37,14 @@ var (
 	// ErrUnavailable means a busy source (a calendar that has never synced)
 	// could not answer, so no slot can be offered or taken. It wraps the cause.
 	ErrUnavailable = errors.New("booking is unavailable")
+	// ErrBookingEnded means a visitor tried to cancel or reschedule a booking
+	// whose end time has already passed.
+	ErrBookingEnded = errors.New("booking has already ended")
+	// ErrTooManyBookings means the visitor's email already has the maximum
+	// number of upcoming confirmed bookings.
+	ErrTooManyBookings = errors.New("too many upcoming bookings for this email")
+	// ErrTooManyReschedules means the booking has reached its reschedule limit.
+	ErrTooManyReschedules = errors.New("booking has reached the maximum number of reschedules")
 )
 
 // ValidationError is a bad field in a request.
@@ -60,14 +68,25 @@ type Notifier interface {
 	Rescheduled(ctx context.Context, old, updated Booking) error
 }
 
+// TxNotifier is an optional interface a Notifier may implement to persist
+// durable work (mail outbox, calendar write-back) inside the booking's SQLite
+// transaction before commit.
+type TxNotifier interface {
+	OnBookedTx(ctx context.Context, tx *store.Tx, b Booking) error
+	OnCancelledTx(ctx context.Context, tx *store.Tx, b Booking) error
+	OnRescheduledTx(ctx context.Context, tx *store.Tx, old, updated Booking) error
+}
+
 // Service runs the booking lifecycle for one data folder. Event types are
 // read from the files on each call, so edits apply without a restart.
 type Service struct {
-	DataDir   string
-	Store     *store.Store
-	Busy      []BusySource
-	Notifiers []Notifier
-	Logf      func(format string, args ...any) // nil means log.Printf
+	DataDir     string
+	Store       *store.Store
+	Busy        []BusySource
+	Notifiers   []Notifier
+	AsyncNotify bool // when true, TxNotifiers are processed by a background worker instead of blocking callers
+	WakeNotify  func()
+	Logf        func(format string, args ...any) // nil means log.Printf
 }
 
 // Ref names a booking by id or by one of its tokens.
@@ -133,10 +152,22 @@ func (s *Service) logf(format string, args ...any) {
 
 // notify calls fn on every notifier with a context detached from caller
 // cancellation (so a visitor disconnecting right after POST does not abort
-// mail or calendar write-back) and logs each error.
+// mail or calendar write-back) and logs each error. When AsyncNotify is true,
+// TxNotifiers already persisted their work in the booking transaction and
+// WakeNotify is called instead of blocking the caller.
 func (s *Service) notify(ctx context.Context, what string, id int64, fn func(context.Context, Notifier) error) {
 	nctx := context.WithoutCancel(ctx)
+	woke := false
 	for _, n := range s.Notifiers {
+		if s.AsyncNotify {
+			if _, ok := n.(TxNotifier); ok {
+				if !woke && s.WakeNotify != nil {
+					s.WakeNotify()
+					woke = true
+				}
+				continue
+			}
+		}
 		if err := fn(nctx, n); err != nil {
 			s.logf("penciled: booking %d: %s notifier: %v", id, what, err)
 		}

@@ -190,12 +190,14 @@
       </div>
       <button class="button" type="submit">Change time zone</button>
     </form>
-    {{else}}
+    {{else if or .CanReschedule .CanCancel}}
     <div class="confirmation__actions">
       {{if .CanReschedule}}
       <a class="button" href="/b/{{.Token}}?action=reschedule">Reschedule</a>
       {{end}}
+      {{if .CanCancel}}
       <a class="button button--quiet" href="/b/{{.Token}}?action=cancel">Cancel booking</a>
+      {{end}}
     </div>
     {{end}}
   {{else}}

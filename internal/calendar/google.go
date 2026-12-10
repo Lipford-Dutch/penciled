@@ -188,6 +188,24 @@ type CalendarInfo struct {
 	Primary bool   `json:"primary"`
 }
 
+// CalendarID returns the canonical Google calendar id for calID (resolving
+// aliases like "primary" to the account's real calendar id).
+func (g *Google) CalendarID(ctx context.Context, calID string) (string, error) {
+	if calID != "primary" {
+		return calID, nil
+	}
+	var resp struct {
+		ID string `json:"id"`
+	}
+	if err := g.do(ctx, http.MethodGet, "/calendars/"+url.PathEscape(calID), nil, nil, &resp); err != nil {
+		return "", err
+	}
+	if resp.ID == "" {
+		return calID, nil
+	}
+	return resp.ID, nil
+}
+
 // Calendars lists the calendars the signed-in account can see.
 func (g *Google) Calendars(ctx context.Context) ([]CalendarInfo, error) {
 	var out []CalendarInfo

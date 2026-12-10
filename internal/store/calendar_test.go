@@ -26,10 +26,11 @@ func TestBusyReplaceAndErrors(t *testing.T) {
 		t.Errorf("never-ok state = %+v", st)
 	}
 
-	if err := s.ReplaceBusy(ctx, "ics:a", []Interval{a, b}, at); err != nil {
+	cov := t0.Add(7 * 24 * time.Hour)
+	if err := s.ReplaceBusy(ctx, "ics:a", []Interval{a, b}, at, cov); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ReplaceBusy(ctx, "google:primary", []Interval{b}, at); err != nil {
+	if err := s.ReplaceBusy(ctx, "google:primary", []Interval{b}, at, cov); err != nil {
 		t.Fatal(err)
 	}
 	got, err := s.BusyOverlapping(ctx, []string{"ics:a"}, t0.Add(30*time.Minute), t0.Add(5*time.Hour))
@@ -58,7 +59,7 @@ func TestBusyReplaceAndErrors(t *testing.T) {
 	}
 
 	// A success replaces only that source and clears the error.
-	if err := s.ReplaceBusy(ctx, "ics:a", nil, later); err != nil {
+	if err := s.ReplaceBusy(ctx, "ics:a", nil, later, cov); err != nil {
 		t.Fatal(err)
 	}
 	states, _ = s.SourceStates(ctx)

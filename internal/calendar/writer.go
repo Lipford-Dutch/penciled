@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"html"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Lipford-Dutch/penciled/internal/booking"
@@ -17,19 +18,76 @@ const providerGoogle = "google"
 
 // Writer is the booking.Notifier that writes bookings to the Google
 // calendar named by [calendar.google] write. Each change marks the booking's
-// event pending and tries once; a failure is recorded, never undoes the
-// booking, and is retried by the Syncer on each tick.
+// event pending inside the booking SQLite transaction, then applies it
+// serialized per BookingID; a failure is recorded, never undoes the booking,
+// and is retried by the background worker and Syncer.
 type Writer struct {
 	DataDir   string
 	Store     *store.Store
 	Endpoints Endpoints
+
+	locksMu sync.Mutex
+	locks   map[int64]*sync.Mutex
 }
 
-var _ booking.Notifier = (*Writer)(nil)
+var (
+	_ booking.Notifier   = (*Writer)(nil)
+	_ booking.TxNotifier = (*Writer)(nil)
+)
 
 // NewWriter returns the write-back notifier for a data folder.
 func NewWriter(dataDir string, st *store.Store, ep Endpoints) *Writer {
 	return &Writer{DataDir: dataDir, Store: st, Endpoints: ep}
+}
+
+func (w *Writer) bookingLock(id int64) *sync.Mutex {
+	w.locksMu.Lock()
+	defer w.locksMu.Unlock()
+	if w.locks == nil {
+		w.locks = make(map[int64]*sync.Mutex)
+	}
+	m, ok := w.locks[id]
+	if !ok {
+		m = &sync.Mutex{}
+		w.locks[id] = m
+	}
+	return m
+}
+
+// OnBookedTx persists the pending Google write-back row inside the booking tx.
+func (w *Writer) OnBookedTx(ctx context.Context, tx *store.Tx, b booking.Booking) error {
+	return w.enqueueTx(ctx, tx, b)
+}
+
+// OnCancelledTx marks the Google write-back row pending inside the cancel tx.
+func (w *Writer) OnCancelledTx(ctx context.Context, tx *store.Tx, b booking.Booking) error {
+	return w.enqueueTx(ctx, tx, b)
+}
+
+// OnRescheduledTx marks the Google write-back row pending inside the reschedule tx.
+func (w *Writer) OnRescheduledTx(ctx context.Context, tx *store.Tx, _, b booking.Booking) error {
+	return w.enqueueTx(ctx, tx, b)
+}
+
+func (w *Writer) enqueueTx(ctx context.Context, tx *store.Tx, b booking.Booking) error {
+	ev, ok, err := tx.CalendarEvent(ctx, b.ID, providerGoogle)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		cfg, err := config.LoadConfig(w.DataDir)
+		if err != nil || cfg.Calendar.Google == nil || cfg.Calendar.Google.Write == "" {
+			return nil // write-back is off
+		}
+		ev = store.CalendarEvent{
+			BookingID:  b.ID,
+			Provider:   providerGoogle,
+			CalendarID: cfg.Calendar.Google.Write,
+			EventID:    eventID(b),
+		}
+	}
+	ev.State = store.EventPending
+	return tx.PutCalendarEvent(ctx, ev)
 }
 
 // Booked writes the new booking's event.
@@ -65,10 +123,10 @@ func (w *Writer) changed(ctx context.Context, b booking.Booking) error {
 			return nil // write-back is off
 		}
 		ev = store.CalendarEvent{BookingID: b.ID, Provider: providerGoogle, CalendarID: g.Write, EventID: eventID(b)}
-	}
-	ev.State = store.EventPending
-	if err := w.Store.PutCalendarEvent(ctx, ev); err != nil {
-		return err
+		ev.State = store.EventPending
+		if err := w.Store.PutCalendarEvent(ctx, ev); err != nil {
+			return err
+		}
 	}
 	return w.apply(ctx, cfg, ev)
 }
@@ -93,35 +151,42 @@ func (w *Writer) Retry(ctx context.Context) (int, error) {
 }
 
 // apply makes the calendar match the booking now in the database: the
-// event present while it is confirmed, gone once it is cancelled.
+// event present while it is confirmed, gone once it is cancelled. Calls for
+// the same booking are serialized, and the row is marked done only if the
+// booking's UpdatedAt did not change while the remote call was in flight.
 func (w *Writer) apply(ctx context.Context, cfg *config.Config, ev store.CalendarEvent) error {
-	err := w.push(ctx, cfg, ev)
-	ev.State, ev.LastError = store.EventDone, ""
+	mu := w.bookingLock(ev.BookingID)
+	mu.Lock()
+	defer mu.Unlock()
+
+	updatedAt, err := w.push(ctx, cfg, ev)
 	if err != nil {
 		ev.State, ev.LastError = store.EventPending, err.Error()
+		_ = w.Store.PutCalendarEvent(ctx, ev)
+		return err
 	}
-	if perr := w.Store.PutCalendarEvent(ctx, ev); perr != nil && err == nil {
-		err = perr
+	if _, perr := w.Store.MarkCalendarEventDone(ctx, ev.BookingID, ev.Provider, updatedAt); perr != nil {
+		return perr
 	}
-	return err
+	return nil
 }
 
-func (w *Writer) push(ctx context.Context, cfg *config.Config, ev store.CalendarEvent) error {
+func (w *Writer) push(ctx context.Context, cfg *config.Config, ev store.CalendarEvent) (time.Time, error) {
 	if cfg.Calendar.Google == nil {
-		return errors.New("[calendar.google] is not configured")
+		return time.Time{}, errors.New("[calendar.google] is not configured")
 	}
 	b, err := w.Store.ByID(ctx, ev.BookingID)
 	if err != nil {
-		return err
+		return time.Time{}, err
 	}
 	g, err := OpenGoogle(w.DataDir, cfg.Calendar.Google, w.Endpoints)
 	if err != nil {
-		return err
+		return b.UpdatedAt, err
 	}
 	if b.Status != store.StatusConfirmed {
-		return g.remove(ctx, ev.CalendarID, ev.EventID)
+		return b.UpdatedAt, g.remove(ctx, ev.CalendarID, ev.EventID)
 	}
-	return g.upsert(ctx, ev.CalendarID, w.event(b, ev.EventID, cfg.Business.TimeFormat))
+	return b.UpdatedAt, g.upsert(ctx, ev.CalendarID, w.event(b, ev.EventID, cfg.Business.TimeFormat))
 }
 
 // event is the calendar event for a confirmed booking. A window booking

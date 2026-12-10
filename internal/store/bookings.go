@@ -32,6 +32,8 @@ type Booking struct {
 	Status          string
 	CancelToken     string
 	RescheduleToken string
+	InviteUID       string // stable random iCalendar UID for emailed invites
+	RescheduleCount int    // number of times rescheduled
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 
@@ -71,7 +73,7 @@ type querier interface {
 }
 
 const bookingCols = `id, event_type, kind, start_utc, end_utc, name, email, time_zone, note,
-	status, cancel_token, reschedule_token, created_at, updated_at,
+	status, cancel_token, reschedule_token, invite_uid, reschedule_count, created_at, updated_at,
 	coalesce(street, ''), coalesce(city, ''), coalesce(postal_code, ''), coalesce(zone, '')`
 
 // bookingFrom joins each booking to its address, if it has one.
@@ -138,10 +140,10 @@ func confirmedOverlapping(ctx context.Context, q querier, from, to time.Time) ([
 // Insert adds b and returns it with its new id.
 func (tx *Tx) Insert(ctx context.Context, b Booking) (Booking, error) {
 	res, err := tx.q.ExecContext(ctx, `INSERT INTO bookings (event_type, kind, start_utc, end_utc,
-		name, email, time_zone, note, status, cancel_token, reschedule_token, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		name, email, time_zone, note, status, cancel_token, reschedule_token, invite_uid, reschedule_count, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		b.EventType, b.Kind, formatTime(b.Start), formatTime(b.End), b.Name, b.Email, b.TimeZone,
-		b.Note, b.Status, b.CancelToken, b.RescheduleToken, formatTime(b.CreatedAt), formatTime(b.UpdatedAt))
+		b.Note, b.Status, b.CancelToken, b.RescheduleToken, b.InviteUID, b.RescheduleCount, formatTime(b.CreatedAt), formatTime(b.UpdatedAt))
 	if err != nil {
 		return Booking{}, err
 	}
@@ -153,12 +155,12 @@ func (tx *Tx) Insert(ctx context.Context, b Booking) (Booking, error) {
 	return b, err
 }
 
-// Update writes the mutable fields of b (start, end, status, updated_at).
+// Update writes the mutable fields of b (start, end, status, reschedule_count, updated_at).
 // The address never changes.
 func (tx *Tx) Update(ctx context.Context, b Booking) error {
 	res, err := tx.q.ExecContext(ctx, `UPDATE bookings SET start_utc = ?, end_utc = ?, status = ?,
-		updated_at = ? WHERE id = ?`,
-		formatTime(b.Start), formatTime(b.End), b.Status, formatTime(b.UpdatedAt), b.ID)
+		reschedule_count = ?, updated_at = ? WHERE id = ?`,
+		formatTime(b.Start), formatTime(b.End), b.Status, b.RescheduleCount, formatTime(b.UpdatedAt), b.ID)
 	if err != nil {
 		return err
 	}
@@ -166,6 +168,60 @@ func (tx *Tx) Update(ctx context.Context, b Booking) error {
 		return ErrNoBooking
 	}
 	return nil
+}
+
+// CountUpcomingByEmail counts confirmed bookings for email (case-insensitive)
+// ending after now.
+func (tx *Tx) CountUpcomingByEmail(ctx context.Context, email string, now time.Time) (int, error) {
+	var n int
+	err := tx.q.QueryRowContext(ctx, `SELECT COUNT(*) FROM bookings
+		WHERE LOWER(email) = LOWER(?) AND status = ? AND end_utc > ?`,
+		email, StatusConfirmed, formatTime(now)).Scan(&n)
+	return n, err
+}
+
+// BookingByIdempotencyKey looks up the booking created for key, or ErrNoBooking.
+func (tx *Tx) BookingByIdempotencyKey(ctx context.Context, key string) (Booking, error) {
+	if key == "" {
+		return Booking{}, ErrNoBooking
+	}
+	var id int64
+	err := tx.q.QueryRowContext(ctx, `SELECT booking_id FROM booking_idempotency WHERE key = ?`, key).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Booking{}, ErrNoBooking
+	}
+	if err != nil {
+		return Booking{}, err
+	}
+	return byID(ctx, tx.q, id)
+}
+
+// PutIdempotencyKey records key -> bookingID inside tx.
+func (tx *Tx) PutIdempotencyKey(ctx context.Context, key string, bookingID int64, now time.Time) error {
+	if key == "" {
+		return nil
+	}
+	_, err := tx.q.ExecContext(ctx, `INSERT OR IGNORE INTO booking_idempotency (key, booking_id, created_at)
+		VALUES (?, ?, ?)`, key, bookingID, formatTime(now))
+	return err
+}
+
+// BookingInviteUIDs returns every non-empty invite_uid stored on bookings.
+func (s *Store) BookingInviteUIDs(ctx context.Context) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT invite_uid FROM bookings WHERE invite_uid != ''`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var uid string
+		if err := rows.Scan(&uid); err != nil {
+			return nil, err
+		}
+		out = append(out, uid)
+	}
+	return out, rows.Err()
 }
 
 func byID(ctx context.Context, q querier, id int64) (Booking, error) {
@@ -202,7 +258,7 @@ func queryBookings(ctx context.Context, q querier, query string, args ...any) ([
 		var b Booking
 		var start, end, created, updated string
 		if err := rows.Scan(&b.ID, &b.EventType, &b.Kind, &start, &end, &b.Name, &b.Email,
-			&b.TimeZone, &b.Note, &b.Status, &b.CancelToken, &b.RescheduleToken, &created, &updated,
+			&b.TimeZone, &b.Note, &b.Status, &b.CancelToken, &b.RescheduleToken, &b.InviteUID, &b.RescheduleCount, &created, &updated,
 			&b.Street, &b.City, &b.PostalCode, &b.Zone); err != nil {
 			return nil, err
 		}

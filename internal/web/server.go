@@ -27,12 +27,13 @@ type Options struct {
 
 // Server serves the public booking pages and /healthz.
 type Server struct {
-	svc    *booking.Service
-	nowFn  func() time.Time
-	logf   func(format string, args ...any)
-	assets *assets
-	mux    *http.ServeMux
-	admin  http.Handler
+	svc     *booking.Service
+	nowFn   func() time.Time
+	logf    func(format string, args ...any)
+	assets  *assets
+	mux     *http.ServeMux
+	admin   http.Handler
+	limiter *publicLimiter
 
 	healthMu     sync.RWMutex
 	healthChecks []StatusCheck
@@ -53,11 +54,12 @@ func New(svc *booking.Service, opts Options) (*Server, error) {
 		logf = log.Printf
 	}
 	s := &Server{
-		svc:    svc,
-		nowFn:  nowFn,
-		logf:   logf,
-		assets: a,
-		mux:    http.NewServeMux(),
+		svc:     svc,
+		nowFn:   nowFn,
+		logf:    logf,
+		assets:  a,
+		mux:     http.NewServeMux(),
+		limiter: newPublicLimiter(),
 	}
 	s.registerRoutes()
 	return s, nil

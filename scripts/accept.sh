@@ -400,7 +400,11 @@ if [ "$link_count" -lt 2 ]; then
   exit 1
 fi
 grep -q 'METHOD:REQUEST' "$mail_out/0002.eml" || { echo "accept: visitor mail missing METHOD:REQUEST" >&2; exit 1; }
-grep -q 'UID:booking-1@book.example.com' "$mail_out/0002.eml" || { echo "accept: visitor mail missing UID" >&2; exit 1; }
+invite_uid="$(sed -n 's/^UID:\(.*\)/\1/p' "$mail_out/0002.eml" | tr -d '\r' | head -1)"
+case "$invite_uid" in
+  penciled-*@book.example.com) ;;
+  *) echo "accept: visitor mail unexpected UID: '$invite_uid'" >&2; exit 1 ;;
+esac
 grep -q 'SEQUENCE:0' "$mail_out/0002.eml" || { echo "accept: visitor mail missing SEQUENCE:0" >&2; exit 1; }
 if grep -q 'https://book.example.com/b/' "$mail_out/0003.eml"; then
   echo "accept: owner mail must not include cancel/reschedule links" >&2
@@ -409,13 +413,13 @@ fi
 
 # Reschedule: same UID, SEQUENCE:1.
 expect_exit 0 "mail reschedule" "$bin" reschedule --data "$mail_data" "$now" 1 2027-03-12T15:00:00Z
-grep -q 'UID:booking-1@book.example.com' "$mail_out/0004.eml" || { echo "accept: reschedule mail missing UID" >&2; exit 1; }
+grep -q "UID:$invite_uid" "$mail_out/0004.eml" || { echo "accept: reschedule mail missing UID" >&2; exit 1; }
 grep -q 'SEQUENCE:1' "$mail_out/0004.eml" || { echo "accept: reschedule mail missing SEQUENCE:1" >&2; exit 1; }
 grep -q 'METHOD:REQUEST' "$mail_out/0004.eml" || { echo "accept: reschedule mail missing METHOD:REQUEST" >&2; exit 1; }
 
 # Cancel: same UID, SEQUENCE:2, METHOD:CANCEL.
 expect_exit 0 "mail cancel" "$bin" cancel --data "$mail_data" "$now" 1
-grep -q 'UID:booking-1@book.example.com' "$mail_out/0006.eml" || { echo "accept: cancel mail missing UID" >&2; exit 1; }
+grep -q "UID:$invite_uid" "$mail_out/0006.eml" || { echo "accept: cancel mail missing UID" >&2; exit 1; }
 grep -q 'SEQUENCE:2' "$mail_out/0006.eml" || { echo "accept: cancel mail missing SEQUENCE:2" >&2; exit 1; }
 grep -q 'METHOD:CANCEL' "$mail_out/0006.eml" || { echo "accept: cancel mail missing METHOD:CANCEL" >&2; exit 1; }
 
@@ -456,6 +460,7 @@ case "$ics_url" in
     ;;
 esac
 export PENCILED_DATA="$scratch/cal-data"
+export PENCILED_ALLOW_LOCAL_FEEDS=1
 cp -R testdata/data "$PENCILED_DATA"
 printf '\n[[calendar.ics]]\nname = "work"\nurl = "%s/work.ics"\n' "$ics_url" >>"$PENCILED_DATA/config.toml"
 C1=2027-03-17T13:00:00Z # intro-call Wednesday 09:00 EDT, under the feed event
@@ -518,11 +523,16 @@ if grep -q "$C1" "$scratch/cal-page.html" || ! grep -q "$C2" "$scratch/cal-page.
   exit 1
 fi
 curl -s "$web_url/healthz" >"$scratch/cal-health.json"
-grep -q '"calendar ics:work":{"ok":true' "$scratch/cal-health.json" || {
-  echo "accept: /healthz does not report ics:work as ok:" >&2
+grep -q '"status":"ok"' "$scratch/cal-health.json" || {
+  echo "accept: /healthz does not report status ok:" >&2
   cat "$scratch/cal-health.json" >&2
   exit 1
 }
+if grep -q 'ics:work' "$scratch/cal-health.json"; then
+  echo "accept: public /healthz must not expose calendar source names:" >&2
+  cat "$scratch/cal-health.json" >&2
+  exit 1
+fi
 stop_serve
 
 # A feed that cannot be reached and has never synced pauses booking.

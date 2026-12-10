@@ -111,7 +111,14 @@ func (e *env) connect(t *testing.T) {
 }
 
 func (e *env) syncer() *Syncer {
-	return &Syncer{DataDir: e.dir, Store: e.st, Endpoints: e.ep, Now: func() time.Time { return now }, Logf: func(string, ...any) {}}
+	return &Syncer{
+		DataDir:   e.dir,
+		Store:     e.st,
+		Endpoints: e.ep,
+		Feeds:     NewFeedClientWithOptions(feedTimeout, true),
+		Now:       func() time.Time { return now },
+		Logf:      func(string, ...any) {},
+	}
 }
 
 func (e *env) service(t *testing.T) *booking.Service {

@@ -168,7 +168,7 @@ func TestFetchLimits(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	client := NewFeedClient(100 * time.Millisecond)
+	client := NewFeedClientWithOptions(100*time.Millisecond, true)
 	tests := []struct{ path, want string }{
 		{"/big", "larger than 10 MB"},
 		{"/slow", "no answer before the timeout"},
@@ -181,7 +181,7 @@ func TestFetchLimits(t *testing.T) {
 	for _, tt := range tests {
 		c := client
 		if tt.path == "/big" {
-			c = NewFeedClient(time.Minute)
+			c = NewFeedClientWithOptions(time.Minute, true)
 		}
 		_, err := fetchFeed(ctx, c, srv.URL+tt.path+"?secret=s3cr3t")
 		switch {
