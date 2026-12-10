@@ -29,6 +29,10 @@ original idea brief,
 the decisions made the same day (§9) and the research in `docs/RESEARCH.md`, which
 says what was checked and what was not.
 
+The pre-release P0 pass on 2026-12-10 (#38, #39) then added booking limits, a
+phone number on visits, a two-step admin cancel, the setup checklist, an
+"Add to calendar" file, accessibility fixes, and port 3003 as the default.
+
 ## 1. Goal
 
 One Go binary that serves a booking page per event type, works out open slots from
@@ -79,9 +83,9 @@ than all of them. The decision on 2026-11-28 was to lead with it.
 | 11a | Custom questions on the booking form | Later | | |
 | 12 | Reminder mail before the appointment | Later | | Needs a scheduler loop |
 | 13 | Arrival windows: an event type can offer windows ("8 to 10") in place of exact times, with a number of jobs each window can take | v1 | M1 | The slot engine handles both kinds from the start |
-| 13a | Customer address on the booking; service area as a list of postal codes; an address outside it is turned away with a message the owner writes | v1 | M6 | No geocoding service: upfront postal-code check on visit booking pages (carried into the form) |
+| 13a | Customer phone and address on a visit's booking; service area as a list of postal codes; an address outside it is turned away with a message the owner writes | v1 | M6 | No geocoding service: upfront postal-code check on visit booking pages (carried into the form) |
 | 13b | Travel time between jobs: a flat buffer per event type, or a table of minutes between zones of postal codes | v1 | M6 | Nothing is looked up from a paid mapping service |
-| 13c | Day sheet: the day's jobs in order with windows, addresses and notes, on a page and from the CLI | v1 | M6 | |
+| 13c | Day sheet: the day's jobs in order with windows, phone numbers, addresses and notes, on a page and from the CLI | v1 | M6 | |
 | 13d | Drive time from a self-hosted routing engine; several crews | Later | | |
 | 14 | Several people: round-robin and collective availability | Later | | |
 | 15 | MCP server so an agent can read slots and book | Later | | |
@@ -115,7 +119,8 @@ Rules:
 - `internal/store` alone imports `database/sql`. Migrations are embedded
   `internal/store/migrations/NNNN_name.sql` files, applied in name order, each in
   its own transaction, and recorded by name in `schema_migrations`. 0002 is
-  bookings, 0004 calendar, 0005 mail, 0006 service, 0007 admin.
+  bookings, 0004 calendar, 0005 mail, 0006 service, 0007 admin, 0008 source
+  origin, 0009 outbox and limits, 0010 booking phone, 0011 who changed a booking.
 - `internal/booking` is the only way to change bookings; the CLI and the web pages
   call it. `Book` and `Reschedule` run in one `BEGIN IMMEDIATE` transaction that
   reloads the bookings, asks `slots.Open` whether the start is still offered and
@@ -157,7 +162,8 @@ HTTP, templates and SMTP use the standard library.
   32 bytes from `crypto/rand` each, unique). Holds event-type slug, kind (`exact`,
   `window`), start and end in UTC (a window booking stores the window's edges; the
   job length stays in the event type), the visitor's name, email, IANA zone and
-  note, status (`confirmed`, `cancelled`), and created and updated times. Times
+  note, the phone number of a visit (empty for a meeting), who last moved or
+  cancelled it (`visitor` or `owner`), status (`confirmed`, `cancelled`), and created and updated times. Times
   are RFC 3339 UTC text.
 - **Calendar event**: the event written for a booking, in its own table
   (`calendar_events`: booking id, provider, calendar id, event id, `pending` or
@@ -198,10 +204,10 @@ penciled slots <type> [--from --to] [--postal <code>] [--json]
                                     outside it) and sets travel from its zone; without
                                     it travel is the flat buffer and stderr says so
 penciled book <type> <start> --name <n> --email <e> [--zone <iana>] [--note <t>]
-              [--street <s> --city <c> --postal <code>] [--json]
+              [--phone <p> --street <s> --city <c> --postal <code>] [--json]
                                     book an open slot; <start> is RFC 3339; --json
                                     prints the cancel and reschedule tokens, once; a
-                                    visit type needs the address, and one outside the
+                                    visit type needs the phone and address, and one outside the
                                     service area exits 1 with the owner's message
 penciled bookings [--all] [--json]  list upcoming confirmed bookings (--all: past and
                                     cancelled too); never prints tokens
@@ -231,10 +237,12 @@ GET  /                              event types
 GET  /<type>[?postal=<code>]        slot picker; a visit type asks for the postal code
                                     first and shows the owner's message (200) outside
                                     the service area
-POST /<type>                        create a booking
+POST /<type>                        create a booking; with action=check_postal, show the
+                                    times for a new postal code and keep the typed fields
 GET  /b/<token>                     booking page (cancel or reschedule); a booking has two
                                     tokens, mailed as its cancel and reschedule links,
                                     and either opens this page and may do both
+GET  /b/<token>/booking.ics         the confirmed booking as a calendar file
 POST /b/<token>/cancel
 POST /b/<token>/reschedule
 GET  /healthz                       JSON; 200 ok or degraded, 503 unavailable (docs/operations.md)
@@ -340,6 +348,17 @@ Decided on 2026-12-05, after the first review round:
 10. **First-run setup always needs a code.** With no `PENCILED_SETUP_CODE`,
     `penciled serve` makes one at each start and prints it in its log, so
     only someone who can read the log can claim a new install.
+
+Decided on 2026-12-10, before 1.0:
+
+11. **A visit needs a phone number; a meeting does not ask for one.**
+12. **The default port is 3003** (it was 8080, which other programs want).
+13. **Booking limits without a CAPTCHA**: 5 bookings an hour per internet
+    address, 3 upcoming per email address, and a hidden field for bots. The
+    owner can change them. Booking works with mail off, with a warning to the
+    owner and "Save this page" for the visitor.
+14. **An address on the day sheet opens the device's maps app** when the owner
+    taps it. penciled still looks nothing up.
 
 ## 10. Process
 

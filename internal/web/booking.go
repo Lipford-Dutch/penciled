@@ -8,6 +8,8 @@ import (
 
 	"github.com/Lipford-Dutch/penciled/internal/booking"
 	"github.com/Lipford-Dutch/penciled/internal/config"
+	"github.com/Lipford-Dutch/penciled/internal/mail"
+	"github.com/Lipford-Dutch/penciled/internal/store"
 )
 
 type bookingPageData struct {
@@ -19,6 +21,9 @@ type bookingPageData struct {
 	LengthLabel   string
 	IsWindow      bool
 	IsConfirmed   bool
+	IsPast        bool // confirmed and over: shown, never changed
+	Emailed       bool // the visitor's mail has gone out or is about to
+	ShowZone      bool // offer the time zone switcher (meetings only)
 	DateLabel     string
 	TimeLabel     string
 	Promise       string
@@ -144,6 +149,64 @@ func (s *Server) handleBookingReschedule(w http.ResponseWriter, r *http.Request)
 	http.Redirect(w, r, "/b/"+token, http.StatusSeeOther)
 }
 
+// emailed reports whether the visitor's mail about b has gone out, or is
+// queued with mail still on. The page says so only then.
+func (s *Server) emailed(r *http.Request, b booking.Booking) bool {
+	st, err := s.svc.Store.VisitorMail(r.Context(), b.ID)
+	if err != nil {
+		s.logf("web: mail state of booking %d: %v", b.ID, err)
+		return false
+	}
+	if st == store.MailStatusPending {
+		cfg, err := config.LoadConfig(s.svc.DataDir)
+		return err == nil && cfg.Mail != nil
+	}
+	return st == store.MailStatusSent
+}
+
+// handleBookingICS serves a confirmed booking as a file to save to a
+// calendar. It has the UID of the mailed invite, so a calendar that gets
+// both keeps one event.
+func (s *Server) handleBookingICS(w http.ResponseWriter, r *http.Request) {
+	token := r.PathValue("token")
+	b, err := s.svc.Get(r.Context(), booking.ByToken(token))
+	if errors.Is(err, booking.ErrNotFound) || (err == nil && b.Status != booking.StatusConfirmed) {
+		s.handleNotFound(w, r)
+		return
+	}
+	var cfg *config.Config
+	if err == nil {
+		cfg, err = config.LoadConfig(s.svc.DataDir)
+	}
+	if err != nil {
+		s.logf("web: booking calendar file: %v", err)
+		s.renderError(w, http.StatusInternalServerError, "", "Something went wrong", "Please try again in a moment.")
+		return
+	}
+	name, zone := b.EventType, b.TimeZone
+	if _, et, err := config.LoadType(s.svc.DataDir, b.EventType); err == nil {
+		name = et.Name
+		if et.NeedsAddress {
+			zone = et.TimeZone
+		}
+	}
+	_, loc := resolveZone(zone, cfg.Business.TimeZone)
+	desc := promiseSentence(b.Kind, b.Start.In(loc), b.End.In(loc), cfg.Business.TimeFormat) +
+		"\nChange or cancel: " + cfg.Server.BaseURL + "/b/" + token
+	body, err := mail.BuildICS(mail.ICSParams{
+		Booking: b, EventName: name, BusinessName: cfg.Business.Name, BaseURL: cfg.Server.BaseURL,
+		Sequence: b.RescheduleCount, Now: b.UpdatedAt, Description: desc, Download: true,
+	})
+	if err != nil {
+		s.logf("web: booking %d calendar file: %v", b.ID, err)
+		s.renderError(w, http.StatusInternalServerError, cfg.Business.Name, "Something went wrong", "Please try again in a moment.")
+		return
+	}
+	w.Header().Set("Content-Type", "text/calendar; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="booking.ics"`)
+	_, _ = w.Write(body)
+}
+
 func (s *Server) renderBookingPage(
 	w http.ResponseWriter,
 	r *http.Request,
@@ -170,6 +233,9 @@ func (s *Server) renderBookingPage(
 	}
 
 	tz, loc := resolveZone(b.TimeZone, "UTC")
+	if et != nil && et.NeedsAddress {
+		tz, loc = pickerZone(et, "")
+	}
 	st := b.Start.In(loc)
 	en := b.End.In(loc)
 	timeLabel := formatClock(st, timeFormat)
@@ -187,7 +253,10 @@ func (s *Server) renderBookingPage(
 
 	var pv pickerView
 	if showResched {
-		pickTZ, pickLoc := resolveZone(reqTZ, tz)
+		pickTZ, pickLoc := tz, loc
+		if !et.NeedsAddress {
+			pickTZ, pickLoc = resolveZone(reqTZ, tz)
+		}
 		to := now.Add(time.Duration(et.HowFarAhead+2) * 24 * time.Hour)
 		open, err := s.svc.OpenForMove(r.Context(), b, now, to, now)
 		if s.paused(w, bizName, "open slots for reschedule "+et.Slug, err) {
@@ -214,13 +283,22 @@ func (s *Server) renderBookingPage(
 	title := "You are booked"
 	if !isConfirmed {
 		title = "Booking cancelled"
+	} else if isEnded {
+		title = "Past booking"
 	} else if showResched {
 		title = "Reschedule booking"
+	}
+	if bannerErr != "" {
+		title = "Error: " + title
 	}
 	if bizName != "" {
 		title += " — " + bizName
 	}
 
+	promise := promiseSentence(b.Kind, st, en, timeFormat)
+	if isEnded {
+		promise = pastSentence(b.Kind, st, en, timeFormat)
+	}
 	s.render(w, status, "booking.html", bookingPageData{
 		Title:         title,
 		BusinessName:  bizName,
@@ -232,7 +310,10 @@ func (s *Server) renderBookingPage(
 		IsConfirmed:   isConfirmed,
 		DateLabel:     formatDateLong(st),
 		TimeLabel:     timeLabel,
-		Promise:       promiseSentence(b.Kind, st, en, timeFormat),
+		IsPast:        isConfirmed && isEnded,
+		Emailed:       s.emailed(r, b),
+		ShowZone:      et == nil || !et.NeedsAddress,
+		Promise:       promise,
 		TimeZone:      tz,
 		CanCancel:     canCancel,
 		CanReschedule: canReschedule,

@@ -20,6 +20,12 @@ import (
 // visitor who made it.
 type Booking = store.Booking
 
+// Who last moved or cancelled a booking (Booking.ChangedBy).
+const (
+	ChangedByVisitor = store.ChangedByVisitor
+	ChangedByOwner   = store.ChangedByOwner
+)
+
 // Statuses a booking can have.
 const (
 	StatusConfirmed = store.StatusConfirmed
@@ -100,6 +106,14 @@ func ByID(id int64) Ref { return Ref{ID: id} }
 
 // ByToken refers to a booking by a secret token (visitor use).
 func ByToken(token string) Ref { return Ref{Token: token} }
+
+// changedBy says who acts through r: a token is the visitor's, an id the owner's.
+func (r Ref) changedBy() string {
+	if r.Token != "" {
+		return store.ChangedByVisitor
+	}
+	return store.ChangedByOwner
+}
 
 // eventType loads the config and one event type, mapping a missing one to
 // ErrNotFound.

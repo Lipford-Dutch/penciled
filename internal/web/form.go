@@ -5,7 +5,47 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/Lipford-Dutch/penciled/internal/config"
 )
+
+// errorLink is one line of the summary above a form that was sent back: what
+// is wrong and the field to go to.
+type errorLink struct {
+	Href string // "" when the fault is not in one field
+	Msg  string
+}
+
+// formFields are the booking form's fields in page order, with the id of
+// each one's control.
+var formFields = []struct{ name, id string }{
+	{"postal_code", "visitor-postal"},
+	{"start", "slots"},
+	{"name", "visitor-name"},
+	{"email", "visitor-email"},
+	{"phone", "visitor-phone"},
+	{"street", "visitor-street"},
+	{"city", "visitor-city"},
+	{"note", "visitor-note"},
+}
+
+// errorLinks lists errs in the order the fields stand on the page.
+func errorLinks(errs map[string]string) []errorLink {
+	var out []errorLink
+	known := map[string]bool{}
+	for _, f := range formFields {
+		known[f.name] = true
+		if msg := errs[f.name]; msg != "" {
+			out = append(out, errorLink{Href: "#" + f.id, Msg: msg})
+		}
+	}
+	for name, msg := range errs {
+		if !known[name] {
+			out = append(out, errorLink{Msg: name + " " + msg})
+		}
+	}
+	return out
+}
 
 const (
 	maxStreetLen = 200
@@ -14,7 +54,7 @@ const (
 )
 
 // validateBookingForm checks the booking form; a visit also needs its
-// address. It returns the chosen start and a message per bad field.
+// phone and address. It returns the chosen start and a message per bad field.
 func validateBookingForm(fv formValues, needsAddress bool) (time.Time, map[string]string) {
 	errs := make(map[string]string)
 	var startTime time.Time
@@ -46,6 +86,12 @@ func validateBookingForm(fv formValues, needsAddress bool) (time.Time, map[strin
 		errs["note"] = "Note must be 2000 characters or fewer."
 	}
 	if needsAddress {
+		switch {
+		case fv.Phone == "":
+			errs["phone"] = "Enter a phone number we can reach you on."
+		case !config.ValidPhone(fv.Phone):
+			errs["phone"] = "Enter a phone number, like 555 123 4567."
+		}
 		line(errs, "street", fv.Street, maxStreetLen, "Enter the street address.")
 		line(errs, "city", fv.City, maxCityLen, "Enter the city or town.")
 		line(errs, "postal_code", fv.PostalCode, maxPostalLen, "Enter the postal code.")

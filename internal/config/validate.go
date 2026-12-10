@@ -1,12 +1,18 @@
 package config
 
 import (
+	"fmt"
+	"net/mail"
 	"os"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/BurntSushi/toml"
 )
+
+// maxDescription is the longest event-type description, in characters.
+const maxDescription = 500
 
 type rawConfig struct {
 	Business rawBusiness    `toml:"business"`
@@ -27,12 +33,15 @@ type rawServer struct {
 
 type rawBusiness struct {
 	Name       string `toml:"name"`
+	Phone      string `toml:"phone"`
+	Email      string `toml:"email"`
 	TimeZone   string `toml:"time_zone"`
 	TimeFormat string `toml:"time_format"`
 }
 
 type rawEventType struct {
 	Name          string      `toml:"name"`
+	Description   string      `toml:"description"`
 	Kind          string      `toml:"kind"`
 	Length        string      `toml:"length"`
 	Step          string      `toml:"step"`
@@ -89,6 +98,15 @@ func parseConfigBytes(data []byte, rel string) (*Config, []FieldError) {
 	} else if hasControl(name) {
 		errs = append(errs, FieldError{File: rel, Key: "business.name", Msg: "must be a single line of text"})
 	}
+	bizPhone, bizEmail := strings.TrimSpace(raw.Business.Phone), strings.TrimSpace(raw.Business.Email)
+	if bizPhone != "" && !ValidPhone(bizPhone) {
+		errs = append(errs, FieldError{File: rel, Key: "business.phone", Msg: `must be a phone number like "555 123 4567"`})
+	}
+	if bizEmail != "" {
+		if a, err := mail.ParseAddress(bizEmail); err != nil || a.Address != bizEmail {
+			errs = append(errs, FieldError{File: rel, Key: "business.email", Msg: "must be a plain address like name@example.com"})
+		}
+	}
 	loc, msg := parseLocation(raw.Business.TimeZone)
 	if msg != "" {
 		errs = append(errs, FieldError{File: rel, Key: "business.time_zone", Msg: msg})
@@ -113,6 +131,8 @@ func parseConfigBytes(data []byte, rel string) (*Config, []FieldError) {
 	return &Config{
 		Business: Business{
 			Name:       name,
+			Phone:      bizPhone,
+			Email:      bizEmail,
 			TimeZone:   raw.Business.TimeZone,
 			TimeFormat: tf,
 			Location:   loc,
@@ -157,6 +177,12 @@ func parseEventTypeBytes(data []byte, rel, slug, defaultTZ string, defaultLoc *t
 		errs = append(errs, FieldError{File: rel, Key: "name", Msg: "must not be empty"})
 	} else if hasControl(name) {
 		errs = append(errs, FieldError{File: rel, Key: "name", Msg: "must be a single line of text"})
+	}
+	description := strings.TrimSpace(raw.Description)
+	if utf8.RuneCountInString(description) > maxDescription {
+		errs = append(errs, FieldError{File: rel, Key: "description", Msg: fmt.Sprintf("must be at most %d characters", maxDescription)})
+	} else if hasControl(description) {
+		errs = append(errs, FieldError{File: rel, Key: "description", Msg: "must be a single line of text"})
 	}
 	if raw.Kind != "exact" && raw.Kind != "window" {
 		errs = append(errs, FieldError{File: rel, Key: "kind", Msg: `must be "exact" or "window"`})
@@ -245,6 +271,7 @@ func parseEventTypeBytes(data []byte, rel, slug, defaultTZ string, defaultLoc *t
 	return &EventType{
 		Slug:          slug,
 		Name:          name,
+		Description:   description,
 		Kind:          raw.Kind,
 		Length:        length,
 		Step:          step,

@@ -192,3 +192,30 @@
     gap: var(--space-1);
   }
 }
+
+.checklist {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.checklist__item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.checklist__item .icon {
+  margin-top: 3px;
+  color: var(--ink-muted);
+}
+
+.checklist__item--done {
+  color: var(--ink-muted);
+}
+
+.checklist__item--done .icon {
+  color: var(--confirmed);
+}

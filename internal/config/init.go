@@ -13,7 +13,7 @@ time_zone = "America/New_York"
 
 # Where the web server listens and the address used in links to it.
 # [server]
-# addr = "127.0.0.1:8080"
+# addr = "127.0.0.1:3003"
 # base_url = "https://book.example.com"
 
 # Calendars: busy time is read from these, and bookings written to Google.

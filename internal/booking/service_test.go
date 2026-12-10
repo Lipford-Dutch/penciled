@@ -27,6 +27,7 @@ func serviceDir(t *testing.T) string {
 
 func visitReq(start time.Time, name, postal string) Request {
 	r := req("service-visit", start, name)
+	r.Phone = "555 123 4567"
 	r.Street, r.City, r.PostalCode = "1 Main St", "Town", postal
 	return r
 }
@@ -73,6 +74,9 @@ func TestAddressRequiredAndValidated(t *testing.T) {
 		field  string
 	}{
 		{func(r *Request) { r.Street = "" }, "street"},
+		{func(r *Request) { r.Phone = " " }, "phone"},
+		{func(r *Request) { r.Phone = "call me" }, "phone"},
+		{func(r *Request) { r.Phone = "555 123 4567\nBcc: x" }, "phone"},
 		{func(r *Request) { r.City = " " }, "city"},
 		{func(r *Request) { r.PostalCode = "" }, "postal_code"},
 		{func(r *Request) { r.PostalCode = "321$01" }, "postal_code"},

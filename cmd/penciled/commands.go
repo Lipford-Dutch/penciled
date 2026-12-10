@@ -16,6 +16,7 @@ import (
 type jsonEventType struct {
 	Slug                 string `json:"slug"`
 	Name                 string `json:"name"`
+	Description          string `json:"description,omitempty"`
 	Kind                 string `json:"kind"`
 	LengthMinutes        int    `json:"length_minutes"`
 	StepMinutes          int    `json:"step_minutes,omitempty"`
@@ -112,6 +113,7 @@ func cmdTypes(gf globalFlags, args []string, stdout, stderr io.Writer) int {
 			out[i] = jsonEventType{
 				Slug:                 et.Slug,
 				Name:                 et.Name,
+				Description:          et.Description,
 				Kind:                 et.Kind,
 				LengthMinutes:        int(et.Length / time.Minute),
 				StepMinutes:          stepMins,

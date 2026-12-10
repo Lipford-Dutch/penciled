@@ -51,6 +51,12 @@
       </div>
     </div>
 
+    <div class="field">
+      <label for="description">Description (optional)</label>
+      <textarea class="input input--short" id="description" name="description" maxlength="500">{{.Description}}</textarea>
+      <p class="hint">A sentence or two for visitors, like what the visit covers and what it costs.</p>
+    </div>
+
     <div class="field-grid">
       <div class="field">
         <label for="buffer_before">Prep time before</label>
@@ -131,26 +137,26 @@
       <button class="button button--small" type="submit" name="action" value="add_window" formnovalidate>Add another window</button>
     </div>
     <div class="form-stack">
-      {{range .Windows}}
-      <div class="window-row">
+      {{range $i, $w := .Windows}}
+      <div class="window-row" role="group" aria-label="Window {{inc $i}}">
         <div class="field">
-          <label>Start</label>
-          <input class="input" name="win_start" type="text" value="{{.Start}}" placeholder="08:00">
+          <label for="win_start_{{$i}}">Start</label>
+          <input class="input" id="win_start_{{$i}}" name="win_start" type="text" value="{{.Start}}" placeholder="08:00">
           <p class="hint">24-hour time, like 08:00.</p>
         </div>
         <div class="field">
-          <label>End</label>
-          <input class="input" name="win_end" type="text" value="{{.End}}" placeholder="10:00">
+          <label for="win_end_{{$i}}">End</label>
+          <input class="input" id="win_end_{{$i}}" name="win_end" type="text" value="{{.End}}" placeholder="10:00">
           <p class="hint">24-hour time, like 10:00.</p>
         </div>
         <div class="field">
-          <label>Jobs per window</label>
-          <input class="input" name="win_capacity" type="number" min="1" value="{{.Capacity}}">
+          <label for="win_capacity_{{$i}}">Jobs per window</label>
+          <input class="input" id="win_capacity_{{$i}}" name="win_capacity" type="number" min="1" value="{{.Capacity}}">
           <p class="hint">How many bookings fit.</p>
         </div>
         <div class="field">
-          <label>Days (optional)</label>
-          <input class="input" name="win_days" type="text" value="{{.Days}}" placeholder="Every open day">
+          <label for="win_days_{{$i}}">Days (optional)</label>
+          <input class="input" id="win_days_{{$i}}" name="win_days" type="text" value="{{.Days}}" placeholder="Every open day">
           <p class="hint">Leave empty for every open day, or list them: mon, wed, fri.</p>
         </div>
       </div>

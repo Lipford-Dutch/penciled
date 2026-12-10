@@ -71,7 +71,7 @@ func healthAddr(dataDir string) string {
 }
 
 // localAddr turns a listen address into one to dial on this machine: an
-// unspecified host (":8080", "0.0.0.0:8080", "[::]:8080") becomes loopback.
+// unspecified host (":3003", "0.0.0.0:3003", "[::]:3003") becomes loopback.
 func localAddr(addr string) string {
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {

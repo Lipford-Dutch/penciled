@@ -18,7 +18,7 @@ kind = "window"          # "8:00 to 10:00" rather than an exact minute
 length = "1h"            # time on site
 minimum_notice = "24h"
 how_far_ahead = "21d"
-needs_address = true     # ask for street, city and postal code
+needs_address = true     # ask for phone, street, city and postal code
 travel_buffer = "30m"    # travel kept when the zone table has no answer
 
 [[windows]]
@@ -38,8 +38,11 @@ tue = ["08:00-15:00"]
 
 On the booking page a visitor first types their postal code and presses
 Check. Only then do they see days and windows, and the booking form arrives
-with the postal code filled in. Meetings (types without `needs_address`)
-work as before.
+with the postal code filled in. A visit also needs a phone number, so you can
+reach the customer on the day. Changing the postal code later keeps whatever
+the customer has typed. A visit's times are always shown in the event type's
+own time zone, since you are going to them. Meetings (types without
+`needs_address`) ask for no phone or address, and let the visitor pick a zone.
 
 ## 2. Say where you go
 
@@ -104,7 +107,7 @@ Try it from the command line before you go live:
 ```bash
 penciled slots estimate-visit --postal 32110
 penciled book estimate-visit 2027-03-12T13:00:00Z --name "Ann Avery" \
-  --email ann@example.com --street "1 Main St" --city Northtown --postal 32101
+  --email ann@example.com --phone "555 123 4567" --street "1 Main St" --city Northtown --postal 32101
 penciled slots estimate-visit --postal 32110   # what is left for a customer in the south zone
 ```
 
@@ -113,7 +116,7 @@ Without `--postal`, `slots` uses the flat `travel_buffer` and says so.
 ## 4. Your day sheet
 
 The day sheet lists one day's confirmed jobs in order: window or time,
-customer, address, note, and between two visits the travel allowed for and
+customer, phone, address, note, and between two visits the travel allowed for and
 whether it came from the zone table or the flat buffer.
 
 ```bash
@@ -123,7 +126,9 @@ penciled day 2027-03-12 --json
 ```
 
 The same sheet is a page you can open on your phone and print at `/admin/day`
-after signing in to the [web admin](admin.md). The print layout drops the
+after signing in to the [web admin](admin.md). Tap a phone number to call, an
+address to open it in your device's maps app, or an email address to write;
+penciled itself never looks an address up. The print layout drops the
 navigation bar and buttons and adds a tick box per job.
 
 ## 5. Check and run
@@ -134,5 +139,5 @@ penciled serve
 ```
 
 Confirmation mail, the attached invite and the Google Calendar event all
-carry the customer's address, so it shows up in your calendar app's map
+carry the customer's phone number and address, so it shows up in your calendar app's map
 link.

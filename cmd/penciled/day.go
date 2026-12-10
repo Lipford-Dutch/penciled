@@ -28,6 +28,7 @@ type jsonDayJob struct {
 	LengthMinutes int    `json:"length_minutes"`
 	Name          string `json:"name"`
 	Email         string `json:"email"`
+	Phone         string `json:"phone"`
 	Street        string `json:"street"`
 	City          string `json:"city"`
 	PostalCode    string `json:"postal_code"`
@@ -81,7 +82,7 @@ func dayJSON(sheet booking.DaySheet) jsonDay {
 		out.Jobs = append(out.Jobs, jsonDayJob{
 			ID: j.ID, EventType: j.EventType, EventName: j.EventName, Kind: j.Kind,
 			Start: f(j.Start), End: f(j.End), LengthMinutes: int(j.Length / time.Minute),
-			Name: j.Name, Email: j.Email, Street: j.Street, City: j.City, PostalCode: j.PostalCode,
+			Name: j.Name, Email: j.Email, Phone: j.Phone, Street: j.Street, City: j.City, PostalCode: j.PostalCode,
 			Zone: j.Zone, Note: j.Note, TravelMinutes: int(j.Travel / time.Minute), TravelSource: j.TravelSource,
 		})
 	}
@@ -116,6 +117,9 @@ func printDay(w io.Writer, sheet booking.DaySheet) {
 			when = fmtTime(st)
 		}
 		fmt.Fprintf(w, "%-14s  %s  %s <%s>\n", when, j.EventName, j.Name, j.Email)
+		if j.Phone != "" {
+			fmt.Fprintf(w, "                %s\n", j.Phone)
+		}
 		if j.HasAddress() {
 			fmt.Fprintf(w, "                %s\n", j.Address())
 		}

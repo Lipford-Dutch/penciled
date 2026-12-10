@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
-  <title>{{.Title}}</title>
+  <title>{{if .Error}}Error: {{end}}{{.Title}}</title>
   <link rel="icon" type="image/svg+xml" href="{{asset "app-icon.svg"}}">
   <link rel="stylesheet" href="{{asset "penciled.css"}}">
   <link rel="stylesheet" href="{{asset "admin.css"}}">

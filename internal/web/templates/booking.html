@@ -4,7 +4,10 @@
   <div class="booking__business">{{.BusinessName}}</div>
   {{end}}
 
-  {{if .IsConfirmed}}
+  {{if .IsPast}}
+    <h1>{{icon "calendar"}} This booking has passed</h1>
+    <p>{{.Promise}}</p>
+  {{else if .IsConfirmed}}
     {{if .ShowResched}}
     <h1>{{icon "calendar-clock"}} Reschedule booking</h1>
     {{else}}
@@ -23,9 +26,21 @@
   {{end}}
 
   {{if .BannerError}}
-  <div class="notice notice--danger" role="alert">
+  <div class="notice notice--danger error-summary" id="error-summary" role="alert" tabindex="-1" autofocus>
     {{icon "circle-alert"}}
-    <span>{{.BannerError}}</span>
+    <span>{{if .ShowResched}}<a href="#slots">{{.BannerError}}</a>{{else}}{{.BannerError}}{{end}}</span>
+  </div>
+  {{end}}
+
+  {{if and .IsConfirmed (not .IsPast) (not .ShowCancel) (not .ShowResched)}}
+  <div class="notice{{if .Emailed}} notice--confirmed{{end}}">
+    {{if .Emailed}}
+    {{icon "mail"}}
+    <span>We've emailed these details to {{.Booking.Email}}, with links to change or cancel.</span>
+    {{else}}
+    {{icon "link"}}
+    <span><strong>Save this page.</strong> Its address is the only way to change or cancel your booking, so bookmark it or copy the link.</span>
+    {{end}}
   </div>
   {{end}}
 
@@ -43,6 +58,12 @@
     <div class="summary__row">
       <span>{{.Booking.Name}} ({{.Booking.Email}})</span>
     </div>
+    {{if .Booking.Phone}}
+    <div class="summary__row">
+      {{icon "phone"}}
+      <span>{{.Booking.Phone}}</span>
+    </div>
+    {{end}}
     {{if .Booking.HasAddress}}
     <div class="summary__row">
       {{icon "map-pin"}}
@@ -57,10 +78,10 @@
   </div>
   {{end}}
 
-  {{if .IsConfirmed}}
+  {{if and .IsConfirmed (not .IsPast)}}
     {{if .ShowCancel}}
     <div class="cancel-confirm" role="region" aria-label="Cancel booking confirmation">
-      <h3>Cancel this booking</h3>
+      <h2>Cancel this booking</h2>
       <p class="small">You are cancelling {{.EventName}} on {{.DateLabel}} ({{.TimeLabel}}). We will release this time.</p>
       <div class="cancel-confirm__actions">
         <form method="post" action="/b/{{.Token}}/cancel">
@@ -70,7 +91,7 @@
       </div>
     </div>
     {{else if .ShowResched}}
-    <div class="reschedule-compare" aria-label="Current booking time">
+    <div class="reschedule-compare" role="group" aria-label="Current booking time">
       <div class="reschedule-compare__item reschedule-compare__item--old">
         <span class="reschedule-compare__label">Current time</span>
         <span>{{.DateLabel}}</span>
@@ -88,7 +109,7 @@
       </div>
     </div>
 
-    <section class="month" aria-label="Choose a new date">
+    <section class="month" id="month" aria-label="Choose a new date">
       <div class="month__head">
         <h2>{{.Picker.MonthLabel}}</h2>
         <div class="month__nav">
@@ -105,7 +126,7 @@
         </div>
       </div>
 
-      <div class="month__grid" role="grid" aria-label="{{.Picker.MonthLabel}}">
+      <div class="month__grid" role="group" aria-label="{{.Picker.MonthLabel}}">
         <span class="month__weekday" aria-hidden="true">Mon</span>
         <span class="month__weekday" aria-hidden="true">Tue</span>
         <span class="month__weekday" aria-hidden="true">Wed</span>
@@ -120,7 +141,7 @@
           {{else if .HasOpen}}
           <a class="day day--open{{if .IsToday}} day--today{{end}}" href="{{.Href}}"{{if .Selected}} aria-current="date"{{end}} aria-label="{{.AriaLabel}}">{{.Number}}</a>
           {{else}}
-          <span class="day{{if .IsToday}} day--today{{end}}" aria-label="{{.AriaLabel}}">{{.Number}}</span>
+          <span class="day{{if .IsToday}} day--today{{end}}"><span aria-hidden="true">{{.Number}}</span><span class="sr-only">{{.AriaLabel}}</span></span>
           {{end}}
         {{end}}
       </div>
@@ -165,7 +186,7 @@
         <div class="zone-note">
           {{icon "globe"}}
           <span>Times are shown in {{.Picker.TimeZone}}.</span>
-          <a href="#change-zone">Change</a>
+          {{if .ShowZone}}<a href="#change-zone">Change</a>{{end}}
         </div>
       </div>
 
@@ -175,6 +196,7 @@
       </div>
     </form>
 
+    {{if .ShowZone}}
     <form id="change-zone" class="zone-form" method="get" action="/b/{{.Token}}">
       <input type="hidden" name="action" value="reschedule">
       {{if .Picker.SelectedDay}}
@@ -190,8 +212,10 @@
       </div>
       <button class="button" type="submit">Change time zone</button>
     </form>
+    {{end}}
     {{else if or .CanReschedule .CanCancel}}
     <div class="confirmation__actions">
+      <a class="button button--primary" href="/b/{{.Token}}/booking.ics" download="booking.ics">{{icon "calendar"}} Add to calendar</a>
       {{if .CanReschedule}}
       <a class="button" href="/b/{{.Token}}?action=reschedule">Reschedule</a>
       {{end}}

@@ -203,6 +203,9 @@ func (w *Writer) event(b store.Booking, id, timeFormat string) gEvent {
 	}
 	lines := []string{"Booked through penciled (booking " + fmt.Sprint(b.ID) + ").",
 		html.EscapeString("With: " + b.Name + " <" + b.Email + ">")}
+	if b.Phone != "" {
+		lines = append(lines, html.EscapeString("Phone: "+b.Phone))
+	}
 	summary := name + ": " + b.Name
 	if b.Kind == "window" {
 		span := config.FormatClock(b.Start.In(loc), timeFormat) + " to " + config.FormatClock(b.End.In(loc), timeFormat)

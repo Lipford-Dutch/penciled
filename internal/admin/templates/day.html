@@ -8,6 +8,8 @@
     <a class="button button--small" href="{{.PrevHref}}">{{iconSm "chevron-left"}} Prev</a>
     <a class="button button--small" href="{{.TodayHref}}">Today</a>
     <a class="button button--small" href="{{.NextHref}}">Next {{iconSm "chevron-right"}}</a>
+    {{/* print.js shows this; without scripts, print from the browser's menu. */}}
+    <button class="button button--small" type="button" data-print hidden>{{iconSm "printer"}} Print</button>
   </nav>
 </div>
 
@@ -29,8 +31,9 @@
     <div class="job__body">
       <div class="job__name"><a href="/admin/bookings/{{.ID}}">{{.Name}}</a> · {{.EventName}}</div>
       <div class="job__lines">
-        {{if .Address}}<div>{{iconSm "map-pin"}}{{.Address}}</div>{{end}}
-        <div>{{iconSm "mail"}}{{.Email}}</div>
+        {{if .Phone}}<div><a class="job__link" href="{{.PhoneURI}}">{{iconSm "phone"}}{{.Phone}}</a></div>{{end}}
+        {{if .Address}}<div><a class="job__link" href="{{.MapsURL}}">{{iconSm "map-pin"}}{{.Address}}</a></div>{{end}}
+        <div><a class="job__link" href="mailto:{{.Email}}">{{iconSm "mail"}}{{.Email}}</a></div>
       </div>
       {{if .Note}}<p class="job__note">{{.Note}}</p>{{end}}
     </div>
@@ -39,4 +42,5 @@
   {{end}}
 </ol>
 {{end}}
+<script src="{{asset "print.js"}}" defer></script>
 {{end}}

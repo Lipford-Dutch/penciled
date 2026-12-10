@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
-  <title>{{.Title}}</title>
+  <title>{{if .Error}}Error: {{end}}{{.Title}}</title>
   <link rel="icon" type="image/svg+xml" href="{{asset "app-icon.svg"}}">
   <link rel="stylesheet" href="{{asset "penciled.css"}}">
   <link rel="stylesheet" href="{{asset "admin.css"}}">
@@ -13,7 +13,7 @@
   <header class="admin-header">
     <a class="admin-header__brand" href="/admin">
       <img src="{{asset "penciled-mark.svg"}}" alt="" width="24" height="24">
-      <span>{{.BusinessName}}</span>
+      <span title="{{.BusinessName}}">{{.BusinessName}}</span>
     </a>
     <nav class="admin-nav" aria-label="Admin sections">
       <a href="/admin/day"{{if eq .Section "day"}} aria-current="page"{{end}}>Day sheet</a>
@@ -35,7 +35,7 @@
     <div class="notice notice--confirmed" role="status">{{iconSm "circle-check"}}<span>{{.Flash}}</span></div>
     {{end}}
     {{if .Error}}
-    <div class="notice notice--danger" role="alert">{{iconSm "circle-alert"}}<span>{{.Error}}</span></div>
+    <div class="notice notice--danger error-summary" id="error-summary" role="alert" tabindex="-1" autofocus>{{iconSm "circle-alert"}}<span>{{with errorHref .Error}}<a href="{{.}}">{{$.Error}}</a>{{else}}{{.Error}}{{end}}</span></div>
     {{end}}
     {{template "content" .}}
   </main>

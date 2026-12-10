@@ -103,6 +103,7 @@ type typeFormData struct {
 	FileHash      string
 	ActionURL     string
 	Name          string
+	Description   string
 	Kind          string
 	Length        string
 	Step          string
@@ -299,6 +300,7 @@ func eventTypeToForm(sh shellData, cfg *config.Config, et *config.EventType, has
 		FileHash:      hash,
 		ActionURL:     "/admin/event-types/" + et.Slug,
 		Name:          et.Name,
+		Description:   et.Description,
 		Kind:          et.Kind,
 		Length:        config.FormatDuration(et.Length),
 		Step:          step,
@@ -358,6 +360,7 @@ func parseTypeForm(r *http.Request, sh shellData, cfg *config.Config, isNew bool
 		FileHash:      r.FormValue("file_hash"),
 		ActionURL:     actionURL,
 		Name:          strings.TrimSpace(r.FormValue("name")),
+		Description:   strings.Join(strings.Fields(r.FormValue("description")), " "),
 		Kind:          strings.TrimSpace(r.FormValue("kind")),
 		Length:        strings.TrimSpace(r.FormValue("length")),
 		Step:          strings.TrimSpace(r.FormValue("step")),
@@ -497,6 +500,7 @@ func buildEventTypeFromForm(d typeFormData, cfg *config.Config, isNew bool, data
 	return &config.EventType{
 		Slug:          slug,
 		Name:          d.Name,
+		Description:   d.Description,
 		Kind:          d.Kind,
 		Length:        length,
 		Step:          step,
