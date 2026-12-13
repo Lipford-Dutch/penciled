@@ -64,10 +64,18 @@ penciled healthcheck [--url <url>]
 GETs `/healthz` and exits 0 when it answers 200 (`ok` or `degraded`), and 1
 when it answers anything else (`unavailable` is 503) or cannot be reached
 within 5 seconds. Without `--url` it asks the address `serve` listens on:
-`PENCILED_ADDR`, else `server.addr` in `config.toml`, else `127.0.0.1:8080`,
+`PENCILED_ADDR`, else `server.addr` in `config.toml`, else `127.0.0.1:3003`,
 with an unspecified host (`0.0.0.0`, `::`) replaced by loopback. It needs no
 shell or `curl`, so the container image's `HEALTHCHECK` runs it: a container
 is unhealthy while nothing can be booked.
+
+## Public booking limits
+
+The booking page takes at most 5 bookings an hour from one internet address
+and 3 upcoming bookings for one email address, and lets a visitor move one
+booking 5 times. Each is a `[server]` key ([config.md](config.md)) and a field
+under Settings in the admin; 0 turns one off. A visitor over a limit gets a
+429 with a plain sentence.
 
 ## A new data folder
 

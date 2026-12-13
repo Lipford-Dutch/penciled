@@ -3,6 +3,7 @@ package admin
 import (
 	"errors"
 	"fmt"
+	"html/template"
 	"net/http"
 	"sort"
 	"strconv"
@@ -146,6 +147,11 @@ func (h *Handler) handleBookingsList(w http.ResponseWriter, r *http.Request) {
 	h.render(w, http.StatusOK, "bookings.html", d)
 }
 
+type reschedGroup struct {
+	Label string // "Monday 2027-03-08"
+	Slots []reschedOption
+}
+
 type reschedOption struct {
 	Value string
 	Label string
@@ -167,13 +173,18 @@ type bookingDetailData struct {
 	WhenLabel     string
 	TimeZone      string
 	IsConfirmed   bool
+	IsPast        bool // confirmed and over: shown, never changed
+	MailOn        bool
+	ShowCancel    bool // the confirmation step, before anything is cancelled
+	PhoneURI      template.URL
 	Address       string
+	MapsURL       template.URL
 	MailLogs      []mailLogRow
 	HasCalEvent   bool
 	CalCalendarID string
 	CalState      string
 	CalError      string
-	OpenSlots     []reschedOption
+	OpenSlots     []reschedGroup
 }
 
 func (h *Handler) handleBookingDetailGet(w http.ResponseWriter, r *http.Request) {
@@ -225,8 +236,13 @@ func (h *Handler) renderBookingDetail(w http.ResponseWriter, r *http.Request, id
 		WhenLabel:   when,
 		TimeZone:    loc.String(),
 		IsConfirmed: b.Status == booking.StatusConfirmed,
+		IsPast:      b.Status == booking.StatusConfirmed && !b.End.After(h.now()),
+		PhoneURI:    telLink(b.Phone),
 		Address:     b.Address(),
+		MapsURL:     mapsLink(r, b.Address()),
 	}
+	d.MailOn = cfg.Mail != nil
+	d.ShowCancel = d.IsConfirmed && !d.IsPast && r.Method == http.MethodGet && r.URL.Query().Get("action") == "cancel"
 	if errMsg != "" {
 		d.Error = errMsg
 	} else {
@@ -257,7 +273,7 @@ func (h *Handler) renderBookingDetail(w http.ResponseWriter, r *http.Request, id
 		d.CalError = ce.LastError
 	}
 
-	if d.IsConfirmed && et != nil && et.Enabled {
+	if d.IsConfirmed && !d.IsPast && et != nil && et.Enabled {
 		now := h.now()
 		to := now.Add(time.Duration(et.HowFarAhead+2) * 24 * time.Hour)
 		if open, err := h.svc.OpenForMove(r.Context(), b, now, to, now); err == nil {
@@ -267,7 +283,12 @@ func (h *Handler) renderBookingDetail(w http.ResponseWriter, r *http.Request, id
 				if b.Kind == "window" {
 					lbl = sst.Format("2006-01-02") + " · " + config.FormatClock(sst, cfg.Business.TimeFormat) + " to " + config.FormatClock(sen, cfg.Business.TimeFormat)
 				}
-				d.OpenSlots = append(d.OpenSlots, reschedOption{
+				day := sst.Format("Monday 2006-01-02")
+				if n := len(d.OpenSlots); n == 0 || d.OpenSlots[n-1].Label != day {
+					d.OpenSlots = append(d.OpenSlots, reschedGroup{Label: day})
+				}
+				g := &d.OpenSlots[len(d.OpenSlots)-1]
+				g.Slots = append(g.Slots, reschedOption{
 					Value: sl.Start.UTC().Format(time.RFC3339),
 					Label: lbl,
 				})

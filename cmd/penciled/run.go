@@ -28,9 +28,9 @@ commands:
   slots <type> [--from --to] [--postal <code>] [--json]
                               show open slots (--postal: a visitor's postal code)
   book <type> <start> --name <n> --email <e> [--zone <iana>] [--note <t>]
-       [--street <s> --city <c> --postal <code>] [--json]
+       [--phone <p> --street <s> --city <c> --postal <code>] [--json]
                               book an open slot (<start> is RFC 3339; a visit
-                              type needs the address)
+                              type needs the phone and address)
   bookings [--all] [--json]   list upcoming bookings (--all: past and cancelled too)
   cancel <id>                 cancel a booking
   reschedule <id> <start> [--json]

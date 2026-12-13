@@ -5,6 +5,12 @@
   {{end}}
   <h1>{{icon "circle-alert"}} {{.Heading}}</h1>
   <p>{{.Message}}</p>
+  {{if or .Phone .Email}}
+  <ul class="contact-lines" aria-label="Contact us">
+    {{if .Phone}}<li>{{icon "phone"}}{{if .PhoneURI}}<a href="{{.PhoneURI}}">{{.Phone}}</a>{{else}}{{.Phone}}{{end}}</li>{{end}}
+    {{if .Email}}<li>{{icon "mail"}}<a href="mailto:{{.Email}}">{{.Email}}</a></li>{{end}}
+  </ul>
+  {{end}}
   <div class="confirmation__actions">
     <a class="button" href="/">See all services</a>
   </div>

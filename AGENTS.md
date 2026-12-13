@@ -13,7 +13,8 @@ v1 feature-complete, release review under way (2026-12-05). Skeptic round 1
 (Linux, main at 205a5f9), round 2 (macOS, PR #34) and the real-Google run
 (#16) are done and fixed on `fix/skeptic-round-1`. Owed before a tag: the
 Google fixes (#31, #32) re-run against a real account, and first-run setup
-tried once in Docker. M0 to M8 done.
+tried once in Docker. M0 to M8 done. The pre-release P0 issues #38 (bugs)
+and #39 (phone numbers, port 3003, phone admin, accessibility) are done.
 M8 (#9, packaging and install docs): `scripts/build-release.sh`
 and `.github/workflows/release.yml` (draft release on a `v*` tag, dry run by
 hand), `Dockerfile` (distroless, non-root, `/data`), `compose.yaml`,
@@ -46,11 +47,11 @@ go install honnef.co/go/tools/cmd/staticcheck@2026.2.2   # the version CI pins
 ./penciled slots service-visit --postal 32110   # a visit type (testdata/service): area and travel
 ./penciled book intro-call 2027-03-12T14:00:00Z --name Ann --email ann@example.com
 ./penciled book service-visit 2027-03-12T13:00:00Z --name Ann --email ann@example.com \
-  --street "1 Main St" --city Town --postal 32101   # a visit needs the address
+  --phone "555 123 4567" --street "1 Main St" --city Town --postal 32101   # a visit needs the phone and address
 ./penciled bookings --json        # upcoming confirmed; --all adds past and cancelled
 ./penciled reschedule 1 2027-03-12T16:00:00Z
 ./penciled cancel 1
-./penciled serve --addr 127.0.0.1:8080
+./penciled serve --addr 127.0.0.1:3003
 ./penciled connect google         # one-time browser sign-in (see docs/google-calendar.md)
 ./penciled sync                   # read every calendar once; retry calendar writes
 ./penciled mail test              # send a test message over SMTP (defaults to owner_to)

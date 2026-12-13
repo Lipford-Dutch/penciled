@@ -11,11 +11,11 @@ func TestServerDefaultsAndValidation(t *testing.T) {
 	tests := []struct {
 		toml, addr, base, err string
 	}{
-		{"", "127.0.0.1:8080", "http://127.0.0.1:8080", ""},
+		{"", "127.0.0.1:3003", "http://127.0.0.1:3003", ""},
 		{"[server]\naddr = \":9000\"\n", ":9000", "http://localhost:9000", ""},
 		{"[server]\naddr = \"0.0.0.0:80\"\nbase_url = \"https://book.example.com\"\n", "0.0.0.0:80", "https://book.example.com", ""},
-		{"[server]\nbase_url = \"https://example.com/book\"\n", "127.0.0.1:8080", "https://example.com/book", ""},
-		{"[server]\naddr = \"8080\"\n", "", "", "server.addr"},
+		{"[server]\nbase_url = \"https://example.com/book\"\n", "127.0.0.1:3003", "https://example.com/book", ""},
+		{"[server]\naddr = \"3003\"\n", "", "", "server.addr"},
 		{"[server]\nbase_url = \"https://example.com/\"\n", "", "", "server.base_url: must not end with a slash"},
 		{"[server]\nbase_url = \"example.com\"\n", "", "", "server.base_url: must be an absolute"},
 		{"[server]\nbase_url = \"ftp://example.com\"\n", "", "", "server.base_url"},

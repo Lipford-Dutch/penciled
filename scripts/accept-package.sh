@@ -75,11 +75,11 @@ fi
 data="$scratch/docker-data"
 mkdir -p "$data"
 docker run -d --name "$container" --user "$(id -u):$(id -g)" \
-  -v "$data:/data" -p 127.0.0.1::8080 "$image" >/dev/null
+  -v "$data:/data" -p 127.0.0.1::3003 "$image" >/dev/null
 port=""
 i=0
 while [ "$i" -lt 100 ]; do
-  port="$(docker port "$container" 8080/tcp 2>/dev/null | head -1 | sed 's/.*://')"
+  port="$(docker port "$container" 3003/tcp 2>/dev/null | head -1 | sed 's/.*://')"
   if [ -n "$port" ] && curl -sf "http://127.0.0.1:$port/healthz" 2>/dev/null | grep -q '"status":"ok"'; then
     break
   fi

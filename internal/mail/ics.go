@@ -25,6 +25,9 @@ type ICSParams struct {
 	Cancel       bool
 	Now          time.Time
 	Description  string
+	// Download makes a plain event to save to a calendar: no method,
+	// organizer or attendee, so no calendar takes it for an invitation.
+	Download bool
 }
 
 // EventUID returns the stable iCalendar UID for a booking.
@@ -48,7 +51,9 @@ func BuildICS(p ICSParams) ([]byte, error) {
 	cal.Props.SetText(ical.PropProductID, "-//penciled//EN")
 	cal.Props.SetText(ical.PropVersion, "2.0")
 	cal.Props.SetText(ical.PropCalendarScale, "GREGORIAN")
-	if p.Cancel {
+	if p.Download {
+		// no method: the file is an event, not a scheduling message
+	} else if p.Cancel {
 		cal.Props.SetText(ical.PropMethod, "CANCEL")
 	} else {
 		cal.Props.SetText(ical.PropMethod, "REQUEST")
@@ -83,6 +88,27 @@ func BuildICS(p ICSParams) ([]byte, error) {
 		ev.Props.SetText(ical.PropDescription, desc)
 	}
 
+	if !p.Download {
+		addParties(ev, p)
+	}
+
+	if p.Cancel {
+		ev.SetStatus(ical.EventCancelled)
+	} else {
+		ev.SetStatus(ical.EventConfirmed)
+	}
+
+	cal.Children = append(cal.Children, ev.Component)
+
+	var buf bytes.Buffer
+	if err := ical.NewEncoder(&buf).Encode(cal); err != nil {
+		return nil, fmt.Errorf("encode ics: %w", err)
+	}
+	return buf.Bytes(), nil
+}
+
+// addParties puts the owner (organizer) and the visitor (attendee) on an invite.
+func addParties(ev *ical.Event, p ICSParams) {
 	org := ical.NewProp(ical.PropOrganizer)
 	org.Value = "mailto:" + sanitizeLine(p.Organizer.Address)
 	orgName := sanitizeLine(p.Organizer.Name)
@@ -102,20 +128,6 @@ func BuildICS(p ICSParams) ([]byte, error) {
 	att.Params.Set(ical.ParamRole, "REQ-PARTICIPANT")
 	att.Params.Set(ical.ParamParticipationStatus, "ACCEPTED")
 	ev.Props.Set(att)
-
-	if p.Cancel {
-		ev.SetStatus(ical.EventCancelled)
-	} else {
-		ev.SetStatus(ical.EventConfirmed)
-	}
-
-	cal.Children = append(cal.Children, ev.Component)
-
-	var buf bytes.Buffer
-	if err := ical.NewEncoder(&buf).Encode(cal); err != nil {
-		return nil, fmt.Errorf("encode ics: %w", err)
-	}
-	return buf.Bytes(), nil
 }
 
 // sanitizeLine strips CR, LF, and NUL so untrusted strings cannot break

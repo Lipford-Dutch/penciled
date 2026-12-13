@@ -74,6 +74,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /healthz", s.handleHealthz)
 	s.mux.Handle("GET /static/", s.staticHandler())
 	s.mux.HandleFunc("GET /b/{token}", s.handleBookingGet)
+	s.mux.HandleFunc("GET /b/{token}/booking.ics", s.handleBookingICS)
 	s.mux.HandleFunc("POST /b/{token}/cancel", s.handleBookingCancel)
 	s.mux.HandleFunc("POST /b/{token}/reschedule", s.handleBookingReschedule)
 	s.mux.HandleFunc("GET /{slug}", s.handleEventTypeGet)

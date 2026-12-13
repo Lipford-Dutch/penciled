@@ -31,7 +31,7 @@ After=network-online.target
 Type=simple
 ExecStart=/usr/local/bin/penciled serve
 Environment=PENCILED_DATA=/var/lib/penciled
-Environment=PENCILED_ADDR=127.0.0.1:8080
+Environment=PENCILED_ADDR=127.0.0.1:3003
 Restart=on-failure
 RestartSec=5s
 TimeoutStopSec=20s

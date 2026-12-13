@@ -92,7 +92,7 @@ shell; it runs as an ordinary user (uid 65532), not root, and checks its own
 health every 30 seconds.
 
 `compose.yaml` publishes penciled only to the computer itself, at
-`http://127.0.0.1:8080`. Step 9 makes it public. The settings you can give
+`http://127.0.0.1:3003`. Step 9 makes it public. The settings you can give
 it as environment variables are in a file named `.env` next to
 `compose.yaml`, one per line:
 
@@ -100,12 +100,13 @@ it as environment variables are in a file named `.env` next to
 |---|---|
 | `PENCILED_BASE_URL` | The public address of your booking pages, for example `https://book.example.com`. Wins over the one set in the admin. |
 | `PENCILED_SETUP_CODE` | Your own code for the first-run setup page, in place of the one penciled makes and prints in its log. See step 9. |
-| `PENCILED_ADDR` | Where penciled listens. The image sets `0.0.0.0:8080`; leave it. |
+| `PENCILED_PORT` | The port on this computer, `3003` unless you set it. If you do, and have no public address yet, also set `PENCILED_BASE_URL` to `http://localhost:` and the port. |
+| `PENCILED_ADDR` | Where penciled listens. The image sets `0.0.0.0:3003`; leave it. |
 | `PENCILED_DATA` | The data folder. The image sets `/data`; leave it. |
 
 To use a folder on the computer in place of the volume, mount it at `/data`
 and run the container as the folder's owner, for example
-`docker run -d --user "$(id -u):$(id -g)" -v "$PWD/data:/data" -p 127.0.0.1:8080:8080 penciled:local`.
+`docker run -d --user "$(id -u):$(id -g)" -v "$PWD/data:/data" -p 127.0.0.1:3003:3003 penciled:local`.
 
 Every command in this guide works in the container: put
 `docker compose exec penciled /penciled` in front of it.
@@ -124,7 +125,7 @@ the background, starts it at boot and restarts it if it stops. Its first
 lines say how to install it. Run the commands below in the folder you
 unpacked the archive in. It keeps the data folder in
 `/var/lib/penciled`, runs as a user named `penciled` that can write nowhere
-else, and listens on `127.0.0.1:8080`. As root:
+else, and listens on `127.0.0.1:3003`. As root:
 
 ```console
 # useradd --system --home-dir /var/lib/penciled --shell /usr/sbin/nologin penciled
@@ -134,7 +135,7 @@ else, and listens on `127.0.0.1:8080`. As root:
 # systemctl enable --now penciled
 # journalctl -u penciled --no-pager
 penciled: no config.toml in /var/lib/penciled; wrote a starter one (finish setup at /admin/setup)
-penciled: listening on http://127.0.0.1:8080
+penciled: listening on http://127.0.0.1:3003
 penciled: admin setup is open at /admin/setup; setup code: k3td-9xwq-4hmn-p7ra
 ```
 
@@ -157,7 +158,7 @@ With Option A, in the folder where you unpacked it:
 ```console
 $ ./penciled serve
 penciled: no config.toml in ./data; wrote a starter one (finish setup at /admin/setup)
-penciled: listening on http://127.0.0.1:8080
+penciled: listening on http://127.0.0.1:3003
 penciled: admin setup is open at /admin/setup; setup code: k3td-9xwq-4hmn-p7ra
 ```
 
@@ -166,7 +167,7 @@ press Ctrl-C. Docker and systemd start it for you.
 
 ## 3. First-run setup
 
-Open <http://127.0.0.1:8080/admin> in a browser on the same computer. The
+Open <http://127.0.0.1:3003/admin> in a browser on the same computer. The
 first time, it goes to the setup page, which asks for four things:
 
 0. **Setup code**: the code on the last line penciled printed when it
@@ -181,11 +182,12 @@ first time, it goes to the setup page, which asks for four things:
    with arrival windows or exact start times, how long the job takes, and
    whether it is a visit to the customer's address.
 
-Press **Finish setup**. You are signed in and see the dashboard. The setup
+Press **Finish setup**. You are signed in and see the dashboard, with a
+checklist of what to do before you share your booking link. The setup
 page is closed for good; from now on `/admin` asks for the password.
 
 The admin works on a phone as well as on a computer. Your public booking
-page is the address shown on the dashboard, `http://127.0.0.1:8080` for now.
+page is the address shown on the dashboard, `http://127.0.0.1:3003` for now.
 
 ## 4. Make an event type of each kind
 
@@ -204,7 +206,7 @@ event type**.
 
 Both kinds have *Minimum notice* (how soon a customer can book) and *How far
 ahead (days)*. Save, then open your booking page: each event type has its
-own link, like `http://127.0.0.1:8080/estimate-visit`.
+own link, like `http://127.0.0.1:3003/estimate-visit`.
 
 ## 5. Set the service area
 
@@ -281,7 +283,7 @@ in, give penciled a public `https` address. Two free ways:
 
   ```
   book.example.com {
-  	reverse_proxy 127.0.0.1:8080
+  	reverse_proxy 127.0.0.1:3003
   }
   ```
 
@@ -289,7 +291,7 @@ in, give penciled a public `https` address. Two free ways:
   public IP address. Cloudflare's free plan carries the traffic from your
   domain to penciled without opening a port on your router. Install
   `cloudflared`, create a tunnel and point a public hostname at
-  `http://localhost:8080`, following Cloudflare's guide at
+  `http://localhost:3003`, following Cloudflare's guide at
   <https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/>.
 
 Then tell penciled its public address, so links in mail and the Google
@@ -307,7 +309,7 @@ $ printf 'PENCILED_SETUP_CODE=walk-setup-code-123456\n' > .env
 $ docker compose up -d
 $ docker compose logs --no-log-prefix
 penciled: no config.toml in /data; wrote a starter one (finish setup at /admin/setup)
-penciled: listening on http://[::]:8080
+penciled: listening on http://[::]:3003
 penciled: admin setup is open at /admin/setup and requires PENCILED_SETUP_CODE
 ```
 
@@ -326,7 +328,7 @@ Everything is in the data folder:
 | `penciled.db` | Bookings, and a copy of calendar busy time (with `-wal` and `-shm` beside it while running) |
 
 Keep a copy somewhere else, such as another computer or a USB drive. It
-holds your customers' names and addresses and your passwords: store it as
+holds your customers' names, phone numbers and addresses, and your passwords: store it as
 carefully as the server.
 
 **Backup while penciled runs** (Option A and systemd). Copying
@@ -348,7 +350,7 @@ current folder aside, copy the backup in its place and start again:
 ```console
 $ mv data data-before-restore && cp -Rp backups/2026-12-03 data
 $ ./penciled serve
-penciled: listening on http://127.0.0.1:8080
+penciled: listening on http://127.0.0.1:3003
 ```
 
 Bookings made after the backup are not in it. Calendar busy time is read
@@ -386,6 +388,12 @@ Back up first (step 10). Then:
   `systemctl restart penciled`.
 - **Docker**: get the new source folder and run `docker compose up -d
   --build`.
+
+**If you ran a build from before version 1.0**, the port penciled listens on
+changed from 8080 to 3003. Point your reverse proxy or tunnel at the new one,
+or keep the old one with `addr = "127.0.0.1:8080"` under `[server]` in
+`config.toml` (systemd: `PENCILED_ADDR`; Docker: `PENCILED_PORT=8080`). Copy
+the new `penciled.service` too, since it sets the port.
 
 The data folder carries over. A new version updates the database by itself
 on start; it never changes your settings files.
@@ -469,7 +477,7 @@ can do it all by hand, or have a script or an assistant write them.
 7. Start it with `./penciled serve`. Where it listens and its public
    address come from, in order: the `--addr` flag, then `PENCILED_ADDR` and
    `PENCILED_BASE_URL`, then `[server]` in `config.toml`, then the default
-   `127.0.0.1:8080`. The data folder comes from `--data`, then
+   `127.0.0.1:3003`. The data folder comes from `--data`, then
    `PENCILED_DATA`, then `./data`.
 
 `penciled help` lists every command.

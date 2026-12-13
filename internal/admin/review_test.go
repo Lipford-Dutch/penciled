@@ -300,7 +300,7 @@ func TestDashboardLoopbackBaseURLWarningAndBaseURLSetting(t *testing.T) {
 	// Request with a non-loopback Host while base_url is still default loopback -> warning shown.
 	req := httptest.NewRequest(http.MethodGet, "http://book.example.com/admin", nil)
 	rec := env.do(req)
-	if !strings.Contains(rec.Body.String(), "still set to http://127.0.0.1:8080") {
+	if !strings.Contains(rec.Body.String(), "still set to http://127.0.0.1:3003") {
 		t.Fatal("dashboard missing base_url loopback warning when accessed on non-loopback host")
 	}
 

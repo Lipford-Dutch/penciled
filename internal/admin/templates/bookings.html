@@ -16,26 +16,26 @@
 </section>
 {{else}}
 <div class="table-wrap">
-  <table class="table">
+  <table class="table table--stack">
     <thead>
       <tr>
-        <th>Date</th>
-        <th>Time</th>
-        <th>Visitor</th>
-        <th>Event type</th>
-        <th>Address</th>
-        <th>Status</th>
+        <th scope="col">Date</th>
+        <th scope="col">Time</th>
+        <th scope="col">Visitor</th>
+        <th scope="col">Event type</th>
+        <th scope="col">Address</th>
+        <th scope="col">Status</th>
       </tr>
     </thead>
     <tbody>
       {{range .Rows}}
       <tr{{if .Cancelled}} class="is-cancelled"{{end}}>
-        <td>{{.Date}}</td>
-        <td>{{.When}}</td>
-        <td><a class="table__name" href="/admin/bookings/{{.ID}}">{{.Name}}</a></td>
-        <td>{{.EventName}}</td>
-        <td>{{if .Address}}{{.Address}}{{else}}—{{end}}</td>
-        <td>
+        <td data-label="Date">{{.Date}}</td>
+        <td data-label="Time">{{.When}}</td>
+        <td data-label="Visitor"><a class="table__name" href="/admin/bookings/{{.ID}}">{{.Name}}</a></td>
+        <td data-label="Event type">{{.EventName}}</td>
+        <td data-label="Address">{{if .Address}}{{.Address}}{{else}}<span class="muted">No address</span>{{end}}</td>
+        <td data-label="Status">
           {{if .Cancelled}}
           <span class="status status--cancelled">{{iconSm "calendar-x"}} Cancelled</span>
           {{else}}

@@ -55,6 +55,24 @@ func promiseSentence(kind string, start, end time.Time, timeFormat string) strin
 	return fmt.Sprintf("We will meet at %s on %s.", formatClock(start, timeFormat), day)
 }
 
+// pickerZone is the zone a type's times are shown in. A visit happens at the
+// customer's door, so its times are always the event type's own; a meeting
+// follows the visitor.
+func pickerZone(et *config.EventType, requested string) (string, *time.Location) {
+	if et.NeedsAddress {
+		requested = ""
+	}
+	return resolveZone(requested, et.TimeZone)
+}
+
+// pastSentence is promiseSentence for a booking that is over.
+func pastSentence(kind string, start, end time.Time, timeFormat string) string {
+	if kind == "window" {
+		return fmt.Sprintf("This visit was booked for %s on %s.", formatWindow(start, end, timeFormat), formatDateLong(start))
+	}
+	return fmt.Sprintf("This meeting was booked for %s on %s.", formatClock(start, timeFormat), formatDateLong(start))
+}
+
 // resolveZone validates a requested IANA zone name, falling back to defaultZone.
 func resolveZone(requested, defaultZone string) (string, *time.Location) {
 	if requested != "" && requested != "Local" {

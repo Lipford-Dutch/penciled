@@ -43,8 +43,8 @@ func areaZone(cfg *config.Config, postal string) (string, error) {
 	return cfg.Service.ZoneOf(postal), nil
 }
 
-// withAddress fills b's address from req when et is a visit, and checks it
-// against the service area. Other types take no address.
+// withAddress fills b's address and phone from req when et is a visit, and
+// checks the address against the service area. Other types take neither.
 func withAddress(b Booking, req Request, cfg *config.Config, et *config.EventType) (Booking, error) {
 	if !et.NeedsAddress {
 		return b, nil
@@ -64,6 +64,17 @@ func withAddress(b Booking, req Request, cfg *config.Config, et *config.EventTyp
 		}
 	}
 	var err error
-	b.Zone, err = areaZone(cfg, b.PostalCode)
-	return b, err
+	if b.Zone, err = areaZone(cfg, b.PostalCode); err != nil {
+		return b, err
+	}
+	// After the area check: nobody should be asked for a number only to be
+	// told they are too far away.
+	b.Phone = strings.TrimSpace(req.Phone)
+	switch {
+	case b.Phone == "":
+		return b, &ValidationError{Field: "phone", Msg: "must not be empty"}
+	case !config.ValidPhone(b.Phone):
+		return b, &ValidationError{Field: "phone", Msg: "must be a phone number like 555 123 4567"}
+	}
+	return b, nil
 }

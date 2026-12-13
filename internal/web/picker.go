@@ -123,11 +123,11 @@ func buildPicker(et *config.EventType, open []slots.Slot, p pickerParams) picker
 
 	prevMonth := viewMonth.AddDate(0, -1, 0)
 	if !prevMonth.Before(firstMonth) {
-		pv.PrevMonthHref = pickerURL(p, "", prevMonth.Format("2006-01"), "")
+		pv.PrevMonthHref = pickerURL(p, "", prevMonth.Format("2006-01"), "month")
 	}
 	nextMonth := viewMonth.AddDate(0, 1, 0)
 	if !nextMonth.After(lastMonth) {
-		pv.NextMonthHref = pickerURL(p, "", nextMonth.Format("2006-01"), "")
+		pv.NextMonthHref = pickerURL(p, "", nextMonth.Format("2006-01"), "month")
 	}
 
 	// Default selectedDay to the first open day in viewMonth if none requested.

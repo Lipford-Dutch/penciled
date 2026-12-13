@@ -2,7 +2,7 @@
 #
 #   docker compose up -d
 #
-# then open http://localhost:8080/admin to finish setup. docs/install.md
+# then open http://localhost:3003/admin to finish setup. docs/install.md
 # walks through everything else.
 services:
   penciled:
@@ -11,8 +11,10 @@ services:
     restart: unless-stopped
     ports:
       # Only this computer can reach it. Put a reverse proxy or a tunnel in
-      # front to publish it (docs/install.md), rather than "8080:8080".
-      - "127.0.0.1:8080:8080"
+      # front to publish it (docs/install.md), rather than "3003:3003".
+      # PENCILED_PORT changes the port on this computer; when you set it and
+      # have no public address yet, set PENCILED_BASE_URL to match.
+      - "127.0.0.1:${PENCILED_PORT:-3003}:3003"
     volumes:
       # Everything penciled keeps: settings, event types, secrets and the
       # bookings database. Back this up.

@@ -42,10 +42,40 @@
         </select>
       </div>
     </div>
+    <div class="field-grid">
+      <div class="field">
+        <label for="business_phone">Business phone (optional)</label>
+        <input class="input" id="business_phone" name="business_phone" type="tel" value="{{.BusinessPhone}}" maxlength="40" autocomplete="tel">
+      </div>
+      <div class="field">
+        <label for="business_email">Business email (optional)</label>
+        <input class="input" id="business_email" name="business_email" type="email" value="{{.BusinessEmail}}" maxlength="254" autocomplete="email">
+      </div>
+    </div>
+    <p class="hint">Shown to visitors when online booking is paused or a page cannot be shown, so they can still reach you.</p>
     <div class="field">
       <label for="base_url">Public booking address</label>
       <input class="input" id="base_url" name="base_url" type="url" value="{{.BaseURL}}" placeholder="https://book.example.com">
       <p class="hint">The full web address visitors use to reach penciled, with no trailing slash. Used in emails and Google Calendar sign-in.</p>
+    </div>
+  </section>
+
+  <section class="admin-card">
+    <h2>Booking limits</h2>
+    <p class="hint">These keep one person, or a bot, from filling your calendar. Use 0 for no limit.</p>
+    <div class="field-grid">
+      <div class="field">
+        <label for="max_bookings_per_ip">Bookings per internet address, per hour</label>
+        <input class="input" id="max_bookings_per_ip" name="max_bookings_per_ip" type="number" min="0" value="{{.MaxPerIP}}" required>
+      </div>
+      <div class="field">
+        <label for="max_upcoming_per_email">Upcoming bookings per email address</label>
+        <input class="input" id="max_upcoming_per_email" name="max_upcoming_per_email" type="number" min="0" value="{{.MaxPerEmail}}" required>
+      </div>
+      <div class="field">
+        <label for="max_reschedules_per_booking">Times a visitor can move one booking</label>
+        <input class="input" id="max_reschedules_per_booking" name="max_reschedules_per_booking" type="number" min="0" value="{{.MaxReschedules}}" required>
+      </div>
     </div>
   </section>
 
@@ -72,16 +102,16 @@
       <button class="button button--small" type="submit" name="action" value="add_zone" formnovalidate>Add zone</button>
     </div>
     <div class="zone-list">
-      {{range .ServiceZones}}
-      <div class="window-row">
+      {{range $i, $z := .ServiceZones}}
+      <div class="window-row" role="group" aria-label="Zone {{inc $i}}">
         <div class="field">
-          <label>Zone name</label>
-          <input class="input" name="zone_name" type="text" value="{{.Name}}" placeholder="north">
+          <label for="zone_name_{{$i}}">Zone name</label>
+          <input class="input" id="zone_name_{{$i}}" name="zone_name" type="text" value="{{.Name}}" placeholder="north">
           <p class="hint">Lowercase letters, numbers and dashes.</p>
         </div>
         <div class="field">
-          <label>Postal codes or prefixes</label>
-          <input class="input" name="zone_codes" type="text" value="{{.Codes}}" placeholder="3210, 32101">
+          <label for="zone_codes_{{$i}}">Postal codes or prefixes</label>
+          <input class="input" id="zone_codes_{{$i}}" name="zone_codes" type="text" value="{{.Codes}}" placeholder="3210, 32101">
           <p class="hint">Comma-separated codes in this zone.</p>
         </div>
       </div>
@@ -98,19 +128,19 @@
       <button class="button button--small" type="submit" name="action" value="add_travel" formnovalidate>Add travel row</button>
     </div>
     <div class="zone-list">
-      {{range .TravelRows}}
-      <div class="window-row">
+      {{range $i, $t := .TravelRows}}
+      <div class="window-row" role="group" aria-label="Travel row {{inc $i}}">
         <div class="field">
-          <label>From zone</label>
-          <input class="input" name="travel_from" type="text" value="{{.From}}" placeholder="north">
+          <label for="travel_from_{{$i}}">From zone</label>
+          <input class="input" id="travel_from_{{$i}}" name="travel_from" type="text" value="{{.From}}" placeholder="north">
         </div>
         <div class="field">
-          <label>To zone</label>
-          <input class="input" name="travel_to" type="text" value="{{.To}}" placeholder="south">
+          <label for="travel_to_{{$i}}">To zone</label>
+          <input class="input" id="travel_to_{{$i}}" name="travel_to" type="text" value="{{.To}}" placeholder="south">
         </div>
         <div class="field">
-          <label>Minutes</label>
-          <input class="input" name="travel_minutes" type="number" min="0" max="1440" value="{{.Minutes}}" placeholder="45">
+          <label for="travel_minutes_{{$i}}">Minutes</label>
+          <input class="input" id="travel_minutes_{{$i}}" name="travel_minutes" type="number" min="0" max="1440" value="{{.Minutes}}" placeholder="45">
         </div>
       </div>
       {{end}}

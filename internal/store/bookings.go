@@ -15,6 +15,12 @@ const (
 	StatusCancelled = "cancelled"
 )
 
+// Who last moved or cancelled a booking.
+const (
+	ChangedByVisitor = "visitor"
+	ChangedByOwner   = "owner"
+)
+
 // ErrNoBooking is returned when no booking matches an id or token.
 var ErrNoBooking = errors.New("no such booking")
 
@@ -27,6 +33,7 @@ type Booking struct {
 	End             time.Time // for a window booking, the window's end
 	Name            string
 	Email           string
+	Phone           string // required for a visit, empty for a meeting
 	TimeZone        string // the visitor's IANA zone
 	Note            string
 	Status          string
@@ -34,6 +41,7 @@ type Booking struct {
 	RescheduleToken string
 	InviteUID       string // stable random iCalendar UID for emailed invites
 	RescheduleCount int    // number of times rescheduled
+	ChangedBy       string // who last moved or cancelled it: ChangedByVisitor, ChangedByOwner or ""
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 
@@ -72,8 +80,8 @@ type querier interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
-const bookingCols = `id, event_type, kind, start_utc, end_utc, name, email, time_zone, note,
-	status, cancel_token, reschedule_token, invite_uid, reschedule_count, created_at, updated_at,
+const bookingCols = `id, event_type, kind, start_utc, end_utc, name, email, phone, time_zone, note,
+	status, cancel_token, reschedule_token, invite_uid, reschedule_count, changed_by, created_at, updated_at,
 	coalesce(street, ''), coalesce(city, ''), coalesce(postal_code, ''), coalesce(zone, '')`
 
 // bookingFrom joins each booking to its address, if it has one.
@@ -140,10 +148,10 @@ func confirmedOverlapping(ctx context.Context, q querier, from, to time.Time) ([
 // Insert adds b and returns it with its new id.
 func (tx *Tx) Insert(ctx context.Context, b Booking) (Booking, error) {
 	res, err := tx.q.ExecContext(ctx, `INSERT INTO bookings (event_type, kind, start_utc, end_utc,
-		name, email, time_zone, note, status, cancel_token, reschedule_token, invite_uid, reschedule_count, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		b.EventType, b.Kind, formatTime(b.Start), formatTime(b.End), b.Name, b.Email, b.TimeZone,
-		b.Note, b.Status, b.CancelToken, b.RescheduleToken, b.InviteUID, b.RescheduleCount, formatTime(b.CreatedAt), formatTime(b.UpdatedAt))
+		name, email, phone, time_zone, note, status, cancel_token, reschedule_token, invite_uid, reschedule_count, changed_by, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		b.EventType, b.Kind, formatTime(b.Start), formatTime(b.End), b.Name, b.Email, b.Phone, b.TimeZone,
+		b.Note, b.Status, b.CancelToken, b.RescheduleToken, b.InviteUID, b.RescheduleCount, b.ChangedBy, formatTime(b.CreatedAt), formatTime(b.UpdatedAt))
 	if err != nil {
 		return Booking{}, err
 	}
@@ -155,12 +163,12 @@ func (tx *Tx) Insert(ctx context.Context, b Booking) (Booking, error) {
 	return b, err
 }
 
-// Update writes the mutable fields of b (start, end, status, reschedule_count, updated_at).
-// The address never changes.
+// Update writes the mutable fields of b (start, end, status, reschedule_count,
+// changed_by, updated_at). The address and phone never change.
 func (tx *Tx) Update(ctx context.Context, b Booking) error {
 	res, err := tx.q.ExecContext(ctx, `UPDATE bookings SET start_utc = ?, end_utc = ?, status = ?,
-		reschedule_count = ?, updated_at = ? WHERE id = ?`,
-		formatTime(b.Start), formatTime(b.End), b.Status, b.RescheduleCount, formatTime(b.UpdatedAt), b.ID)
+		reschedule_count = ?, changed_by = ?, updated_at = ? WHERE id = ?`,
+		formatTime(b.Start), formatTime(b.End), b.Status, b.RescheduleCount, b.ChangedBy, formatTime(b.UpdatedAt), b.ID)
 	if err != nil {
 		return err
 	}
@@ -257,8 +265,8 @@ func queryBookings(ctx context.Context, q querier, query string, args ...any) ([
 	for rows.Next() {
 		var b Booking
 		var start, end, created, updated string
-		if err := rows.Scan(&b.ID, &b.EventType, &b.Kind, &start, &end, &b.Name, &b.Email,
-			&b.TimeZone, &b.Note, &b.Status, &b.CancelToken, &b.RescheduleToken, &b.InviteUID, &b.RescheduleCount, &created, &updated,
+		if err := rows.Scan(&b.ID, &b.EventType, &b.Kind, &start, &end, &b.Name, &b.Email, &b.Phone,
+			&b.TimeZone, &b.Note, &b.Status, &b.CancelToken, &b.RescheduleToken, &b.InviteUID, &b.RescheduleCount, &b.ChangedBy, &created, &updated,
 			&b.Street, &b.City, &b.PostalCode, &b.Zone); err != nil {
 			return nil, err
 		}

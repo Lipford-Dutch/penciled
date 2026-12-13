@@ -23,6 +23,8 @@ time_format = "12h"
 | Key | Required | Description |
 |---|---|---|
 | `business.name` | yes | Display name for the business or owner. |
+| `business.phone` | no | Your phone number. Visitors see it, as a link to call, when booking is paused or a page cannot be shown. |
+| `business.email` | no | Your public email address, shown in the same places. |
 | `business.time_zone` | yes | Default IANA time zone (for example `America/New_York`, `Europe/London`, `UTC`). `"Local"` is rejected. |
 | `business.time_format` | no | `"12h"` (default, e.g. `1:30 PM`) or `"24h"` (e.g. `13:30`). Used on public pages, mail, the day sheet (`penciled day` text output and `/admin/day`) and the admin. Other CLI text output stays 24-hour, and `--json` output is unaffected. |
 
@@ -32,16 +34,25 @@ Used by the web server (from M3) and for links in pages and mail.
 
 ```toml
 [server]
-addr = "127.0.0.1:8080"
+addr = "127.0.0.1:3003"
 base_url = "https://book.example.com"
 ```
 
 | Key | Required | Default | Description |
 |---|---|---|---|
-| `server.addr` | no | `"127.0.0.1:8080"` | Listen address, `host:port`. |
+| `server.addr` | no | `"127.0.0.1:3003"` | Listen address, `host:port`. |
+| `server.trusted_proxies` | no | `[]` | IP addresses or ranges (`"172.17.0.0/16"`) of reverse proxies whose `X-Forwarded-For` is believed, so that limits count the visitor and not the proxy. One on the same machine is always believed. |
+| `server.max_bookings_per_ip` | no | `5` | Bookings one internet address may make in an hour. `0` is no limit. |
+| `server.max_upcoming_per_email` | no | `3` | Upcoming confirmed bookings one email address may hold. `0` is no limit. |
+| `server.max_reschedules_per_booking` | no | `5` | Times a visitor may move one booking. `0` is no limit. |
 | `server.base_url` | no | `http://<addr>` | The public address of the booking pages: an absolute `http` or `https` URL with no trailing slash, query or fragment. A path is allowed (`https://example.com/book`). When `addr` has no host or `0.0.0.0`, the default uses `localhost`. |
 
-Both can also come from the environment, which wins over the file:
+The three limits guard the public booking page and can be changed in the admin
+under Settings. They do not apply to bookings made from the command line. The
+booking form also has a hidden field that only a bot fills in; a form sent
+with it filled in is refused.
+
+`addr` and `base_url` can also come from the environment, which wins over the file:
 `PENCILED_ADDR` for `addr` and `PENCILED_BASE_URL` for `base_url`. `penciled
 serve --addr` wins over both. So the order is flag > environment > file >
 default. A value from the environment is never written into the file when the
@@ -54,8 +65,10 @@ counts as unset.
 | Variable | Meaning |
 |---|---|
 | `PENCILED_DATA` | The data folder, when `--data` is not given. Default `./data`. |
-| `PENCILED_ADDR` | Listen address, over `server.addr`. The container image sets `0.0.0.0:8080`. |
+| `PENCILED_ADDR` | Listen address, over `server.addr`. The container image sets `0.0.0.0:3003`. |
 | `PENCILED_BASE_URL` | Public address, over `server.base_url`. |
+| `PENCILED_TRUSTED_PROXIES` | Comma-separated addresses or ranges, in addition to `server.trusted_proxies`. |
+| `PENCILED_PORT` | Docker Compose only: the port published on this computer. Default `3003`. |
 | `PENCILED_SETUP_CODE` | While no owner password exists, `/admin/setup` asks for a setup code: this one if set, otherwise one `penciled serve` makes at each start and prints in its log. See [admin.md](admin.md). |
 | any name in `*_env` | A secret named by a `<name>_env` key (see [Secrets](#secrets)). |
 
@@ -188,7 +201,9 @@ password_env = "PENCILED_SMTP_PASSWORD"
 
 Sends confirmation, reschedule and cancellation emails (plain text, HTML, and an
 `invite.ics` attachment) to the visitor and the owner over the owner's SMTP
-mailbox. Omit the `[mail]` table to turn mail off: bookings still work and
+mailbox. Omit the `[mail]` table to turn mail off: bookings still work, the booking
+page asks the visitor to save it rather than saying they were emailed, the
+admin dashboard shows a warning, and
 `penciled check` reports `mail: not configured`.
 
 | Key | Required | Default | Description |
@@ -237,6 +252,7 @@ The file name without `.toml` is the event type's slug and URL path. It must mat
 | Key | Required | Default | Description |
 |---|---|---|---|
 | `name` | yes | — | Display name of the event type. |
+| `description` | no | — | A sentence or two for visitors, shown in the list and on the booking page. One line, at most 500 characters. |
 | `kind` | yes | — | `"exact"` (exact start times) or `"window"` (arrival windows). |
 | `length` | yes | — | Job or meeting duration as a Go duration in whole minutes (for example `"30m"`, `"1h"`). Must be `> 0`. |
 | `step` | no | `length` | `exact` only. Interval between offered start times in whole minutes (`> 0`). |
@@ -247,7 +263,7 @@ The file name without `.toml` is the event type's slug and URL path. It must mat
 | `daily_cap` | no | `0` | Maximum bookings per local day (`0` = no cap). |
 | `time_zone` | no | `business.time_zone` | Optional IANA time zone override for this event type. |
 | `enabled` | no | `true` | Set to `false` to pause an event type without deleting its file. |
-| `needs_address` | no | `false` | A visit to the customer's address: the page asks for the postal code first and checks it against `[service_area]`, the booking takes street, city and postal code, and travel time is kept around the job. |
+| `needs_address` | no | `false` | A visit to the customer's address: the page asks for the postal code first and checks it against `[service_area]`, the booking needs a phone number, street, city and postal code, times are shown in the event type's own zone, and travel time is kept around the job. |
 | `travel_buffer` | no | `"0m"` | `needs_address` only. Travel kept between this visit and another when the zone table has no answer (either zone unknown, or no row), in whole minutes. |
 
 #### Travel time

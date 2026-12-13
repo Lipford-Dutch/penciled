@@ -236,6 +236,10 @@ a:hover {
   vertical-align: -2px;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 /* ---- Buttons ---- */
 
 .button {
@@ -410,6 +414,15 @@ textarea.input {
   max-width: 65ch;
 }
 
+.field__help {
+  font: var(--text-sm);
+  color: var(--ink-muted);
+}
+
+.input--short {
+  min-height: 72px;
+}
+
 .field--error .input {
   border-color: var(--danger);
 }
@@ -471,6 +484,18 @@ textarea.input {
 
 .notice--danger .icon {
   color: var(--danger);
+}
+
+.error-summary ul {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-5);
+}
+
+.error-summary a {
+  color: inherit;
+  font-weight: 600;
 }
 
 /* ---- Public booking pages ---- */
@@ -1098,6 +1123,17 @@ textarea.input {
   letter-spacing: -0.015em;
   text-decoration: none;
   white-space: nowrap;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+/* A long business name is cut short rather than pushing Sign out away. */
+.admin-header__brand span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.admin-header__brand img {
   flex: none;
 }
 
@@ -1116,6 +1152,7 @@ textarea.input {
   align-items: stretch;
   gap: var(--space-5);
   align-self: stretch;
+  flex: none;
 }
 
 .admin-nav a {
@@ -1152,10 +1189,10 @@ textarea.input {
   flex: none;
 }
 
-@media (max-width: 719px) {
+@media (max-width: 899px) {
   .admin-header {
     display: grid;
-    grid-template-columns: 1fr auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     gap: 0;
     min-height: 0;
     padding: 0;
@@ -1178,6 +1215,7 @@ textarea.input {
   .admin-nav {
     grid-row: 2;
     grid-column: 1 / -1;
+    min-width: 0;
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
     gap: var(--space-4);
@@ -1216,6 +1254,11 @@ textarea.input {
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-4);
+}
+
+.page-heading > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .page-heading p {
@@ -1327,18 +1370,20 @@ textarea.input {
   color: var(--ink-muted);
 }
 
-.job__phone {
+/* Phone, address and mail lines: whole-line taps on a phone. */
+.job__link {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
   min-height: 44px;
   color: var(--brand);
-  font-weight: 600;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
   text-decoration: none;
 }
 
-.job__phone:hover {
+.job__link:hover {
   color: var(--brand-hover);
   text-decoration: underline;
 }
@@ -1372,7 +1417,7 @@ textarea.input {
     padding: 0;
   }
 
-  .job__phone {
+  .job__link {
     min-height: 0;
   }
 }
@@ -1538,6 +1583,51 @@ textarea.input {
 
 .table tr.is-cancelled td {
   color: var(--ink-muted);
+}
+
+/* On a phone each row of a .table--stack becomes a card of labelled lines. */
+@media (max-width: 639px) {
+  .table--stack thead {
+    display: none;
+  }
+
+  .table--stack,
+  .table--stack tbody,
+  .table--stack tr,
+  .table--stack td {
+    display: block;
+  }
+
+  .table--stack tr {
+    padding: var(--space-3) var(--space-4);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .table--stack tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .table--stack td {
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr);
+    align-items: baseline;
+    gap: var(--space-3);
+    padding: var(--space-1) 0;
+    border-bottom: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .table--stack td > * {
+    justify-self: start;
+  }
+
+  .table--stack td::before {
+    content: attr(data-label);
+    color: var(--ink-muted);
+    font: var(--text-xs);
+    line-height: inherit;
+  }
 }
 
 .status {
@@ -1815,7 +1905,7 @@ textarea.input {
     background-color: #fff;
   }
 
-  .job__phone,
+  .job__link,
   a {
     color: #000;
     text-decoration: none;
@@ -1879,6 +1969,26 @@ textarea.input {
 
 .confirmation--error h1 .icon {
   color: var(--ink-muted);
+}
+
+.contact-lines {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.contact-lines li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.contact-lines a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
 }
 
 .empty-state {

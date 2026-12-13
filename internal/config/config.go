@@ -63,6 +63,8 @@ const (
 // Business holds the [business] table from config.toml.
 type Business struct {
 	Name       string
+	Phone      string // optional; shown when a visitor needs another way to reach the owner
+	Email      string // optional; likewise
 	TimeZone   string
 	TimeFormat string // "12h" (default) or "24h"
 	Location   *time.Location
@@ -99,6 +101,7 @@ type Window struct {
 type EventType struct {
 	Slug          string
 	Name          string
+	Description   string // optional sentence or two shown to visitors
 	Kind          string // "exact" or "window"
 	Length        time.Duration
 	Step          time.Duration // exact only; defaults to Length

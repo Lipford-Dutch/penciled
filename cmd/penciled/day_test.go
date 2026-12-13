@@ -22,7 +22,7 @@ func TestCLIServiceVisitAndDay(t *testing.T) {
 	t.Setenv("PENCILED_DATA", dir)
 	visit := func(want int, start, postal string) string {
 		code, out, errs := call(t, "book", "service-visit", start, "--name", "V", "--email", "v@example.com",
-			"--street", "1 Main St", "--city", "Town", "--postal", postal, fixedNow)
+			"--phone", "555 123 4567", "--street", "1 Main St", "--city", "Town", "--postal", postal, fixedNow)
 		if code != want {
 			t.Fatalf("book %s %s: exit %d, want %d: %s", start, postal, code, want, errs)
 		}
