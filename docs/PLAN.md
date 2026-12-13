@@ -88,7 +88,7 @@ than all of them. The decision on 2026-11-28 was to lead with it.
 | 13c | Day sheet: the day's jobs in order with windows, phone numbers, addresses and notes, on a page and from the CLI | v1 | M6 | |
 | 13d | Drive time from a self-hosted routing engine; several crews | Later | | |
 | 14 | Several people: round-robin and collective availability | Later | | |
-| 15 | MCP server so an agent can read slots and book | Later | | |
+| 15 | MCP server so an agent can read slots and book | Later | v1.1.0 | #40. Slice 1 done: `pen_v1_` scoped tokens (`penciled tokens`), REST `/api/v1` (types, slots, bookings, day sheet), OpenAPI 3.1, problem+json; see `docs/api.md`. MCP, webhooks and discovery to follow |
 | 16 | Embeddable widget for another site | Later | | |
 | 17 | Web admin for the owner: sign-in, event types, business and service-area settings, calendars, mail, bookings, day sheet, first-run setup | v1 | M7 | It writes the same files the CLI reads, so files stay the source of truth |
 | 17a | Several staff accounts and roles | Later | | |
@@ -109,6 +109,7 @@ internal/calendar/   ICS feed reader, Google Calendar client
 internal/mail/       SMTP sending, .ics generation
 internal/web/        HTTP handlers and templates for the public pages
 internal/admin/      the owner's pages; edits go through internal/config to the files
+internal/api/        the owner's REST API at /api/v1: pen_v1_ bearer tokens, scopes, problem+json
 testdata/data/       fixture data folder: config.toml and types/*.toml
 testdata/golden/     expected --json output of read commands
 ```
@@ -120,7 +121,7 @@ Rules:
   `internal/store/migrations/NNNN_name.sql` files, applied in name order, each in
   its own transaction, and recorded by name in `schema_migrations`. 0002 is
   bookings, 0004 calendar, 0005 mail, 0006 service, 0007 admin, 0008 source
-  origin, 0009 outbox and limits, 0010 booking phone, 0011 who changed a booking.
+  origin, 0009 outbox and limits, 0010 booking phone, 0011 who changed a booking, 0012 API tokens.
 - `internal/booking` is the only way to change bookings; the CLI and the web pages
   call it. `Book` and `Reschedule` run in one `BEGIN IMMEDIATE` transaction that
   reloads the bookings, asks `slots.Open` whether the start is still offered and

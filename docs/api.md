@@ -1,0 +1,135 @@
+# The owner's API (`/api/v1`)
+
+penciled serves a small REST API next to the booking pages, so a script or
+an AI agent can read your event types, open slots, bookings and day sheet,
+and book, move or cancel appointments for you. It is the first slice of
+v1.1.0 (issue #40); MCP, webhooks, discovery files and an admin page for
+tokens come later.
+
+The API runs inside `penciled serve` at `/api/v1/`. It needs no extra
+setting and calls no outside service.
+
+## Tokens
+
+Every request carries an API token:
+
+```
+Authorization: Bearer pen_v1_...
+```
+
+Make one on the server with the CLI:
+
+```bash
+penciled tokens create --name "laptop agent"                  # read only (the default)
+penciled tokens create --name "booking bot" --scope read,book
+penciled tokens create --name "my scripts" --scope admin --json
+```
+
+The token is printed once. penciled keeps only its SHA-256 hash, so a lost
+token cannot be shown again: revoke it and make another.
+
+```bash
+penciled tokens list            # id, active or revoked, hint, scopes, last used, name
+penciled tokens revoke 2        # stops working at once
+```
+
+### Scopes
+
+| Scope | Allows |
+|---|---|
+| `read` | Event types, open slots, bookings (with visitors' names, email, phone and address) and the day sheet |
+| `book` | Create, reschedule and cancel bookings. It does not include `read`: give `read,book` to an agent that should look before it books |
+| `admin` | Everything, including what later versions add for settings |
+
+Give each agent its own token with the fewest scopes it needs, so you can
+see when each was last used and revoke one without breaking the others.
+
+### What a token is not
+
+- It is not your admin password, and the admin's sign-in cookie does not
+  open the API. The API never looks at cookies, so a page in your browser
+  cannot use it on your behalf.
+- It never sees a visitor's cancel or reschedule link. Those secret
+  `/b/<token>` links stay with the visitor; API responses leave them out.
+- Changes made with a token count as the owner's (`changed_by: owner`), as
+  in the CLI: owner limits on visitors (bookings per email, reschedule cap)
+  do not apply.
+
+## Endpoints
+
+The full description, with every field, is the OpenAPI 3.1 document at
+`GET /api/v1/openapi.json` (it needs a token too).
+
+| Method and path | Scope | What it does |
+|---|---|---|
+| `GET /api/v1/token` | any | The calling token's name and scopes |
+| `GET /api/v1/openapi.json` | any | The OpenAPI 3.1 document |
+| `GET /api/v1/types` | read | Every event type |
+| `GET /api/v1/types/{slug}` | read | One event type |
+| `GET /api/v1/types/{slug}/slots?from=&to=&postal_code=` | read | Open slots on the local days `from` to `to` (YYYY-MM-DD in the type's zone; default today and a week on; at most 62 days). For a visit, `postal_code` checks the service area and uses the travel table |
+| `GET /api/v1/bookings?status=upcoming\|all` | read | Upcoming confirmed bookings, or every booking |
+| `GET /api/v1/bookings/{id}` | read | One booking |
+| `POST /api/v1/bookings` | book | Book an open slot (201) |
+| `POST /api/v1/bookings/{id}/reschedule` | book | Move to another open slot: `{"start": "..."}` |
+| `POST /api/v1/bookings/{id}/cancel` | book | Cancel; cancelling again answers the same booking |
+| `GET /api/v1/day?date=` | read | The day sheet: jobs in order with travel |
+
+Times are RFC 3339 and come back in UTC. Bodies are JSON; an unknown field
+is an error, so a misspelt name is not silently dropped.
+
+### Booking
+
+```bash
+curl -s -H "Authorization: Bearer $PENCILED_TOKEN" \
+  "https://book.example.com/api/v1/types/intro-call/slots?from=2027-03-12&to=2027-03-12"
+
+curl -s -X POST -H "Authorization: Bearer $PENCILED_TOKEN" \
+  -H "Content-Type: application/json" -H "Idempotency-Key: 7f9c2a" \
+  --data '{"event_type":"intro-call","start":"2027-03-12T14:00:00Z",
+           "name":"Ann Avery","email":"ann@example.com"}' \
+  https://book.example.com/api/v1/bookings
+```
+
+`start` must be one of the starts the slots call lists. A visit type
+(`needs_address: true`) also needs `phone`, `street`, `city` and
+`postal_code`. Booking takes the same single transaction as the booking page,
+so two requests for the last place cannot both win. Mail and calendar
+write-back follow as for any booking.
+
+**Idempotency-Key.** Send any string (up to 255 characters) that is unique
+to the booking you mean to make. If the connection drops and you send the
+same request again with the same key from the same token, you get the first
+booking back and nothing more is booked. Keys from different tokens never
+match each other.
+
+## Errors
+
+Errors are [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)
+`application/problem+json`. Act on `code`; `detail` is for people.
+
+```json
+{"type":"about:blank","title":"Conflict","status":409,
+ "detail":"that start is not an open slot (any more)","code":"slot_taken"}
+```
+
+| Status | `code` | Meaning |
+|---|---|---|
+| 400 | `bad_request` | The body is not one JSON object, has an unknown field, or is over 64 KiB |
+| 401 | `unauthorized` | No token, or not a valid, unrevoked one |
+| 403 | `insufficient_scope` | The token lacks the scope (named in `detail` and `WWW-Authenticate`) |
+| 404 | `not_found` | No such event type, booking or endpoint |
+| 405 | `method_not_allowed` | The path exists for other methods (see `Allow`) |
+| 409 | `slot_taken` | The start is not an open slot (any more) |
+| 409 | `booking_ended` | The booking has already ended |
+| 415 | `bad_request` | The body is not `application/json` |
+| 422 | `invalid_field` | A field is missing or wrong; `field` names it |
+| 422 | `outside_area` | A visit's postal code is outside your service area; `detail` is your message |
+| 503 | `unavailable` | A calendar has never been read, so nothing can be offered or booked (as on the booking page) |
+| 500 | `internal` | Something failed on the server; the cause is in penciled's log |
+
+## Running it on the internet
+
+The API is only as private as its tokens. Serve penciled over HTTPS (see
+[install.md](install.md)) so tokens and visitors' details are never sent in
+the clear, and keep tokens out of shared files and chat logs. Responses are
+sent with `Cache-Control: no-store`.

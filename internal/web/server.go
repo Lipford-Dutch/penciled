@@ -33,6 +33,7 @@ type Server struct {
 	assets  *assets
 	mux     *http.ServeMux
 	admin   http.Handler
+	api     http.Handler
 	limiter *publicLimiter
 
 	healthMu     sync.RWMutex
@@ -87,14 +88,21 @@ func (s *Server) MountAdmin(h http.Handler) {
 	s.admin = h
 }
 
+// MountAPI attaches the owner's REST API handler at /api/v1/.
+func (s *Server) MountAPI(h http.Handler) {
+	s.api = h
+}
+
 // ServeHTTP applies security headers, logs one redacted line per request, and
-// dispatches to the admin handler or the public route mux.
+// dispatches to the admin handler, the API handler or the public route mux.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	start := time.Now()
 	setSecurityHeaders(w, r.URL.Path)
 	rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
 	if s.admin != nil && (r.URL.Path == "/admin" || strings.HasPrefix(r.URL.Path, "/admin/")) {
 		s.admin.ServeHTTP(rec, r)
+	} else if s.api != nil && (r.URL.Path == "/api/v1" || strings.HasPrefix(r.URL.Path, "/api/v1/")) {
+		s.api.ServeHTTP(rec, r)
 	} else {
 		s.mux.ServeHTTP(rec, r)
 	}

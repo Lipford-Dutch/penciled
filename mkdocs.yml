@@ -91,6 +91,7 @@ nav:
       - Google Calendar: google-calendar.md
   - Reference:
       - Settings: config.md
+      - API: api.md
       - Operations: operations.md
       - Design: DESIGN.md
       - License: reference/license.md
