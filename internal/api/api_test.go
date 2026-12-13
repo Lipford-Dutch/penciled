@@ -533,3 +533,35 @@ func TestOpenAPIMatchesRoutes(t *testing.T) {
 		t.Errorf("%s is documented but not served", key)
 	}
 }
+
+// TestOpenAPIDeclaresBodyResponses: endpoints that read a JSON body declare
+// 415, and createBooking's 201 declares the Location header it sends.
+func TestOpenAPIDeclaresBodyResponses(t *testing.T) {
+	var doc struct {
+		Paths map[string]map[string]json.RawMessage `json:"paths"`
+	}
+	if err := json.Unmarshal(openAPIDoc, &doc); err != nil {
+		t.Fatal(err)
+	}
+	type operation struct {
+		Responses map[string]struct {
+			Headers map[string]json.RawMessage `json:"headers"`
+		} `json:"responses"`
+	}
+	post := func(path string) operation {
+		t.Helper()
+		var op operation
+		if err := json.Unmarshal(doc.Paths[path]["post"], &op); err != nil {
+			t.Fatalf("POST %s: %v", path, err)
+		}
+		return op
+	}
+	for _, path := range []string{"/api/v1/bookings", "/api/v1/bookings/{id}/reschedule"} {
+		if _, ok := post(path).Responses["415"]; !ok {
+			t.Errorf("POST %s does not declare 415", path)
+		}
+	}
+	if _, ok := post("/api/v1/bookings").Responses["201"].Headers["Location"]; !ok {
+		t.Error("createBooking 201 does not declare the Location header")
+	}
+}

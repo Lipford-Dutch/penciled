@@ -323,6 +323,14 @@
                   "$ref": "#/components/schemas/Booking"
                 }
               }
+            },
+            "headers": {
+              "Location": {
+                "description": "The new booking's URL, /api/v1/bookings/{id}",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "401": {
@@ -339,6 +347,9 @@
           },
           "409": {
             "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
           },
           "422": {
             "$ref": "#/components/responses/Unprocessable"
@@ -514,6 +525,9 @@
           "409": {
             "$ref": "#/components/responses/Conflict"
           },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
           "422": {
             "$ref": "#/components/responses/Unprocessable"
           },
@@ -643,6 +657,16 @@
       },
       "Conflict": {
         "description": "slot_taken or booking_ended",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "UnsupportedMediaType": {
+        "description": "The body is not application/json (code bad_request)",
         "content": {
           "application/problem+json": {
             "schema": {

@@ -190,3 +190,38 @@ func TestZoneOptionsFullIANAList(t *testing.T) {
 		}
 	}
 }
+
+// TestBookingFormCannotReplayAPIKey: form keys are namespaced, so a visitor
+// who submits an API booking's stored idempotency key gets no replay and
+// never the API booking's secret /b/<token> page.
+func TestBookingFormCannotReplayAPIKey(t *testing.T) {
+	env := newTestEnv(t)
+	const start = "2027-03-17T13:00:00Z"
+	const apiKey = "api:0123456789abcdef"
+	at, _ := time.Parse(time.RFC3339, start)
+	b, err := env.svc.Book(context.Background(), booking.Request{
+		Type: "intro-call", Start: at, Name: "Api Agent", Email: "agent@example.com", IdempotencyKey: apiKey,
+	}, fixedNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	form := url.Values{
+		"start": {start}, "tz": {"America/New_York"}, "name": {"Mallory"},
+		"email": {"mallory@example.com"}, "idempotency_key": {apiKey},
+	}
+	rec := env.postForm("/intro-call", form)
+	if rec.Code == http.StatusSeeOther {
+		t.Fatalf("form replayed the API booking: Location %q", rec.Header().Get("Location"))
+	}
+	body := rec.Body.String() + rec.Header().Get("Location")
+	if strings.Contains(body, b.RescheduleToken) || strings.Contains(body, b.CancelToken) {
+		t.Fatal("response carries the API booking's token")
+	}
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("status %d, want 409 (the slot is taken)", rec.Code)
+	}
+	list, _ := env.svc.List(context.Background(), booking.Filter{IncludeCancelled: true})
+	if len(list) != 1 {
+		t.Fatalf("%d bookings, want 1", len(list))
+	}
+}
