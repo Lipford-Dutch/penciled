@@ -34,6 +34,17 @@ func newIdempotencyKey() string {
 	return base64.RawURLEncoding.EncodeToString(buf)
 }
 
+// webIdempotencyKey namespaces a booking form's idempotency key. The form
+// field is visitor-controlled and the keys share one table with the API's
+// ("api:..."), so without the prefix a visitor who could compute an API key
+// would replay that booking and be redirected to its secret /b/<token> page.
+func webIdempotencyKey(key string) string {
+	if key == "" {
+		return ""
+	}
+	return "web:" + key
+}
+
 type pickerPageData struct {
 	Title        string
 	BusinessName string
@@ -172,7 +183,7 @@ func (s *Server) handleEventTypePost(w http.ResponseWriter, r *http.Request) {
 		Street:              fv.Street,
 		City:                fv.City,
 		PostalCode:          fv.PostalCode,
-		IdempotencyKey:      fv.IdempotencyKey,
+		IdempotencyKey:      webIdempotencyKey(fv.IdempotencyKey),
 		MaxUpcomingPerEmail: cfg.Server.MaxUpcomingPerEmail,
 	}, now)
 	if err != nil {

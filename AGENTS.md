@@ -58,6 +58,8 @@ go install honnef.co/go/tools/cmd/staticcheck@2026.2.2   # the version CI pins
 ./penciled day 2027-03-12 --json  # the day sheet
 ./penciled admin password         # set or reset the owner password and sign out all sessions
 ./penciled healthcheck            # GET /healthz of the running server; exit 0 or 1
+./penciled tokens create --name agent --scope read,book --json   # pen_v1_ token for /api/v1 (shown once)
+./penciled tokens list            # tokens revoke <id> stops one at once
 bash scripts/build-release.sh v1.2.3 dist   # release archives and checksums.txt
 bash scripts/notices.sh           # regenerate THIRD_PARTY_NOTICES.md after a dependency change
 docker build -t penciled . && docker run --rm penciled version
@@ -68,6 +70,7 @@ docker build -t penciled . && docker run --rm penciled version
 - `docs/install.md` — owner's install guide (release, Docker, systemd, proxy, backup); `docs/README.md` indexes the docs.
 - `docs/PLAN.md` — goal, feature matrix, architecture, contract, milestones, open decisions.
 - `docs/config.md` — reference for `config.toml` and `types/<slug>.toml`.
+- `docs/api.md` — the owner's REST API at `/api/v1` (v1.1.0, #40): tokens, scopes, endpoints, errors.
 - `docs/operations.md` — what `serve` does with calendars, and the `/healthz` contract.
 - `docs/admin.md` — owner's guide to the web admin, setup, sessions and secrets.
 - `docs/service-business.md` — owner's walk-through of visits, service area, travel and the day sheet.
@@ -96,6 +99,10 @@ docker build -t penciled . && docker run --rm penciled version
   blocks every slot. Never open times because a calendar is unreachable. A
   feed whose URL changed (or that was removed and re-added under the same
   name) has never synced: `calendar_sources.origin` records what was read.
+- `/api/v1` (`internal/api`) authenticates only by `Authorization: Bearer pen_v1_...`,
+  never cookies, and never returns a booking's cancel or reschedule token. A
+  new route goes in `Handler.table()` and in `internal/api/openapi.json` with
+  its `x-penciled-scope`; a test fails when they differ.
 - Google shows an event description as HTML: escape anything a visitor typed
   before it goes there (`internal/calendar/writer.go`).
 - Tests never contact Google or a real feed: `internal/testutil/fakeics` and

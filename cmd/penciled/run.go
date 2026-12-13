@@ -42,6 +42,10 @@ commands:
   day [<date>] [--json]       the day sheet: jobs in order with windows, addresses
                               and travel
   admin password              set or reset the owner password and sign out all sessions
+  tokens create --name <n> [--scope read,book,admin] [--json]
+                              make an API token for /api/v1 (shown once; default scope read)
+  tokens list [--json]        list API tokens (never the tokens themselves)
+  tokens revoke <id> [--json] revoke an API token at once
   check                       validate config, event types, calendar and SMTP settings
   healthcheck [--url <url>]   GET /healthz of the running server; exit 0 when it answers 200
   version                     print the version
@@ -51,7 +55,8 @@ global flags:
   --data <dir>                data folder (env PENCILED_DATA)
   --json                      machine-readable output on read commands
   --now <RFC3339>             pin the clock (testing aid; slots, book, bookings,
-                              cancel, reschedule, serve, sync, check, day)
+                              cancel, reschedule, serve, sync, check, day,
+                              tokens)
 `
 
 // planned lists the commands that later milestones implement.
@@ -121,6 +126,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return cmdDay(gf, rest, stdout, stderr)
 	case cmd == "admin":
 		return cmdAdmin(gf, rest, stdout, stderr)
+	case cmd == "tokens":
+		return cmdTokens(gf, rest, stdout, stderr)
 	case cmd == "healthcheck":
 		return cmdHealthcheck(gf, rest, stdout, stderr)
 	case planned[cmd]:

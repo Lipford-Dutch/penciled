@@ -325,6 +325,60 @@ curl -sf "$web_url$loc" | grep -q 'Booking cancelled' || {
   exit 1
 }
 
+# Live API check: no token is 401; a read,book token books over /api/v1,
+# a second book is 409 problem+json, and a read token cannot book.
+api_code="$(curl -s -o /dev/null -w '%{http_code}' "$web_url/api/v1/types")"
+if [ "$api_code" != "401" ]; then
+  echo "accept: GET /api/v1/types without a token status=$api_code, want 401" >&2
+  exit 1
+fi
+api_tok="$("$bin" tokens create --data "$web_data" --name accept --scope read,book --json | sed -n 's/.*"token": "\(pen_v1_[a-z2-7]*\)".*/\1/p')"
+read_tok="$("$bin" tokens create --data "$web_data" --name accept-read --json | sed -n 's/.*"token": "\(pen_v1_[a-z2-7]*\)".*/\1/p')"
+if [ -z "$api_tok" ] || [ -z "$read_tok" ]; then
+  echo "accept: tokens create --json printed no token" >&2
+  exit 1
+fi
+curl -sf -H "Authorization: Bearer $api_tok" "$web_url/api/v1/types/intro-call/slots?from=2027-03-17&to=2027-03-17" |
+  grep -q "\"start\": \"$WS\"" || {
+  echo "accept: GET /api/v1/types/intro-call/slots missing $WS" >&2
+  exit 1
+}
+api_body="{\"event_type\":\"intro-call\",\"start\":\"$WS\",\"name\":\"Api Agent\",\"email\":\"agent@example.com\"}"
+api_book() {
+  curl -s -o "$scratch/api.out" -w '%{http_code}' -H "Authorization: Bearer $1" \
+    -H "Content-Type: application/json" -H "Idempotency-Key: $2" --data "$api_body" "$web_url/api/v1/bookings"
+}
+api_code="$(api_book "$read_tok" k0)"
+if [ "$api_code" != "403" ]; then
+  echo "accept: POST /api/v1/bookings with a read token status=$api_code, want 403" >&2
+  exit 1
+fi
+api_code="$(api_book "$api_tok" k1)"
+if [ "$api_code" != "201" ]; then
+  echo "accept: POST /api/v1/bookings status=$api_code, want 201" >&2
+  cat "$scratch/api.out" >&2
+  exit 1
+fi
+if grep -q 'token' "$scratch/api.out"; then
+  echo "accept: API booking response carries a token" >&2
+  exit 1
+fi
+api_code="$(api_book "$api_tok" k1)"
+if [ "$api_code" != "201" ]; then
+  echo "accept: replayed POST /api/v1/bookings status=$api_code, want 201" >&2
+  exit 1
+fi
+api_code="$(api_book "$api_tok" k2)"
+if [ "$api_code" != "409" ] || ! grep -q '"slot_taken"' "$scratch/api.out"; then
+  echo "accept: second POST /api/v1/bookings status=$api_code, want 409 slot_taken" >&2
+  cat "$scratch/api.out" >&2
+  exit 1
+fi
+"$bin" bookings --data "$web_data" "$now" --json | grep -q '"name": "Api Agent"' || {
+  echo "accept: API booking not found in penciled bookings --json" >&2
+  exit 1
+}
+
 kill "$web_pid" 2>/dev/null || true
 wait "$web_pid" 2>/dev/null || true
 web_pid=""
