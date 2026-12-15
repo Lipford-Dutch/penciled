@@ -1,8 +1,8 @@
 name: Release
 
 # A pushed tag v* runs the acceptance on Linux and macOS, builds the release
-# archives with scripts/build-release.sh and creates a DRAFT GitHub release
-# with them; a maintainer reviews and publishes it.
+# archives with scripts/build-release.sh and attaches them to the published
+# GitHub release for that tag (creating it if it does not already exist).
 #
 # Run by hand (Actions > Release > Run workflow) it is a dry run: the same
 # acceptance and build, with the archives uploaded as workflow artifacts and
@@ -47,7 +47,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
-      contents: write # only used by the draft release step, on a tag
+      contents: write # only used by the release publish step, on a tag
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -75,11 +75,14 @@ jobs:
           name: penciled-${{ steps.version.outputs.version }}
           path: dist/
           if-no-files-found: error
-      - name: Create draft release
+      - name: Publish release assets
         if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          gh release create "$TAG" dist/*.tar.gz dist/checksums.txt \
-            --draft --verify-tag --generate-notes --title "penciled $TAG"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --verify-tag --generate-notes --title "penciled $TAG" \
+              || gh release view "$TAG" >/dev/null
+          fi
+          gh release upload "$TAG" dist/*.tar.gz dist/checksums.txt --clobber
