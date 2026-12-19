@@ -1,23 +1,23 @@
-# The owner's API (`/api/v1`)
+# The owner's API, MCP & Agent Discovery
 
-penciled serves a small REST API next to the booking pages, so a script or
-an AI agent can read your event types, open slots, bookings and day sheet,
-and book, move or cancel appointments for you. It is the first slice of
-v1.1.0 (issue #40); MCP, webhooks, discovery files and an admin page for
-tokens come later.
-
-The API runs inside `penciled serve` at `/api/v1/`. It needs no extra
-setting and calls no outside service.
+penciled serves a scoped REST API (`/api/v1/`), a Model Context Protocol (MCP)
+server (`POST /mcp` over Streamable HTTP and `penciled mcp` over local stdio),
+and opt-out zero-PII discovery files (`/llms.txt`, `/.well-known/penciled.json`,
+plus bearer-authenticated `/api/skill.md`). Every transport runs directly over
+the shared `internal/ops` layer inside `penciled serve`, needs no extra
+service, and enforces identical scopes, validation, idempotency, and
+service-area rules.
 
 ## Tokens
 
-Every request carries an API token:
+Every remote request carries a scoped `pen_v1_` bearer token:
 
 ```
 Authorization: Bearer pen_v1_...
 ```
 
-Make one on the server with the CLI:
+Create and manage tokens in the web admin at `/admin/tokens` or on the server
+with the CLI:
 
 ```bash
 penciled tokens create --name "laptop agent"                  # read only (the default)
@@ -126,6 +126,34 @@ Errors are [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)
 | 422 | `outside_area` | A visit's postal code is outside your service area; `detail` is your message |
 | 503 | `unavailable` | A calendar has never been read, so nothing can be offered or booked (as on the booking page) |
 | 500 | `internal` | Something failed on the server; the cause is in penciled's log |
+
+## Agent discovery & onboarding
+
+- `GET /llms.txt` (`text/plain`) and `GET /.well-known/penciled.json` (`application/json`)
+  are public, **zero-PII** discovery endpoints describing penciled's endpoints,
+  auth scheme, scopes, and MCP transport. They never include business contact
+  info, customer names, bookings, or tokens. Set `agent_discovery = false`
+  under `[server]` in `config.toml` or `PENCILED_AGENT_DISCOVERY=false` to
+  disable both (returns `404`).
+- `GET /api/skill.md` (`text/markdown`, `Cache-Control: no-store`) requires a
+  valid `Authorization: Bearer pen_v1_...` token (never cookies) and returns
+  copy-paste MCP setup instructions for Claude Code, Codex, Antigravity,
+  Cursor, and generic MCP clients.
+
+## MCP server (`POST /mcp` & `penciled mcp`)
+
+penciled implements MCP over both **Streamable HTTP** (`POST /mcp` with
+`Authorization: Bearer pen_v1_...`) and **local stdio** (`penciled mcp [--scope read,book,admin]`):
+
+- **Tools** (1:1 parity with `/api/v1`, with MCP `readOnlyHint`,
+  `destructiveHint`, `idempotentHint`, and `openWorldHint: false` annotations):
+  `get_token`, `list_event_types`, `get_event_type`, `list_slots`,
+  `list_bookings`, `get_booking`, `get_day_sheet`, `create_booking` (with
+  `idempotency_key`), `reschedule_booking`, and `cancel_booking`.
+- **Resources** (read-only, require `read` scope): `penciled://types`,
+  `penciled://day/today` (and `penciled://day/{date}`), and
+  `penciled://bookings/upcoming`.
+- **Prompts**: `daily_briefing`, `book_appointment`, and `reschedule_or_cancel`.
 
 ## Running it on the internet
 

@@ -29,6 +29,7 @@ type rawServer struct {
 	MaxBookingsPerIP         *int     `toml:"max_bookings_per_ip"`
 	MaxUpcomingPerEmail      *int     `toml:"max_upcoming_per_email"`
 	MaxReschedulesPerBooking *int     `toml:"max_reschedules_per_booking"`
+	AgentDiscovery           *bool    `toml:"agent_discovery"`
 }
 
 type rawBusiness struct {

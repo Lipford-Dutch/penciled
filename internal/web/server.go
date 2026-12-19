@@ -34,6 +34,7 @@ type Server struct {
 	mux     *http.ServeMux
 	admin   http.Handler
 	api     http.Handler
+	mcp     http.Handler
 	limiter *publicLimiter
 
 	healthMu     sync.RWMutex
@@ -73,6 +74,8 @@ func (s *Server) now() time.Time {
 func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /{$}", s.handleIndex)
 	s.mux.HandleFunc("GET /healthz", s.handleHealthz)
+	s.mux.HandleFunc("GET /llms.txt", s.handleLLMsTxt)
+	s.mux.HandleFunc("GET /.well-known/penciled.json", s.handleWellKnown)
 	s.mux.Handle("GET /static/", s.staticHandler())
 	s.mux.HandleFunc("GET /b/{token}", s.handleBookingGet)
 	s.mux.HandleFunc("GET /b/{token}/booking.ics", s.handleBookingICS)
@@ -88,21 +91,29 @@ func (s *Server) MountAdmin(h http.Handler) {
 	s.admin = h
 }
 
-// MountAPI attaches the owner's REST API handler at /api/v1/.
+// MountAPI attaches the owner's REST API handler at /api/v1/ and /api/skill.md.
 func (s *Server) MountAPI(h http.Handler) {
 	s.api = h
 }
 
+// MountMCP attaches the Streamable HTTP MCP handler at /mcp.
+func (s *Server) MountMCP(h http.Handler) {
+	s.mcp = h
+}
+
 // ServeHTTP applies security headers, logs one redacted line per request, and
-// dispatches to the admin handler, the API handler or the public route mux.
+// dispatches to the admin handler, the API handler, the MCP handler or the
+// public route mux.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	start := time.Now()
 	setSecurityHeaders(w, r.URL.Path)
 	rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
 	if s.admin != nil && (r.URL.Path == "/admin" || strings.HasPrefix(r.URL.Path, "/admin/")) {
 		s.admin.ServeHTTP(rec, r)
-	} else if s.api != nil && (r.URL.Path == "/api/v1" || strings.HasPrefix(r.URL.Path, "/api/v1/")) {
+	} else if s.api != nil && (r.URL.Path == "/api/skill.md" || r.URL.Path == "/api/v1" || strings.HasPrefix(r.URL.Path, "/api/v1/")) {
 		s.api.ServeHTTP(rec, r)
+	} else if s.mcp != nil && (r.URL.Path == "/mcp" || strings.HasPrefix(r.URL.Path, "/mcp/")) {
+		s.mcp.ServeHTTP(rec, r)
 	} else {
 		s.mux.ServeHTTP(rec, r)
 	}

@@ -48,6 +48,8 @@ commands:
                               make an API token for /api/v1 (shown once; default scope read)
   tokens list [--json]        list API tokens (never the tokens themselves)
   tokens revoke <id> [--json] revoke an API token at once
+  mcp [--scope read,book,admin]
+                              run the local stdio MCP server over stdin/stdout
   outbound status [--json]    show instance identity and outbound pause state
   outbound pause [--reason <t>] [--json]
                               pause outbound calendar writes and emails
@@ -134,6 +136,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return cmdAdmin(gf, rest, stdout, stderr)
 	case cmd == "tokens":
 		return cmdTokens(gf, rest, stdout, stderr)
+	case cmd == "mcp":
+		return cmdMCP(gf, rest, stdout, stderr)
 	case cmd == "outbound":
 		return cmdOutbound(gf, rest, stdout, stderr)
 	case cmd == "healthcheck":

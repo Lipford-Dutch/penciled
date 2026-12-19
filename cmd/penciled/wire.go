@@ -12,6 +12,7 @@ import (
 	"github.com/Lipford-Dutch/penciled/internal/calendar"
 	"github.com/Lipford-Dutch/penciled/internal/config"
 	"github.com/Lipford-Dutch/penciled/internal/mail"
+	"github.com/Lipford-Dutch/penciled/internal/mcp"
 	"github.com/Lipford-Dutch/penciled/internal/store"
 	"github.com/Lipford-Dutch/penciled/internal/web"
 )
@@ -58,7 +59,8 @@ func newWebServer(svc *booking.Service, opts web.Options, triggerSync func()) (*
 		return nil, nil, err
 	}
 	srv.MountAdmin(adm)
-	srv.MountAPI(api.New(svc, api.Options{Now: opts.Now, Logf: opts.Logf})) // /api/v1, bearer tokens only
-	registerCalendarChecks(srv, svc, opts.Now)                              // calendar sources and write-back
+	srv.MountAPI(api.New(svc, api.Options{Now: opts.Now, Logf: opts.Logf}))                   // /api/v1 & /api/skill.md, bearer tokens only
+	srv.MountMCP(mcp.New(svc, mcp.Options{Now: opts.Now, Logf: opts.Logf, Version: version})) // /mcp, bearer tokens only
+	registerCalendarChecks(srv, svc, opts.Now)                                                // calendar sources and write-back
 	return srv, adm, nil
 }

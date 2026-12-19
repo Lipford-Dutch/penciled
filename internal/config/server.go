@@ -24,6 +24,7 @@ const (
 	EnvAddr           = "PENCILED_ADDR"
 	EnvBaseURL        = "PENCILED_BASE_URL"
 	EnvTrustedProxies = "PENCILED_TRUSTED_PROXIES"
+	EnvAgentDiscovery = "PENCILED_AGENT_DISCOVERY"
 )
 
 // parseServer validates [server], applies the PENCILED_ADDR and
@@ -98,7 +99,34 @@ func parseServer(rel string, raw rawServer) (Server, []FieldError) {
 			s.MaxReschedulesPerBooking = *raw.MaxReschedulesPerBooking
 		}
 	}
+	s.AgentDiscovery = true
+	if raw.AgentDiscovery != nil {
+		v := *raw.AgentDiscovery
+		s.fileAgentDiscovery = &v
+		s.hasAgentDiscovery = true
+		s.AgentDiscovery = v
+	}
+	if env := strings.TrimSpace(os.Getenv(EnvAgentDiscovery)); env != "" {
+		s.envAgentDiscovery = true
+		switch strings.ToLower(env) {
+		case "1", "true", "yes", "on":
+			s.AgentDiscovery = true
+		case "0", "false", "no", "off":
+			s.AgentDiscovery = false
+		default:
+			errs = append(errs, FieldError{File: "environment", Key: EnvAgentDiscovery, Msg: `must be true or false`})
+		}
+	}
 	return s, errs
+}
+
+// SetAgentDiscovery sets whether public zero-PII agent discovery endpoints
+// (/llms.txt and /.well-known/penciled.json) are served, and marks the value
+// to be written to config.toml when it differs from the default (true).
+func (s *Server) SetAgentDiscovery(enabled bool) {
+	s.hasAgentDiscovery = s.hasAgentDiscovery || !enabled
+	s.AgentDiscovery = enabled
+	s.envAgentDiscovery = false
 }
 
 // SetLimits sets the public booking limits (0 turns one off) so that saving

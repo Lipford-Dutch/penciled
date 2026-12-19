@@ -42,6 +42,8 @@ var reservedSlugs = map[string]bool{
 	"static":  true,
 	"healthz": true,
 	"admin":   true,
+	"api":     true,
+	"mcp":     true,
 }
 
 func isReservedSlug(s string) bool {
