@@ -175,6 +175,8 @@ func (h *Handler) handleCalDAVRemovePost(w http.ResponseWriter, r *http.Request)
 		}
 		next.Calendar.CalDAV = append(next.Calendar.CalDAV, c)
 	}
+	next.Crews = append([]config.Crew(nil), cfg.Crews...)
+	stripRemovedCalendar(&next, "caldav:"+name)
 	if err := h.saveCalendarsConfig(w, r, &next, fh); err != nil {
 		return
 	}

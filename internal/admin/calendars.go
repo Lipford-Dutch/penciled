@@ -260,6 +260,8 @@ func (h *Handler) handleICSRemovePost(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	next.Calendar.ICS = kept
+	next.Crews = append([]config.Crew(nil), cfg.Crews...)
+	stripRemovedCalendar(&next, "ics:"+name)
 	if err := h.saveCalendarsConfig(w, r, &next, fh); err != nil {
 		return
 	}
@@ -331,6 +333,12 @@ func (h *Handler) handleGoogleRemovePost(w http.ResponseWriter, r *http.Request)
 	fh := r.FormValue("file_hash")
 	next := *cfg
 	next.Calendar.Google = nil
+	next.Crews = append([]config.Crew(nil), cfg.Crews...)
+	if cfg.Calendar.Google != nil {
+		for _, id := range cfg.Calendar.Google.Busy {
+			stripRemovedCalendar(&next, "google:"+id)
+		}
+	}
 	if err := h.saveCalendarsConfig(w, r, &next, fh); err != nil {
 		return
 	}

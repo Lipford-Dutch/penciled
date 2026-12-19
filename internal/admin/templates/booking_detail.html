@@ -31,6 +31,12 @@
       <dt>Event type</dt>
       <dd>{{.EventName}} (<span class="mono">{{.Booking.EventType}}</span>)</dd>
     </div>
+    {{if .ShowCrew}}
+    <div class="detail-row">
+      <dt>Crew</dt>
+      <dd>{{if .CrewName}}{{.CrewName}} (<span class="mono">{{.Booking.CrewSlug}}</span>){{else}}<span class="muted">Unassigned</span>{{end}}</dd>
+    </div>
+    {{end}}
     <div class="detail-row">
       <dt>When</dt>
       <dd>{{.DateLabel}} · {{.WhenLabel}} ({{.TimeZone}})</dd>
@@ -68,6 +74,38 @@
 </section>
 {{end}}
 
+{{if .IsConfirmed}}
+<section class="admin-card">
+  <h2>Job status</h2>
+  <p class="hint">Let the customer know when you head out or mark the job complete.{{if .MailOn}} Sends a short email to {{.Booking.Email}}{{if .OutboundPaused}} once outbound delivery resumes{{end}}.{{else}} Mail is off, so status is recorded here only.{{end}}</p>
+  <div class="form-stack">
+    {{if .OnTheWayAt}}
+    <div><span class="status status--confirmed">{{iconSm "circle-check"}} On the way sent · {{.OnTheWayAt}}{{if .OnTheWayNote}} — {{.OnTheWayNote}}{{end}}</span></div>
+    {{else}}
+    <form class="form-stack" method="post" action="/admin/bookings/{{.Booking.ID}}/on-the-way">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <div class="field">
+        <label for="status_note">Optional note / ETA</label>
+        <input class="input" id="status_note" name="note" type="text" maxlength="200" placeholder="About 20 minutes out">
+      </div>
+      <div class="actions">
+        <button class="button button--small" type="submit">Send &ldquo;On the way&rdquo;</button>
+      </div>
+    </form>
+    {{end}}
+
+    {{if .CompletedAt}}
+    <div><span class="status status--confirmed">{{iconSm "circle-check"}} Done · {{.CompletedAt}}</span></div>
+    {{else}}
+    <form class="inline-form" method="post" action="/admin/bookings/{{.Booking.ID}}/done">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <button class="button button--small button--primary" type="submit">Mark &ldquo;Done&rdquo;</button>
+    </form>
+    {{end}}
+  </div>
+</section>
+{{end}}
+
 {{if .IsPast}}
 <section class="admin-card">
   <p>This booking has passed, so it can no longer be moved or cancelled.</p>
@@ -85,6 +123,25 @@
   </div>
 </section>
 {{else if .IsConfirmed}}
+{{if and .MultiCrew .EligibleCrews}}
+<section class="admin-card">
+  <h2>Reassign crew</h2>
+  <form class="form-stack" method="post" action="/admin/bookings/{{.Booking.ID}}/crew">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <div class="field">
+      <label for="crew_slug">Assigned crew</label>
+      <select class="input" id="crew_slug" name="crew_slug" required>
+        {{range .EligibleCrews}}
+        <option value="{{.Slug}}"{{if eq .Slug $.Booking.CrewSlug}} selected{{end}}>{{.Name}}</option>
+        {{end}}
+      </select>
+    </div>
+    <div class="actions">
+      <button class="button button--small" type="submit">Reassign crew</button>
+    </div>
+  </form>
+</section>
+{{end}}
 <section class="admin-card">
   <h2>Reschedule on customer's behalf</h2>
   {{if .OpenSlots}}

@@ -19,6 +19,7 @@ const MaxCancelCutoff = 30 * 24 * time.Hour
 
 type rawConfig struct {
 	Overrides []DateOverride `toml:"override"`
+	Crews     []rawCrew      `toml:"crews"`
 	Business  rawBusiness    `toml:"business"`
 	Server    rawServer      `toml:"server"`
 	Calendar  rawCalendar    `toml:"calendar"`
@@ -66,6 +67,7 @@ type rawEventType struct {
 	TravelBuffer  string        `toml:"travel_buffer"`
 	Reminders     []string      `toml:"reminders"`
 	Questions     []rawQuestion `toml:"question"`
+	Crews         []string      `toml:"crews"`
 }
 
 type rawHours struct {
@@ -131,6 +133,8 @@ func parseConfigBytes(data []byte, rel string) (*Config, []FieldError) {
 	errs = append(errs, serverErrs...)
 	cal, calErrs := parseCalendar(rel, raw.Calendar)
 	errs = append(errs, calErrs...)
+	crews, crewErrs := parseCrews(rel, raw.Crews, cal)
+	errs = append(errs, crewErrs...)
 	mailCfg, mailErrs := parseMail(rel, raw.Mail)
 	errs = append(errs, mailErrs...)
 	errs = append(errs, validateOverrides(rel, raw.Overrides)...)
@@ -145,6 +149,7 @@ func parseConfigBytes(data []byte, rel string) (*Config, []FieldError) {
 	}
 	return &Config{
 		Overrides: raw.Overrides,
+		Crews:     crews,
 		Business: Business{
 			Name:       name,
 			Phone:      bizPhone,
@@ -293,6 +298,20 @@ func parseEventTypeBytes(data []byte, rel, slug, defaultTZ string, defaultLoc *t
 	errs = append(errs, remErrs...)
 	questions, qErrs := parseQuestions(rel, raw.Questions)
 	errs = append(errs, qErrs...)
+	var etCrews []string
+	seenCrew := map[string]bool{}
+	for _, s := range raw.Crews {
+		s = strings.TrimSpace(s)
+		switch {
+		case !validSlug(s):
+			errs = append(errs, FieldError{File: rel, Key: "crews", Msg: fmt.Sprintf("invalid crew slug %q", s)})
+		case seenCrew[s]:
+			errs = append(errs, FieldError{File: rel, Key: "crews", Msg: fmt.Sprintf("crew %q is listed twice", s)})
+		default:
+			seenCrew[s] = true
+			etCrews = append(etCrews, s)
+		}
+	}
 
 	if len(errs) > 0 {
 		return nil, errs
@@ -319,5 +338,6 @@ func parseEventTypeBytes(data []byte, rel, slug, defaultTZ string, defaultLoc *t
 		TravelBuffer:  travelBuf,
 		Reminders:     reminders,
 		Questions:     questions,
+		Crews:         etCrews,
 	}, nil
 }

@@ -71,6 +71,7 @@ type eventTypeJSON struct {
 	// reminder email lead times; both always present, maybe empty.
 	Questions       []questionJSON `json:"questions"`
 	ReminderMinutes []int          `json:"reminder_minutes"`
+	Crews           []string       `json:"crews,omitempty"`
 }
 
 type questionJSON struct {
@@ -108,6 +109,7 @@ func eventTypeOut(et *config.EventType) eventTypeJSON {
 		NeedsAddress:         et.NeedsAddress,
 		Questions:            make([]questionJSON, len(et.Questions)),
 		ReminderMinutes:      make([]int, len(et.Reminders)),
+		Crews:                et.Crews,
 	}
 	for i, q := range et.Questions {
 		out.Questions[i] = questionJSON{ID: q.ID, Label: q.Label, Kind: q.Kind, Required: q.Required, Options: q.Options}
@@ -135,24 +137,27 @@ type slotsJSON struct {
 }
 
 type bookingJSON struct {
-	ID         int64  `json:"id"`
-	EventType  string `json:"event_type"`
-	Kind       string `json:"kind"`
-	Status     string `json:"status"`
-	Start      string `json:"start"`
-	End        string `json:"end"`
-	Name       string `json:"name"`
-	Email      string `json:"email"`
-	Phone      string `json:"phone,omitempty"`
-	TimeZone   string `json:"time_zone"`
-	Note       string `json:"note"`
-	Street     string `json:"street,omitempty"`
-	City       string `json:"city,omitempty"`
-	PostalCode string `json:"postal_code,omitempty"`
-	Zone       string `json:"zone,omitempty"`
-	ChangedBy  string `json:"changed_by,omitempty"`
-	CreatedAt  string `json:"created_at"`
-	UpdatedAt  string `json:"updated_at"`
+	ID           int64  `json:"id"`
+	EventType    string `json:"event_type"`
+	Kind         string `json:"kind"`
+	Status       string `json:"status"`
+	Start        string `json:"start"`
+	End          string `json:"end"`
+	Name         string `json:"name"`
+	Email        string `json:"email"`
+	Phone        string `json:"phone,omitempty"`
+	TimeZone     string `json:"time_zone"`
+	Note         string `json:"note"`
+	Street       string `json:"street,omitempty"`
+	City         string `json:"city,omitempty"`
+	PostalCode   string `json:"postal_code,omitempty"`
+	Zone         string `json:"zone,omitempty"`
+	CrewSlug     string `json:"crew_slug,omitempty"`
+	OnTheWaySent string `json:"on_the_way_sent_at,omitempty"`
+	CompletedAt  string `json:"completed_at,omitempty"`
+	ChangedBy    string `json:"changed_by,omitempty"`
+	CreatedAt    string `json:"created_at"`
+	UpdatedAt    string `json:"updated_at"`
 	// Answers to the type's intake questions; always present, maybe empty.
 	Answers []answerJSON `json:"answers"`
 }
@@ -162,14 +167,22 @@ func bookingOut(b ops.Booking) bookingJSON {
 	for i, a := range b.Answers {
 		answers[i] = answerJSON{ID: a.QuestionID, Label: a.Label, Kind: a.Kind, Value: a.Value}
 	}
-	return bookingJSON{
+	out := bookingJSON{
 		Answers: answers,
 		ID:      b.ID, EventType: b.EventType, Kind: b.Kind, Status: b.Status,
 		Start: rfc3339(b.Start), End: rfc3339(b.End),
 		Name: b.Name, Email: b.Email, Phone: b.Phone, TimeZone: b.TimeZone, Note: b.Note,
 		Street: b.Street, City: b.City, PostalCode: b.PostalCode, Zone: b.Zone,
+		CrewSlug:  b.CrewSlug,
 		ChangedBy: b.ChangedBy, CreatedAt: rfc3339(b.CreatedAt), UpdatedAt: rfc3339(b.UpdatedAt),
 	}
+	if !b.OnTheWaySent.IsZero() {
+		out.OnTheWaySent = rfc3339(b.OnTheWaySent)
+	}
+	if !b.CompletedAt.IsZero() {
+		out.CompletedAt = rfc3339(b.CompletedAt)
+	}
+	return out
 }
 
 type dayJSON struct {
@@ -439,6 +452,7 @@ func (s *Server) toolDefs() []toolDef {
 						"street":      map[string]any{"type": "string", "description": "Street address (required for visit types)."},
 						"city":        map[string]any{"type": "string", "description": "City (required for visit types)."},
 						"postal_code": map[string]any{"type": "string", "description": "Postal code (required for visit types)."},
+						"crew_slug":   map[string]any{"type": "string", "description": "Optional crew slug to assign in multi-crew setups."},
 						"answers": map[string]any{
 							"type":                 "object",
 							"description":          "Answers to the event type's intake questions, keyed by question id. Text up to 500 characters; choice: one of the options; checkbox: yes or no.",
@@ -469,6 +483,7 @@ func (s *Server) toolDefs() []toolDef {
 					Street         string            `json:"street"`
 					City           string            `json:"city"`
 					PostalCode     string            `json:"postal_code"`
+					CrewSlug       string            `json:"crew_slug"`
 					Answers        map[string]string `json:"answers"`
 					IdempotencyKey string            `json:"idempotency_key"`
 				}
@@ -486,6 +501,7 @@ func (s *Server) toolDefs() []toolDef {
 					Street:         in.Street,
 					City:           in.City,
 					PostalCode:     in.PostalCode,
+					CrewSlug:       in.CrewSlug,
 					Answers:        in.Answers,
 					IdempotencyKey: in.IdempotencyKey,
 				})
@@ -577,6 +593,7 @@ func (s *Server) toolDefs() []toolDef {
 					"type": "object",
 					"properties": map[string]any{
 						"date": map[string]any{"type": "string", "description": "Local date YYYY-MM-DD in the business time zone (default today)."},
+						"crew": map[string]any{"type": "string", "description": "Optional crew slug to filter the day sheet in multi-crew setups."},
 					},
 					"additionalProperties": false,
 				},
@@ -585,11 +602,12 @@ func (s *Server) toolDefs() []toolDef {
 			run: func(ctx context.Context, c ops.Caller, args json.RawMessage) (any, error) {
 				var in struct {
 					Date string `json:"date"`
+					Crew string `json:"crew"`
 				}
 				if err := decodeArgs(args, &in); err != nil {
 					return nil, err
 				}
-				sheet, err := s.ops.GetDaySheet(ctx, c, in.Date)
+				sheet, err := s.ops.GetDaySheetForCrew(ctx, c, in.Date, in.Crew)
 				if err != nil {
 					return nil, err
 				}

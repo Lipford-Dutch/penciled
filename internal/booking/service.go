@@ -51,6 +51,9 @@ var (
 	ErrTooManyBookings = errors.New("too many upcoming bookings for this email")
 	// ErrTooManyReschedules means the booking has reached its reschedule limit.
 	ErrTooManyReschedules = errors.New("booking has reached the maximum number of reschedules")
+	// ErrAlreadySent means a one-shot job-status notification ("on the way" or "done")
+	// was already sent for this booking.
+	ErrAlreadySent = errors.New("status email already sent")
 )
 
 // ValidationError is a bad field in a request.
@@ -64,6 +67,13 @@ func (e *ValidationError) Error() string { return e.Field + ": " + e.Msg }
 // BusySource reports busy time from outside penciled, such as a calendar.
 type BusySource interface {
 	Busy(ctx context.Context, from, to time.Time) ([]slots.Interval, error)
+}
+
+// CrewBusySource is an optional interface a BusySource may implement to report
+// busy time scoped to a single crew (that crew's bound calendars plus any
+// unbound shop-wide calendars).
+type CrewBusySource interface {
+	BusyForCrew(ctx context.Context, crewSlug string, from, to time.Time) ([]slots.Interval, error)
 }
 
 // Notifier hears about each change after it is committed. An error is logged
@@ -81,6 +91,19 @@ type TxNotifier interface {
 	OnBookedTx(ctx context.Context, tx *store.Tx, b Booking) error
 	OnCancelledTx(ctx context.Context, tx *store.Tx, b Booking) error
 	OnRescheduledTx(ctx context.Context, tx *store.Tx, old, updated Booking) error
+}
+
+// StatusTxNotifier is an optional interface a Notifier may implement to
+// enqueue a job-status email ("on_the_way" or "completed") inside the SQLite
+// transaction.
+type StatusTxNotifier interface {
+	OnStatusTx(ctx context.Context, tx *store.Tx, kind string, b Booking, note string) error
+}
+
+// StatusNotifier is an optional interface a Notifier may implement to deliver
+// a job-status email synchronously when AsyncNotify is false.
+type StatusNotifier interface {
+	StatusSent(ctx context.Context, kind string, b Booking, note string) error
 }
 
 // Service runs the booking lifecycle for one data folder. Event types are

@@ -76,7 +76,7 @@ The full description, with every field, is the OpenAPI 3.1 document at
 | `POST /api/v1/bookings` | book | Book an open slot (201) |
 | `POST /api/v1/bookings/{id}/reschedule` | book | Move to another open slot: `{"start": "..."}` |
 | `POST /api/v1/bookings/{id}/cancel` | book | Cancel; cancelling again answers the same booking |
-| `GET /api/v1/day?date=` | read | The day sheet: jobs in order with travel |
+| `GET /api/v1/day?date=&crew=` | read | The day sheet: jobs in order with travel (optional `crew` filter in multi-crew setups) |
 
 Times are RFC 3339 and come back in UTC. Bodies are JSON; an unknown field
 is an error, so a misspelt name is not silently dropped.
@@ -104,7 +104,11 @@ curl -s -X POST -H "Authorization: Bearer $PENCILED_TOKEN" \
 
 `start` must be one of the starts the slots call lists. A visit type
 (`needs_address: true`) also needs `phone`, `street`, `city` and
-`postal_code`. Booking takes the same single transaction as the booking page,
+`postal_code`. In multi-crew setups, bookings carry `crew_slug` (and
+`POST /api/v1/bookings` / MCP `create_booking` accept an optional `crew_slug`),
+and job-status updates expose `on_the_way_sent_at` and `completed_at` on
+booking responses and emit `booking.on_the_way` / `booking.completed` Standard
+Webhooks events. Booking takes the same single transaction as the booking page,
 so two requests for the last place cannot both win. Mail and calendar
 write-back follow as for any booking.
 

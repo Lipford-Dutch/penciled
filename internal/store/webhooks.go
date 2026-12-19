@@ -80,7 +80,28 @@ func (s *Store) DeleteWebhook(ctx context.Context, id int64) error {
 
 // EnqueueBooking snapshots only fields intended for receivers in the booking transaction.
 func (tx *Tx) EnqueueBooking(ctx context.Context, kind string, b Booking) error {
-	return tx.enqueue(ctx, kind, b.UpdatedAt, map[string]any{"booking_id": b.ID, "event_type": b.EventType, "start": b.Start, "end": b.End, "reschedule_count": b.RescheduleCount}, 0)
+	data := map[string]any{
+		"booking_id":       b.ID,
+		"event_type":       b.EventType,
+		"start":            b.Start,
+		"end":              b.End,
+		"reschedule_count": b.RescheduleCount,
+	}
+	if b.CrewSlug != "" {
+		data["crew_slug"] = b.CrewSlug
+	}
+	if kind == "booking.on_the_way" {
+		if !b.OnTheWaySent.IsZero() {
+			data["on_the_way_sent_at"] = b.OnTheWaySent.UTC()
+		}
+		if b.OnTheWayNote != "" {
+			data["note"] = b.OnTheWayNote
+		}
+	}
+	if kind == "booking.completed" && !b.CompletedAt.IsZero() {
+		data["completed_at"] = b.CompletedAt.UTC()
+	}
+	return tx.enqueue(ctx, kind, b.UpdatedAt, data, 0)
 }
 
 func (s *Store) QueueSyncFailure(ctx context.Context, now time.Time) error {

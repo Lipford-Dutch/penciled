@@ -169,6 +169,22 @@
     </div>
   </section>
 
+  {{if .AllCrews}}
+  <section class="admin-card">
+    <h2>Eligible crews</h2>
+    <p class="hint">Choose which crews can take this service. Leave all unchecked to allow any active crew.</p>
+    <div class="field-row">
+      {{$sel := .SelectedCrews}}
+      {{range .AllCrews}}
+      <label class="checkbox-row">
+        <input type="checkbox" name="crews" value="{{.Slug}}"{{if crewHasCal $sel .Slug}} checked{{end}}>
+        <span>{{.Name}}{{if not .Active}} (paused){{end}}</span>
+      </label>
+      {{end}}
+    </div>
+  </section>
+  {{end}}
+
   <section class="admin-card">
     <h2>Reminder emails</h2>
     <div class="field">

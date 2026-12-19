@@ -39,6 +39,7 @@ func FormatConfig(cfg *Config) []byte {
 	}
 	writeServerTOML(&b, cfg.Server)
 	writeCalendarTOML(&b, cfg.Calendar)
+	writeCrewsTOML(&b, cfg.Crews)
 	writeMailTOML(&b, cfg.Mail)
 	writeServiceAreaTOML(&b, cfg.Service)
 	writeBrandTOML(&b, cfg.Brand)
@@ -232,6 +233,9 @@ func FormatEventType(et *EventType, defaultTZ string) []byte {
 	}
 	if len(et.Reminders) > 0 {
 		fmt.Fprintf(&b, "reminders = %s\n", tomlStringSlice(FormatReminders(et.Reminders)))
+	}
+	if len(et.Crews) > 0 {
+		fmt.Fprintf(&b, "crews = %s\n", tomlStringSlice(et.Crews))
 	}
 
 	for _, w := range et.Windows {

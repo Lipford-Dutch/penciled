@@ -31,6 +31,7 @@ type jsonBooking struct {
 	City            string       `json:"city,omitempty"`
 	PostalCode      string       `json:"postal_code,omitempty"`
 	Zone            string       `json:"zone,omitempty"`
+	CrewSlug        string       `json:"crew_slug,omitempty"`
 	Mail            string       `json:"mail,omitempty"`
 	CreatedAt       string       `json:"created_at"`
 	UpdatedAt       string       `json:"updated_at"`
@@ -82,7 +83,7 @@ func toJSON(b booking.Booking) jsonBooking {
 		ID: b.ID, EventType: b.EventType, Kind: b.Kind, Start: f(b.Start), End: f(b.End),
 		Name: b.Name, Email: b.Email, Phone: b.Phone, TimeZone: b.TimeZone, Note: b.Note, Status: b.Status,
 		CreatedAt: f(b.CreatedAt), UpdatedAt: f(b.UpdatedAt),
-		Street: b.Street, City: b.City, PostalCode: b.PostalCode, Zone: b.Zone,
+		Street: b.Street, City: b.City, PostalCode: b.PostalCode, Zone: b.Zone, CrewSlug: b.CrewSlug,
 		Answers: answersJSON(b.Answers),
 	}
 }
@@ -99,6 +100,7 @@ func cmdBook(gf globalFlags, args []string, stdout, stderr io.Writer) int {
 	fs.StringVar(&r.Street, "street", "", "street address (visit types)")
 	fs.StringVar(&r.City, "city", "", "city or town (visit types)")
 	fs.StringVar(&r.PostalCode, "postal", "", "postal code (visit types)")
+	fs.StringVar(&r.CrewSlug, "crew", "", "crew slug (multi-crew setups)")
 	answers := answerFlags{}
 	fs.Var(answers, "answer", "answer to an intake question as id=value (repeatable)")
 	pos, err := parseInterspersed(fs, args)

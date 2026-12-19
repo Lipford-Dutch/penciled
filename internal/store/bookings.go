@@ -52,6 +52,12 @@ type Booking struct {
 	PostalCode string
 	Zone       string // service-area zone at booking time; "" when in none
 
+	// Multi-crew assignment ("" in single-crew mode) and job-status tracking.
+	CrewSlug     string
+	OnTheWaySent time.Time
+	OnTheWayNote string
+	CompletedAt  time.Time
+
 	// Answers to the event type's intake questions, in form order. They
 	// never change after the booking is made.
 	Answers []Answer
@@ -81,6 +87,7 @@ func (b Booking) Address() string {
 type ListFilter struct {
 	EndAfter         time.Time // when set, only bookings ending after this instant
 	IncludeCancelled bool
+	CrewSlug         string // when set, only bookings assigned to this crew
 }
 
 // Tx is a write transaction opened by Store.WithTx.
@@ -96,6 +103,7 @@ type querier interface {
 
 const bookingCols = `id, event_type, kind, start_utc, end_utc, name, email, phone, time_zone, note,
 	status, cancel_token, reschedule_token, invite_uid, reschedule_count, changed_by, created_at, updated_at,
+	crew_slug, on_the_way_sent_at, on_the_way_note, completed_at,
 	coalesce(street, ''), coalesce(city, ''), coalesce(postal_code, ''), coalesce(zone, '')`
 
 // bookingFrom joins each booking to its address, if it has one.
@@ -126,6 +134,10 @@ func (s *Store) List(ctx context.Context, f ListFilter) ([]Booking, error) {
 	if !f.IncludeCancelled {
 		where = append(where, "status = ?")
 		args = append(args, StatusConfirmed)
+	}
+	if f.CrewSlug != "" {
+		where = append(where, "crew_slug = ?")
+		args = append(args, f.CrewSlug)
 	}
 	q := "SELECT " + bookingCols + bookingFrom
 	if len(where) > 0 {
@@ -161,11 +173,20 @@ func confirmedOverlapping(ctx context.Context, q querier, from, to time.Time) ([
 
 // Insert adds b and returns it with its new id.
 func (tx *Tx) Insert(ctx context.Context, b Booking) (Booking, error) {
+	otw, comp := "", ""
+	if !b.OnTheWaySent.IsZero() {
+		otw = formatTime(b.OnTheWaySent)
+	}
+	if !b.CompletedAt.IsZero() {
+		comp = formatTime(b.CompletedAt)
+	}
 	res, err := tx.q.ExecContext(ctx, `INSERT INTO bookings (event_type, kind, start_utc, end_utc,
-		name, email, phone, time_zone, note, status, cancel_token, reschedule_token, invite_uid, reschedule_count, changed_by, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		name, email, phone, time_zone, note, status, cancel_token, reschedule_token, invite_uid, reschedule_count, changed_by,
+		crew_slug, on_the_way_sent_at, on_the_way_note, completed_at, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		b.EventType, b.Kind, formatTime(b.Start), formatTime(b.End), b.Name, b.Email, b.Phone, b.TimeZone,
-		b.Note, b.Status, b.CancelToken, b.RescheduleToken, b.InviteUID, b.RescheduleCount, b.ChangedBy, formatTime(b.CreatedAt), formatTime(b.UpdatedAt))
+		b.Note, b.Status, b.CancelToken, b.RescheduleToken, b.InviteUID, b.RescheduleCount, b.ChangedBy,
+		b.CrewSlug, otw, b.OnTheWayNote, comp, formatTime(b.CreatedAt), formatTime(b.UpdatedAt))
 	if err != nil {
 		return Booking{}, err
 	}
@@ -187,11 +208,20 @@ func (tx *Tx) Insert(ctx context.Context, b Booking) (Booking, error) {
 }
 
 // Update writes the mutable fields of b (start, end, status, reschedule_count,
-// changed_by, updated_at). The address and phone never change.
+// changed_by, crew_slug, job-status timestamps, updated_at). The address and phone never change.
 func (tx *Tx) Update(ctx context.Context, b Booking) error {
+	otw, comp := "", ""
+	if !b.OnTheWaySent.IsZero() {
+		otw = formatTime(b.OnTheWaySent)
+	}
+	if !b.CompletedAt.IsZero() {
+		comp = formatTime(b.CompletedAt)
+	}
 	res, err := tx.q.ExecContext(ctx, `UPDATE bookings SET start_utc = ?, end_utc = ?, status = ?,
-		reschedule_count = ?, changed_by = ?, updated_at = ? WHERE id = ?`,
-		formatTime(b.Start), formatTime(b.End), b.Status, b.RescheduleCount, b.ChangedBy, formatTime(b.UpdatedAt), b.ID)
+		reschedule_count = ?, changed_by = ?, crew_slug = ?, on_the_way_sent_at = ?, on_the_way_note = ?, completed_at = ?,
+		updated_at = ? WHERE id = ?`,
+		formatTime(b.Start), formatTime(b.End), b.Status, b.RescheduleCount, b.ChangedBy,
+		b.CrewSlug, otw, b.OnTheWayNote, comp, formatTime(b.UpdatedAt), b.ID)
 	if err != nil {
 		return err
 	}
@@ -287,9 +317,10 @@ func queryBookings(ctx context.Context, q querier, query string, args ...any) ([
 	out := []Booking{}
 	for rows.Next() {
 		var b Booking
-		var start, end, created, updated string
+		var start, end, created, updated, otw, comp string
 		if err := rows.Scan(&b.ID, &b.EventType, &b.Kind, &start, &end, &b.Name, &b.Email, &b.Phone,
 			&b.TimeZone, &b.Note, &b.Status, &b.CancelToken, &b.RescheduleToken, &b.InviteUID, &b.RescheduleCount, &b.ChangedBy, &created, &updated,
+			&b.CrewSlug, &otw, &b.OnTheWayNote, &comp,
 			&b.Street, &b.City, &b.PostalCode, &b.Zone); err != nil {
 			return nil, err
 		}
@@ -302,6 +333,16 @@ func queryBookings(ctx context.Context, q querier, query string, args ...any) ([
 				return nil, fmt.Errorf("booking %d: %w", b.ID, err)
 			}
 			*p.dst = t
+		}
+		if otw != "" {
+			if b.OnTheWaySent, err = parseTime(otw); err != nil {
+				return nil, fmt.Errorf("booking %d: %w", b.ID, err)
+			}
+		}
+		if comp != "" {
+			if b.CompletedAt, err = parseTime(comp); err != nil {
+				return nil, fmt.Errorf("booking %d: %w", b.ID, err)
+			}
 		}
 		out = append(out, b)
 	}

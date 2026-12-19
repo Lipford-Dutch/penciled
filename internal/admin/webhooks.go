@@ -22,7 +22,7 @@ func (h *Handler) handleWebhooks(w http.ResponseWriter, r *http.Request) {
 		Secret string
 		Events []string
 		Hooks  []webhookRow
-	}{shellData: h.newShell(r, "Webhooks", "webhooks"), Events: []string{"booking.created", "booking.rescheduled", "booking.canceled", "calendar.sync_failed"}}
+	}{shellData: h.newShell(r, "Webhooks", "webhooks"), Events: []string{"booking.created", "booking.rescheduled", "booking.canceled", "booking.on_the_way", "booking.completed", "calendar.sync_failed"}}
 	ctx := r.Context()
 	st := h.svc.Store
 	status := http.StatusOK

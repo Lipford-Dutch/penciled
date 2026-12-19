@@ -31,8 +31,10 @@ func NewNotifier(dataDir string, st *store.Store) *Notifier {
 }
 
 var (
-	_ booking.Notifier   = (*Notifier)(nil)
-	_ booking.TxNotifier = (*Notifier)(nil)
+	_ booking.Notifier         = (*Notifier)(nil)
+	_ booking.TxNotifier       = (*Notifier)(nil)
+	_ booking.StatusTxNotifier = (*Notifier)(nil)
+	_ booking.StatusNotifier   = (*Notifier)(nil)
 )
 
 const maxMailAttempts = 5
@@ -79,6 +81,32 @@ func (n *Notifier) OnRescheduledTx(ctx context.Context, tx *store.Tx, old, updat
 		return err
 	}
 	return n.scheduleRemindersTx(ctx, tx, updated)
+}
+
+// OnStatusTx enqueues a visitor-only job-status email ("on_the_way" or
+// "completed") inside the booking status transaction when mail is configured.
+func (n *Notifier) OnStatusTx(ctx context.Context, tx *store.Tx, kind string, b booking.Booking, note string) error {
+	cfg, err := config.LoadConfig(n.DataDir)
+	if err != nil || cfg.Mail == nil {
+		return nil
+	}
+	at := b.UpdatedAt
+	if at.IsZero() {
+		at = n.now()
+	}
+	_, err = tx.EnqueueMail(ctx, store.MailOutboxJob{
+		BookingID: b.ID,
+		Kind:      kind,
+		Note:      note,
+		CreatedAt: at,
+		NextTryAt: at,
+	})
+	return err
+}
+
+// StatusSent delivers a job-status email synchronously when AsyncNotify is false.
+func (n *Notifier) StatusSent(ctx context.Context, kind string, b booking.Booking, note string) error {
+	return n.deliverStatusSync(ctx, Kind(kind), b, note)
 }
 
 // scheduleRemindersTx queues b's reminders when mail is on and its event
@@ -157,14 +185,19 @@ func (n *Notifier) processJob(ctx context.Context, job store.MailOutboxJob) erro
 		_ = n.Store.MarkMailOutboxFailed(ctx, job.ID, job.Attempts+1, err.Error(), now)
 		return err
 	}
-	var old *booking.Booking
-	if !job.OldStart.IsZero() {
-		o := b
-		o.Start = job.OldStart
-		o.End = job.OldEnd
-		old = &o
+	var sendErr error
+	if job.Kind == string(KindOnTheWay) || job.Kind == string(KindCompleted) {
+		sendErr = n.sendStatusEvent(ctx, Kind(job.Kind), b, job.Note)
+	} else {
+		var old *booking.Booking
+		if !job.OldStart.IsZero() {
+			o := b
+			o.Start = job.OldStart
+			o.End = job.OldEnd
+			old = &o
+		}
+		sendErr = n.sendEvent(ctx, Kind(job.Kind), b, old)
 	}
-	sendErr := n.sendEvent(ctx, Kind(job.Kind), b, old)
 	if sendErr == nil {
 		return n.Store.MarkMailOutboxSent(ctx, job.ID, now)
 	}
@@ -222,6 +255,116 @@ func (n *Notifier) deliverSync(ctx context.Context, kind Kind, b booking.Booking
 		}
 	}
 	return n.sendEvent(ctx, kind, b, old)
+}
+
+func (n *Notifier) deliverStatusSync(ctx context.Context, kind Kind, b booking.Booking, note string) error {
+	if n.Store != nil {
+		if paused, err := n.Store.IsOutboundPaused(ctx); err != nil {
+			return err
+		} else if paused {
+			return nil
+		}
+		at := b.UpdatedAt
+		if at.IsZero() {
+			at = n.now()
+		}
+		if jobs, err := n.Store.DueMailOutbox(ctx, at.Add(time.Second), 50); err == nil {
+			for _, j := range jobs {
+				if j.BookingID == b.ID && j.Kind == string(kind) {
+					return n.processJob(ctx, j)
+				}
+			}
+		}
+	}
+	return n.sendStatusEvent(ctx, kind, b, note)
+}
+
+func (n *Notifier) sendStatusEvent(ctx context.Context, kind Kind, b booking.Booking, note string) error {
+	if n.Store != nil {
+		if paused, err := n.Store.IsOutboundPaused(ctx); err != nil {
+			return err
+		} else if paused {
+			return nil
+		}
+	}
+	cfg, et, err := config.LoadType(n.DataDir, b.EventType)
+	if err != nil {
+		cfg, _, err = config.Load(n.DataDir)
+		if err != nil {
+			return err
+		}
+	}
+	if cfg.Mail == nil {
+		return nil
+	}
+	at := b.UpdatedAt
+	if at.IsZero() {
+		at = n.now()
+	}
+	eventName := b.EventType
+	if et != nil {
+		eventName = et.Name
+	}
+	record := func(status, errText string) {
+		if n.Store == nil {
+			return
+		}
+		_ = n.Store.RecordMail(ctx, store.MailLog{
+			BookingID:     b.ID,
+			Kind:          string(kind),
+			RecipientRole: store.MailRoleVisitor,
+			Status:        status,
+			Error:         errText,
+			At:            at,
+		})
+	}
+	password, err := cfg.Mail.Password(n.DataDir)
+	if err != nil {
+		record(store.MailStatusFailed, err.Error())
+		return err
+	}
+	rendered, err := Render(RenderInput{
+		Kind:         kind,
+		Role:         RoleVisitor,
+		Booking:      b,
+		StatusNote:   note,
+		EventName:    eventName,
+		BusinessName: cfg.Business.Name,
+		BusinessZone: cfg.Business.TimeZone,
+		TimeFormat:   cfg.Business.TimeFormat,
+		BaseURL:      cfg.Server.BaseURL,
+	})
+	if err != nil {
+		record(store.MailStatusFailed, err.Error())
+		return err
+	}
+	to := mail.Address{Name: b.Name, Address: b.Email}
+	raw, err := BuildMIME(Message{
+		From:    cfg.Mail.From,
+		To:      to,
+		Subject: rendered.Subject,
+		Date:    at,
+		BaseURL: cfg.Server.BaseURL,
+		Text:    rendered.Text,
+		HTML:    rendered.HTML,
+	})
+	if err != nil {
+		record(store.MailStatusFailed, err.Error())
+		return err
+	}
+	sender := &Sender{
+		Config:         cfg.Mail,
+		Password:       password,
+		ConnectTimeout: n.ConnectTimeout,
+		TotalTimeout:   n.TotalTimeout,
+		RootCAs:        n.RootCAs,
+	}
+	if err := sender.Send(ctx, cfg.Mail.From.Address, to.Address, raw); err != nil {
+		record(store.MailStatusFailed, err.Error())
+		return err
+	}
+	record(store.MailStatusSent, "")
+	return nil
 }
 
 func (n *Notifier) sendEvent(ctx context.Context, kind Kind, b booking.Booking, old *booking.Booking) error {

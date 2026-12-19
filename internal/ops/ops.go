@@ -160,24 +160,28 @@ func (s *Service) ListSlots(ctx context.Context, c Caller, q SlotsQuery) (Slots,
 // visitor's cancel or reschedule token, or the invite UID: those belong to
 // the visitor's /b/<token> links and emails.
 type Booking struct {
-	ID         int64
-	EventType  string
-	Kind       string
-	Status     string
-	Start, End time.Time
-	Name       string
-	Email      string
-	Phone      string
-	TimeZone   string
-	Note       string
-	Street     string
-	City       string
-	PostalCode string
-	Zone       string
-	ChangedBy  string
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
-	Answers    []booking.Answer // answers to the type's intake questions, in form order
+	ID           int64
+	EventType    string
+	Kind         string
+	Status       string
+	Start, End   time.Time
+	Name         string
+	Email        string
+	Phone        string
+	TimeZone     string
+	Note         string
+	Street       string
+	City         string
+	PostalCode   string
+	Zone         string
+	CrewSlug     string
+	OnTheWaySent time.Time
+	OnTheWayNote string
+	CompletedAt  time.Time
+	ChangedBy    string
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+	Answers      []booking.Answer // answers to the type's intake questions, in form order
 }
 
 func view(b booking.Booking) Booking {
@@ -186,6 +190,7 @@ func view(b booking.Booking) Booking {
 		Start: b.Start, End: b.End,
 		Name: b.Name, Email: b.Email, Phone: b.Phone, TimeZone: b.TimeZone, Note: b.Note,
 		Street: b.Street, City: b.City, PostalCode: b.PostalCode, Zone: b.Zone,
+		CrewSlug: b.CrewSlug, OnTheWaySent: b.OnTheWaySent, OnTheWayNote: b.OnTheWayNote, CompletedAt: b.CompletedAt,
 		ChangedBy: b.ChangedBy, CreatedAt: b.CreatedAt, UpdatedAt: b.UpdatedAt,
 		Answers: b.Answers,
 	}
@@ -247,6 +252,7 @@ type NewBooking struct {
 	Street     string
 	City       string
 	PostalCode string
+	CrewSlug   string
 
 	// Answers to the type's intake questions, by question id. Checked in
 	// booking.Book: a required question must be answered, a choice must be
@@ -292,6 +298,7 @@ func (s *Service) CreateBooking(ctx context.Context, c Caller, in NewBooking) (B
 		Type: in.EventType, Start: start, Name: in.Name, Email: in.Email,
 		TimeZone: in.TimeZone, Note: in.Note, Phone: in.Phone,
 		Street: in.Street, City: in.City, PostalCode: in.PostalCode,
+		CrewSlug:       in.CrewSlug,
 		Answers:        in.Answers,
 		IdempotencyKey: idempotencyKey(c.token.Hash, key),
 	}, s.now())
@@ -359,13 +366,19 @@ type DayJob struct {
 // GetDaySheet answers the day sheet for date (YYYY-MM-DD in the business's
 // zone; "" means today).
 func (s *Service) GetDaySheet(ctx context.Context, c Caller, date string) (DaySheet, error) {
+	return s.GetDaySheetForCrew(ctx, c, date, "")
+}
+
+// GetDaySheetForCrew answers the day sheet for date, filtered to crewSlug when
+// crewSlug is non-empty.
+func (s *Service) GetDaySheetForCrew(ctx context.Context, c Caller, date, crewSlug string) (DaySheet, error) {
 	if err := require(c, OpGetDaySheet); err != nil {
 		return DaySheet{}, err
 	}
 	if _, err := time.Parse("2006-01-02", date); date != "" && err != nil {
 		return DaySheet{}, invalid("date", "want a date as YYYY-MM-DD")
 	}
-	sheet, err := s.svc.Day(ctx, date, s.now())
+	sheet, err := s.svc.DayForCrew(ctx, date, strings.TrimSpace(crewSlug), s.now())
 	if err != nil {
 		return DaySheet{}, err
 	}

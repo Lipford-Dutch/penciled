@@ -33,6 +33,7 @@ type jsonDayJob struct {
 	City          string       `json:"city"`
 	PostalCode    string       `json:"postal_code"`
 	Zone          string       `json:"zone"`
+	CrewSlug      string       `json:"crew_slug,omitempty"`
 	Note          string       `json:"note"`
 	TravelMinutes int          `json:"travel_minutes"` // from the previous job
 	TravelSource  string       `json:"travel_source"`  // none, zone_table or flat_buffer
@@ -42,12 +43,14 @@ type jsonDayJob struct {
 func cmdDay(gf globalFlags, args []string, stdout, stderr io.Writer) int {
 	fs := newFlagSet("day", &gf, stderr)
 	fs.BoolVar(&gf.asJSON, "json", gf.asJSON, "JSON output")
+	var crew string
+	fs.StringVar(&crew, "crew", "", "filter to one crew slug")
 	pos, err := parseInterspersed(fs, args)
 	if err != nil {
 		return exitUsage
 	}
 	if len(pos) > 1 {
-		fmt.Fprintln(stderr, "usage: penciled day [<YYYY-MM-DD>] [--json]")
+		fmt.Fprintln(stderr, "usage: penciled day [<YYYY-MM-DD>] [--crew <slug>] [--json]")
 		return exitUsage
 	}
 	date := ""
@@ -59,7 +62,7 @@ func cmdDay(gf globalFlags, args []string, stdout, stderr io.Writer) int {
 		return exitUsage
 	}
 	return withService(gf, "day", stderr, func(ctx context.Context, svc *booking.Service, now time.Time) int {
-		sheet, err := svc.Day(ctx, date, now)
+		sheet, err := svc.DayForCrew(ctx, date, crew, now)
 		var ve *booking.ValidationError
 		if errors.As(err, &ve) {
 			fmt.Fprintf(stderr, "penciled: day: %v\n", err)
@@ -84,7 +87,7 @@ func dayJSON(sheet booking.DaySheet) jsonDay {
 			ID: j.ID, EventType: j.EventType, EventName: j.EventName, Kind: j.Kind,
 			Start: f(j.Start), End: f(j.End), LengthMinutes: int(j.Length / time.Minute),
 			Name: j.Name, Email: j.Email, Phone: j.Phone, Street: j.Street, City: j.City, PostalCode: j.PostalCode,
-			Zone: j.Zone, Note: j.Note, TravelMinutes: int(j.Travel / time.Minute), TravelSource: j.TravelSource,
+			Zone: j.Zone, CrewSlug: j.CrewSlug, Note: j.Note, TravelMinutes: int(j.Travel / time.Minute), TravelSource: j.TravelSource,
 			Answers: answersJSON(j.Answers),
 		})
 	}

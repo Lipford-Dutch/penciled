@@ -13,6 +13,8 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/Lipford-Dutch/penciled/internal/config"
+	"github.com/Lipford-Dutch/penciled/internal/slots"
 	"github.com/Lipford-Dutch/penciled/internal/store"
 )
 
@@ -36,6 +38,10 @@ type Request struct {
 	// Answers to the event type's intake questions, by question id. For a
 	// checkbox, "yes" or "no" (also true/false, on/off, 1/0; empty is no).
 	Answers map[string]string
+
+	// Optional crew assignment in multi-crew mode. Empty auto-assigns an
+	// available eligible crew.
+	CrewSlug string
 
 	// Optional public-web guards.
 	IdempotencyKey      string // if already used, returns the original booking without re-notifying
@@ -82,9 +88,35 @@ func (s *Service) Book(ctx context.Context, req Request, now time.Time) (Booking
 	start := req.Start.UTC()
 	// External busy time is fetched before the write lock is taken.
 	lo, hi := lookRange(et, start, start.Add(time.Minute))
-	external, err := s.externalBusy(ctx, lo, hi)
-	if err != nil {
-		return Booking{}, err
+	var external []slots.Interval
+	var candidates []config.Crew
+	var crewExternal map[string][]slots.Interval
+	var crewBusyErr map[string]error
+	wantCrew := strings.TrimSpace(req.CrewSlug)
+	if !cfg.HasCrews() {
+		if wantCrew != "" {
+			return Booking{}, &ValidationError{Field: "crew_slug", Msg: "no crews are configured"}
+		}
+		external, err = s.externalBusy(ctx, lo, hi)
+		if err != nil {
+			return Booking{}, err
+		}
+	} else {
+		if wantCrew != "" {
+			if !isEligibleCrew(cfg, et, wantCrew) {
+				return Booking{}, &ValidationError{Field: "crew_slug", Msg: fmt.Sprintf("crew %q is not available for %s", wantCrew, et.Slug)}
+			}
+			candidates = []config.Crew{*cfg.CrewBySlug(wantCrew)}
+		} else {
+			candidates = cfg.EligibleCrews(et)
+		}
+		if len(candidates) == 0 {
+			return Booking{}, ErrSlotTaken
+		}
+		crewExternal, crewBusyErr, err = s.fetchCrewBusy(ctx, candidates, lo, hi)
+		if err != nil {
+			return Booking{}, err
+		}
 	}
 	var replayed bool
 	err = s.Store.WithTx(ctx, func(tx *store.Tx) error {
@@ -106,9 +138,20 @@ func (s *Service) Book(ctx context.Context, req Request, now time.Time) (Booking
 				return ErrTooManyBookings
 			}
 		}
-		sl, ok, err := s.offered(ctx, tx, cfg, et, b.Zone, start, now, external, 0)
-		if err != nil {
-			return err
+		var sl slots.Slot
+		var ok bool
+		if !cfg.HasCrews() {
+			sl, ok, err = s.offered(ctx, tx, cfg, et, b.Zone, start, now, external, 0)
+			if err != nil {
+				return err
+			}
+		} else {
+			var chosenCrew string
+			sl, chosenCrew, ok, err = s.pickCrewSlot(ctx, tx, cfg, et, candidates, b.Zone, start, now, crewExternal, crewBusyErr, 0, "")
+			if err != nil {
+				return err
+			}
+			b.CrewSlug = chosenCrew
 		}
 		if !ok {
 			return ErrSlotTaken
@@ -210,9 +253,24 @@ func (s *Service) RescheduleWithLimit(ctx context.Context, ref Ref, newStart, no
 	}
 	start := newStart.UTC()
 	lo, hi := lookRange(et, start, start.Add(time.Minute))
-	external, err := s.externalBusy(ctx, lo, hi)
-	if err != nil {
-		return Booking{}, err
+	var external []slots.Interval
+	var candidates []config.Crew
+	var crewExternal map[string][]slots.Interval
+	var crewBusyErr map[string]error
+	if !cfg.HasCrews() {
+		external, err = s.externalBusy(ctx, lo, hi)
+		if err != nil {
+			return Booking{}, err
+		}
+	} else {
+		candidates = cfg.EligibleCrews(et)
+		if len(candidates) == 0 {
+			return Booking{}, ErrSlotTaken
+		}
+		crewExternal, crewBusyErr, err = s.fetchCrewBusy(ctx, candidates, lo, hi)
+		if err != nil {
+			return Booking{}, err
+		}
 	}
 	var old, moved Booking
 	err = s.Store.WithTx(ctx, func(tx *store.Tx) error {
@@ -230,14 +288,25 @@ func (s *Service) RescheduleWithLimit(ctx context.Context, ref Ref, newStart, no
 		if maxReschedules > 0 && old.RescheduleCount >= maxReschedules {
 			return ErrTooManyReschedules
 		}
-		sl, ok, err := s.offered(ctx, tx, cfg, et, old.Zone, start, now, external, old.ID)
-		if err != nil {
-			return err
+		var sl slots.Slot
+		var ok bool
+		moved = old
+		if !cfg.HasCrews() {
+			sl, ok, err = s.offered(ctx, tx, cfg, et, old.Zone, start, now, external, old.ID)
+			if err != nil {
+				return err
+			}
+		} else {
+			var chosenCrew string
+			sl, chosenCrew, ok, err = s.pickCrewSlot(ctx, tx, cfg, et, candidates, old.Zone, start, now, crewExternal, crewBusyErr, old.ID, old.CrewSlug)
+			if err != nil {
+				return err
+			}
+			moved.CrewSlug = chosenCrew
 		}
 		if !ok {
 			return ErrSlotTaken
 		}
-		moved = old
 		moved.Start, moved.End, moved.UpdatedAt = sl.Start, sl.End, now.UTC()
 		moved.ChangedBy = ref.changedBy()
 		moved.RescheduleCount = old.RescheduleCount + 1

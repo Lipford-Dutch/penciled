@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"html/template"
 	"net/http"
+	"net/url"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/Lipford-Dutch/penciled/internal/booking"
@@ -21,6 +23,7 @@ type bookingRow struct {
 	Date      string
 	When      string
 	EventName string
+	CrewName  string
 	Name      string
 	Email     string
 	Address   string
@@ -28,17 +31,27 @@ type bookingRow struct {
 	Cancelled bool
 }
 
+type crewFilterLink struct {
+	Slug   string
+	Name   string
+	Href   string
+	Active bool
+}
+
 type bookingsListData struct {
 	shellData
-	Tab      string // "upcoming" or "past"
-	TimeZone string
-	Rows     []bookingRow
-	Page     int
-	HasPrev  bool
-	HasNext  bool
-	PrevPage int
-	NextPage int
-	Total    int
+	Tab        string // "upcoming" or "past"
+	CrewFilter string
+	MultiCrew  bool
+	CrewLinks  []crewFilterLink
+	TimeZone   string
+	Rows       []bookingRow
+	Page       int
+	HasPrev    bool
+	HasNext    bool
+	PrevPage   int
+	NextPage   int
+	Total      int
 }
 
 func (h *Handler) handleBookingsList(w http.ResponseWriter, r *http.Request) {
@@ -56,13 +69,17 @@ func (h *Handler) handleBookingsList(w http.ResponseWriter, r *http.Request) {
 	if tab != "past" {
 		tab = "upcoming"
 	}
+	crewFilter := strings.TrimSpace(r.URL.Query().Get("crew"))
+	if crewFilter != "" && cfg.CrewBySlug(crewFilter) == nil {
+		crewFilter = ""
+	}
 	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
 	if page < 1 {
 		page = 1
 	}
 
 	now := h.now()
-	all, err := h.svc.List(r.Context(), booking.Filter{IncludeCancelled: true})
+	all, err := h.svc.List(r.Context(), booking.Filter{IncludeCancelled: true, CrewSlug: crewFilter})
 	if err != nil {
 		h.renderAuthError(w, http.StatusInternalServerError, "Could not load bookings", err.Error())
 		return
@@ -124,6 +141,7 @@ func (h *Handler) handleBookingsList(w http.ResponseWriter, r *http.Request) {
 			Date:      st.Format("2006-01-02"),
 			When:      when,
 			EventName: evName,
+			CrewName:  crewNameFor(cfg, b.CrewSlug),
 			Name:      b.Name,
 			Email:     b.Email,
 			Address:   b.Address(),
@@ -132,17 +150,35 @@ func (h *Handler) handleBookingsList(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
+	var crewLinks []crewFilterLink
+	if cfg.MultiCrew() {
+		q := func(slug string) string {
+			v := url.Values{"tab": {tab}}
+			if slug != "" {
+				v.Set("crew", slug)
+			}
+			return "/admin/bookings?" + v.Encode()
+		}
+		crewLinks = append(crewLinks, crewFilterLink{Slug: "", Name: "All crews", Href: q(""), Active: crewFilter == ""})
+		for _, cr := range cfg.Crews {
+			crewLinks = append(crewLinks, crewFilterLink{Slug: cr.Slug, Name: cr.Name, Href: q(cr.Slug), Active: crewFilter == cr.Slug})
+		}
+	}
+
 	d := bookingsListData{
-		shellData: h.newShell(r, "Bookings", "bookings"),
-		Tab:       tab,
-		TimeZone:  loc.String(),
-		Rows:      rows,
-		Page:      page,
-		HasPrev:   page > 1,
-		HasNext:   endIdx < total,
-		PrevPage:  page - 1,
-		NextPage:  page + 1,
-		Total:     total,
+		shellData:  h.newShell(r, "Bookings", "bookings"),
+		Tab:        tab,
+		CrewFilter: crewFilter,
+		MultiCrew:  cfg.MultiCrew(),
+		CrewLinks:  crewLinks,
+		TimeZone:   loc.String(),
+		Rows:       rows,
+		Page:       page,
+		HasPrev:    page > 1,
+		HasNext:    endIdx < total,
+		PrevPage:   page - 1,
+		NextPage:   page + 1,
+		Total:      total,
 	}
 	h.render(w, http.StatusOK, "bookings.html", d)
 }
@@ -175,23 +211,30 @@ type mailLogRow struct {
 
 type bookingDetailData struct {
 	shellData
-	Booking     booking.Booking
-	EventName   string
-	DateLabel   string
-	WhenLabel   string
-	TimeZone    string
-	IsConfirmed bool
-	IsPast      bool // confirmed and over: shown, never changed
-	MailOn      bool
-	ShowCancel  bool // the confirmation step, before anything is cancelled
-	PhoneURI    template.URL
-	Address     string
-	MapsURL     template.URL
-	MailLogs    []mailLogRow
-	HasCalEvent bool
-	CalEvents   []calEventRow
-	OpenSlots   []reschedGroup
-	Reminders   []reminderRow
+	Booking       booking.Booking
+	EventName     string
+	CrewName      string
+	ShowCrew      bool
+	MultiCrew     bool
+	EligibleCrews []config.Crew
+	OnTheWayAt    string
+	OnTheWayNote  string
+	CompletedAt   string
+	DateLabel     string
+	WhenLabel     string
+	TimeZone      string
+	IsConfirmed   bool
+	IsPast        bool // confirmed and over: shown, never changed
+	MailOn        bool
+	ShowCancel    bool // the confirmation step, before anything is cancelled
+	PhoneURI      template.URL
+	Address       string
+	MapsURL       template.URL
+	MailLogs      []mailLogRow
+	HasCalEvent   bool
+	CalEvents     []calEventRow
+	OpenSlots     []reschedGroup
+	Reminders     []reminderRow
 }
 
 // reminderRow is one reminder email on the booking page.
@@ -266,17 +309,24 @@ func (h *Handler) renderBookingDetail(w http.ResponseWriter, r *http.Request, id
 	}
 
 	d := bookingDetailData{
-		shellData:   h.newShell(r, fmt.Sprintf("Booking #%d", b.ID), "bookings"),
-		Booking:     b,
-		EventName:   eventName,
-		DateLabel:   st.Format("2006-01-02"),
-		WhenLabel:   when,
-		TimeZone:    loc.String(),
-		IsConfirmed: b.Status == booking.StatusConfirmed,
-		IsPast:      b.Status == booking.StatusConfirmed && !b.End.After(h.now()),
-		PhoneURI:    telLink(b.Phone),
-		Address:     b.Address(),
-		MapsURL:     mapsLink(r, b.Address()),
+		shellData:     h.newShell(r, fmt.Sprintf("Booking #%d", b.ID), "bookings"),
+		Booking:       b,
+		EventName:     eventName,
+		CrewName:      crewNameFor(cfg, b.CrewSlug),
+		ShowCrew:      cfg.MultiCrew() || b.CrewSlug != "",
+		MultiCrew:     cfg.MultiCrew(),
+		EligibleCrews: cfg.EligibleCrews(et),
+		OnTheWayAt:    formatStatusTime(b.OnTheWaySent, loc, cfg.Business.TimeFormat),
+		OnTheWayNote:  b.OnTheWayNote,
+		CompletedAt:   formatStatusTime(b.CompletedAt, loc, cfg.Business.TimeFormat),
+		DateLabel:     st.Format("2006-01-02"),
+		WhenLabel:     when,
+		TimeZone:      loc.String(),
+		IsConfirmed:   b.Status == booking.StatusConfirmed,
+		IsPast:        b.Status == booking.StatusConfirmed && !b.End.After(h.now()),
+		PhoneURI:      telLink(b.Phone),
+		Address:       b.Address(),
+		MapsURL:       mapsLink(r, b.Address()),
 	}
 	d.MailOn = cfg.Mail != nil
 	d.ShowCancel = d.IsConfirmed && !d.IsPast && r.Method == http.MethodGet && r.URL.Query().Get("action") == "cancel"
@@ -290,6 +340,12 @@ func (h *Handler) renderBookingDetail(w http.ResponseWriter, r *http.Request, id
 			d.Flash = "Booking cancelled."
 		case "rescheduled":
 			d.Flash = "Booking rescheduled."
+		case "crew":
+			d.Flash = "Crew updated."
+		case "on_the_way":
+			d.Flash = `"On the way" status recorded.`
+		case "done":
+			d.Flash = `Booking marked "Done".`
 		}
 	}
 
@@ -397,4 +453,79 @@ func (h *Handler) handleBookingReschedulePost(w http.ResponseWriter, r *http.Req
 		return
 	}
 	http.Redirect(w, r, fmt.Sprintf("/admin/bookings/%d?flash=rescheduled", id), http.StatusSeeOther)
+}
+
+func (h *Handler) handleBookingCrewPost(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		h.renderAuthError(w, http.StatusNotFound, "Booking not found", "No booking with that ID exists.")
+		return
+	}
+	crewSlug := strings.TrimSpace(r.PostFormValue("crew_slug"))
+	_, err = h.svc.ReassignCrew(r.Context(), id, crewSlug, h.now())
+	if err != nil {
+		switch {
+		case errors.Is(err, booking.ErrNotFound), errors.Is(err, store.ErrNoBooking):
+			h.renderAuthError(w, http.StatusNotFound, "Booking not found", "No booking with that ID exists.")
+		case errors.Is(err, booking.ErrSlotTaken):
+			h.renderBookingDetail(w, r, id, http.StatusConflict, "That crew is already busy during this booking.")
+		default:
+			h.renderBookingDetail(w, r, id, http.StatusBadRequest, err.Error())
+		}
+		return
+	}
+	http.Redirect(w, r, fmt.Sprintf("/admin/bookings/%d?flash=crew", id), http.StatusSeeOther)
+}
+
+func (h *Handler) handleBookingOnTheWayPost(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		h.renderAuthError(w, http.StatusNotFound, "Booking not found", "No booking with that ID exists.")
+		return
+	}
+	note := r.PostFormValue("note")
+	_, err = h.svc.SendOnTheWay(r.Context(), id, note, h.now())
+	if err != nil && !errors.Is(err, booking.ErrAlreadySent) {
+		switch {
+		case errors.Is(err, booking.ErrNotFound), errors.Is(err, store.ErrNoBooking):
+			h.renderAuthError(w, http.StatusNotFound, "Booking not found", "No booking with that ID exists.")
+		default:
+			h.renderBookingDetail(w, r, id, http.StatusBadRequest, err.Error())
+		}
+		return
+	}
+	h.redirectStatus(w, r, id, "on_the_way")
+}
+
+func (h *Handler) handleBookingDonePost(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		h.renderAuthError(w, http.StatusNotFound, "Booking not found", "No booking with that ID exists.")
+		return
+	}
+	_, err = h.svc.MarkDone(r.Context(), id, h.now())
+	if err != nil && !errors.Is(err, booking.ErrAlreadySent) {
+		switch {
+		case errors.Is(err, booking.ErrNotFound), errors.Is(err, store.ErrNoBooking):
+			h.renderAuthError(w, http.StatusNotFound, "Booking not found", "No booking with that ID exists.")
+		default:
+			h.renderBookingDetail(w, r, id, http.StatusBadRequest, err.Error())
+		}
+		return
+	}
+	h.redirectStatus(w, r, id, "done")
+}
+
+func (h *Handler) redirectStatus(w http.ResponseWriter, r *http.Request, id int64, flash string) {
+	if ret := safeNextPath(r.PostFormValue("return_to")); ret != "" {
+		u, err := url.Parse(ret)
+		if err == nil {
+			q := u.Query()
+			q.Set("flash", flash)
+			u.RawQuery = q.Encode()
+			http.Redirect(w, r, u.String(), http.StatusSeeOther)
+			return
+		}
+	}
+	http.Redirect(w, r, fmt.Sprintf("/admin/bookings/%d?flash=%s", id, flash), http.StatusSeeOther)
 }

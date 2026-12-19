@@ -37,11 +37,21 @@ type DayJob struct {
 // zone; "" means today at now): every confirmed booking starting that day,
 // by start. Between two visits it gives the travel the slot engine allows
 // for: the zone table when both zones have a row, else the later job's
-// event type's travel_buffer.
+// event type's travel_buffer. When multiple crews are present, travel is
+// computed per crew.
 func (s *Service) Day(ctx context.Context, date string, now time.Time) (DaySheet, error) {
+	return s.DayForCrew(ctx, date, "", now)
+}
+
+// DayForCrew returns the day sheet for date filtered to crewSlug when
+// crewSlug is non-empty.
+func (s *Service) DayForCrew(ctx context.Context, date, crewSlug string, now time.Time) (DaySheet, error) {
 	cfg, err := config.LoadConfig(s.DataDir)
 	if err != nil {
 		return DaySheet{}, err
+	}
+	if crewSlug != "" && cfg.CrewBySlug(crewSlug) == nil {
+		return DaySheet{}, &ValidationError{Field: "crew", Msg: "unknown crew " + crewSlug}
 	}
 	loc := cfg.Business.Location
 	day := now.In(loc)
@@ -63,26 +73,31 @@ func (s *Service) Day(ctx context.Context, date string, now time.Time) (DaySheet
 		}
 	}
 	sheet := DaySheet{Date: from, Location: loc, TimeFormat: cfg.Business.TimeFormat, Jobs: []DayJob{}}
+	prevByCrew := map[string]DayJob{}
 	for _, b := range existing {
 		if b.Start.Before(from) || !b.Start.Before(to) {
+			continue
+		}
+		if crewSlug != "" && b.CrewSlug != crewSlug {
 			continue
 		}
 		job := DayJob{Booking: b, EventName: b.EventType, TravelSource: TravelNone}
 		if et := types[b.EventType]; et != nil {
 			job.EventName, job.Length = et.Name, et.Length
 		}
-		if n := len(sheet.Jobs); n > 0 && b.HasAddress() && sheet.Jobs[n-1].HasAddress() {
+		if prev, hasPrev := prevByCrew[b.CrewSlug]; hasPrev && b.HasAddress() && prev.HasAddress() {
 			tr := slots.Travel{Zone: b.Zone, Table: cfg.Service.TravelTime}
 			if et := types[b.EventType]; et != nil {
 				tr.Buffer = et.TravelBuffer
 			}
 			var fromTable bool
-			job.Travel, fromTable = tr.Between(sheet.Jobs[n-1].Zone)
+			job.Travel, fromTable = tr.Between(prev.Zone)
 			job.TravelSource = TravelBuffer
 			if fromTable {
 				job.TravelSource = TravelTable
 			}
 		}
+		prevByCrew[b.CrewSlug] = job
 		sheet.Jobs = append(sheet.Jobs, job)
 	}
 	return sheet, nil

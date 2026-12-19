@@ -27,6 +27,7 @@ func DataDir(flagVal string) string {
 // Config holds the parsed business configuration from config.toml.
 type Config struct {
 	Overrides []DateOverride
+	Crews     []Crew
 	Business  Business
 	Server    Server
 	Calendar  Calendar
@@ -127,6 +128,7 @@ type EventType struct {
 	TravelBuffer  time.Duration   // travel kept around a visit when the zone table has no answer
 	Reminders     []time.Duration // reminder email lead times before the start, longest first; at most MaxReminders
 	Questions     []Question      // custom intake questions, in form order; at most MaxQuestions
+	Crews         []string        // optional crew slugs eligible for this type; empty means all active crews
 }
 
 // FieldError records one validation or parse fault with its file and key.
@@ -166,9 +168,11 @@ func Load(dir string) (*Config, []*EventType, error) {
 
 	var defaultTZ string
 	var defaultLoc *time.Location
+	var crews []Crew
 	if cfg != nil {
 		defaultTZ = cfg.Business.TimeZone
 		defaultLoc = cfg.Business.Location
+		crews = cfg.Crews
 	}
 
 	typesDir := filepath.Join(dir, "types")
@@ -201,6 +205,10 @@ func Load(dir string) (*Config, []*EventType, error) {
 			allErrs = append(allErrs, errs...)
 			continue
 		}
+		if crewErrs := validateEventTypeCrews(rel, et, crews); len(crewErrs) > 0 {
+			allErrs = append(allErrs, crewErrs...)
+			continue
+		}
 		types = append(types, et)
 	}
 
@@ -228,6 +236,9 @@ func LoadType(dir, slug string) (*Config, *EventType, error) {
 	et, errs := loadEventTypeFile(path, rel, slug, cfg.Business.TimeZone, cfg.Business.Location)
 	if len(errs) > 0 {
 		return nil, nil, Errors(errs)
+	}
+	if crewErrs := validateEventTypeCrews(rel, et, cfg.Crews); len(crewErrs) > 0 {
+		return nil, nil, Errors(crewErrs)
 	}
 	return cfg, et, nil
 }
@@ -270,6 +281,10 @@ func LoadValidTypes(dir string, cfg *Config) ([]*EventType, []error) {
 		et, fErrs := loadEventTypeFile(filepath.Join(typesDir, name), rel, slug, cfg.Business.TimeZone, cfg.Business.Location)
 		if len(fErrs) > 0 {
 			errs = append(errs, Errors(fErrs))
+			continue
+		}
+		if crewErrs := validateEventTypeCrews(rel, et, cfg.Crews); len(crewErrs) > 0 {
+			errs = append(errs, Errors(crewErrs))
 			continue
 		}
 		types = append(types, et)

@@ -101,15 +101,25 @@ Every settings page in the web admin reads from and writes directly to
   and the booking page tells the customer to save the page instead.
 - **Day sheet (`/admin/day`):** today's (or any day's) confirmed jobs in order
   with arrival windows, phone numbers, addresses, notes, answers to the
-  booking questions and travel times between visits. Tap a number to call, an address to open your maps app or an
-  email address to write. **Print** gives a clipboard sheet with checkboxes
-  (without JavaScript, use your browser's own print command).
-- **Bookings (`/admin/bookings`):** upcoming and past bookings (paged). Open
-  any booking to see its phone number, address, note, answers to the booking
-  questions, mail log, reminder emails (scheduled, sent, skipped or not sent
-  because the booking was cancelled or moved) and calendar write-back state, or to reschedule or cancel on the customer's behalf (sending
-  email and updating Google and CalDAV calendars). Cancelling asks you to confirm first. A
-  booking that has passed can only be read.
+  booking questions, travel times between visits and one-click job-status
+  actions (**On the way** with an optional ETA note, and **Mark done**). When
+  two or more crews are configured, the day sheet adds crew filters and groups
+  jobs by crew with per-crew travel times. Tap a number to call, an address to
+  open your maps app or an email address to write. **Print** gives a clipboard
+  sheet with checkboxes (without JavaScript, use your browser's own print
+  command).
+- **Bookings (`/admin/bookings`):** upcoming and past bookings (paged), with a
+  crew filter when two or more crews exist. Open any booking to see its phone
+  number, address, note, answers to the booking questions, mail log, reminder
+  emails (scheduled, sent, skipped or not sent because the booking was
+  cancelled or moved) and calendar write-back state, send **On the way** /
+  **Mark done** updates, reassign a crew (when multi-crew is configured), or
+  reschedule or cancel on the customer's behalf (sending email and updating
+  Google and CalDAV calendars). Cancelling asks you to confirm first.
+- **Crews (`/admin/crews`, linked from Settings):** add, edit, pause or remove
+  crews, bind per-crew calendars and set optional per-crew weekly hours. When
+  no crews are configured, the rest of the admin stays uncluttered with zero
+  crew chrome.
 - **Event types (`/admin/event-types`):** create, edit, pause and resume exact
   and arrival-window event types, their descriptions, weekly hours, windows, daily caps, travel
   buffers, reminder emails and booking questions (see below).
