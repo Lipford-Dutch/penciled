@@ -41,6 +41,8 @@ func FormatConfig(cfg *Config) []byte {
 	writeCalendarTOML(&b, cfg.Calendar)
 	writeMailTOML(&b, cfg.Mail)
 	writeServiceAreaTOML(&b, cfg.Service)
+	writeBrandTOML(&b, cfg.Brand)
+	writeEmbedTOML(&b, cfg.Embed)
 	return []byte(b.String())
 }
 
@@ -210,6 +212,9 @@ func FormatEventType(et *EventType, defaultTZ string) []byte {
 	fmt.Fprintf(&b, "buffer_after = %s\n", tomlString(formatDuration(et.BufferAfter)))
 	fmt.Fprintf(&b, "minimum_notice = %s\n", tomlString(formatDuration(et.MinimumNotice)))
 	fmt.Fprintf(&b, "how_far_ahead = %s\n", tomlString(fmt.Sprintf("%dd", et.HowFarAhead)))
+	if et.CancelCutoff != 0 {
+		fmt.Fprintf(&b, "cancel_cutoff = %s\n", tomlString(formatDuration(et.CancelCutoff)))
+	}
 	if et.DailyCap != 0 {
 		fmt.Fprintf(&b, "daily_cap = %d\n", et.DailyCap)
 	}
@@ -365,4 +370,25 @@ func tomlStringSlice(xs []string) string {
 		parts[i] = tomlString(s)
 	}
 	return "[" + strings.Join(parts, ", ") + "]"
+}
+
+func writeBrandTOML(b *strings.Builder, br Brand) {
+	if br.Accent == "" && br.Logo == "" {
+		return
+	}
+	b.WriteString("\n[brand]\n")
+	if br.Accent != "" {
+		fmt.Fprintf(b, "accent = %s\n", tomlString(br.Accent))
+	}
+	if br.Logo != "" {
+		fmt.Fprintf(b, "logo = %s\n", tomlString(br.Logo))
+	}
+}
+
+func writeEmbedTOML(b *strings.Builder, e Embed) {
+	if len(e.AllowedOrigins) == 0 {
+		return
+	}
+	b.WriteString("\n[embed]\n")
+	fmt.Fprintf(b, "allowed_origins = %s\n", tomlStringSlice(e.AllowedOrigins))
 }

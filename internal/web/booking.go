@@ -2,6 +2,7 @@ package web
 
 import (
 	"errors"
+	"html/template"
 	"net/http"
 	"strings"
 	"time"
@@ -13,6 +14,7 @@ import (
 )
 
 type bookingPageData struct {
+	chrome
 	Title         string
 	BusinessName  string
 	Token         string
@@ -35,6 +37,15 @@ type bookingPageData struct {
 	ShowResched   bool
 	Picker        pickerView
 	BannerError   string
+	Carry         []hiddenField // the embed flag, kept by GET forms
+
+	// Inside the event type's cancel_cutoff the visitor can no longer
+	// change the booking online and is told how to reach the owner.
+	Locked     bool
+	CutoffNote string // the rule, shown while changes are still open
+	Phone      string
+	PhoneURI   template.URL
+	Email      string
 }
 
 func (s *Server) handleBookingGet(w http.ResponseWriter, r *http.Request) {
@@ -73,6 +84,10 @@ func (s *Server) handleBookingCancel(w http.ResponseWriter, r *http.Request) {
 		s.renderError(w, http.StatusInternalServerError, "", "Something went wrong", "Please try again in a moment.")
 		return
 	}
+	if s.lockedByCutoff(b, s.now()) {
+		s.renderBookingPage(w, r, http.StatusForbidden, token, b, "", "", "", "", "", lockedMessage("cancel"))
+		return
+	}
 	_, err = s.svc.Cancel(r.Context(), booking.ByToken(b.CancelToken), s.now())
 	if err != nil && !errors.Is(err, booking.ErrAlreadyCancelled) {
 		if errors.Is(err, booking.ErrBookingEnded) {
@@ -83,7 +98,7 @@ func (s *Server) handleBookingCancel(w http.ResponseWriter, r *http.Request) {
 		s.renderError(w, http.StatusInternalServerError, "", "Something went wrong", "We could not cancel your booking. Please try again.")
 		return
 	}
-	http.Redirect(w, r, "/b/"+token, http.StatusSeeOther)
+	http.Redirect(w, r, withEmbed("/b/"+token, isEmbed(r)), http.StatusSeeOther)
 }
 
 func (s *Server) handleBookingReschedule(w http.ResponseWriter, r *http.Request) {
@@ -104,6 +119,10 @@ func (s *Server) handleBookingReschedule(w http.ResponseWriter, r *http.Request)
 
 	reqTZ := strings.TrimSpace(r.FormValue("tz"))
 	dayParam := strings.TrimSpace(r.FormValue("day"))
+	if s.lockedByCutoff(b, s.now()) {
+		s.renderBookingPage(w, r, http.StatusForbidden, token, b, "", reqTZ, dayParam, "", "", lockedMessage("reschedule"))
+		return
+	}
 	startRaw := strings.TrimSpace(r.FormValue("start"))
 	if startRaw == "" {
 		s.renderBookingPage(w, r, http.StatusBadRequest, token, b, "reschedule", reqTZ, dayParam, "", "", "Pick a new time before confirming.")
@@ -146,7 +165,7 @@ func (s *Server) handleBookingReschedule(w http.ResponseWriter, r *http.Request)
 		s.renderError(w, http.StatusInternalServerError, "", "Something went wrong", "We could not move your booking. Please try again.")
 		return
 	}
-	http.Redirect(w, r, "/b/"+token, http.StatusSeeOther)
+	http.Redirect(w, r, withEmbed("/b/"+token, isEmbed(r)), http.StatusSeeOther)
 }
 
 // emailed reports whether the visitor's mail about b has gone out, or is
@@ -216,18 +235,21 @@ func (s *Server) renderBookingPage(
 	action, reqTZ, dayParam, monthParam, selectedStart, bannerErr string,
 ) {
 	bizName := ""
+	var bizCfg *config.Config
 	timeFormat := config.TimeFormat12h
 	eventName := b.EventType
 	lengthLabel := ""
 	var et *config.EventType
 
 	if cfg, loaded, err := config.LoadType(s.svc.DataDir, b.EventType); err == nil {
+		bizCfg = cfg
 		bizName = cfg.Business.Name
 		timeFormat = cfg.Business.TimeFormat
 		et = loaded
 		eventName = loaded.Name
 		lengthLabel = formatDuration(loaded.Length)
 	} else if cfg, _, err := config.Load(s.svc.DataDir); err == nil {
+		bizCfg = cfg
 		bizName = cfg.Business.Name
 		timeFormat = cfg.Business.TimeFormat
 	}
@@ -246,8 +268,9 @@ func (s *Server) renderBookingPage(
 	now := s.now()
 	isConfirmed := b.Status == booking.StatusConfirmed
 	isEnded := !b.End.After(now)
-	canCancel := isConfirmed && !isEnded
-	canReschedule := isConfirmed && !isEnded && et != nil && et.Enabled
+	locked := isConfirmed && !isEnded && booking.CutoffPassed(et, b.Start, now)
+	canCancel := isConfirmed && !isEnded && !locked
+	canReschedule := isConfirmed && !isEnded && !locked && et != nil && et.Enabled
 	showCancel := canCancel && action == "cancel"
 	showResched := canReschedule && action == "reschedule"
 
@@ -273,6 +296,7 @@ func (s *Server) renderBookingPage(
 			DayParam:      dayParam,
 			MonthParam:    monthParam,
 			SelectedStart: selectedStart,
+			Extra:         prefill{}.carry(isEmbed(r), false),
 			Zone:          pickTZ,
 			Loc:           pickLoc,
 			TimeFormat:    timeFormat,
@@ -299,7 +323,7 @@ func (s *Server) renderBookingPage(
 	if isEnded {
 		promise = pastSentence(b.Kind, st, en, timeFormat)
 	}
-	s.render(w, status, "booking.html", bookingPageData{
+	data := bookingPageData{
 		Title:         title,
 		BusinessName:  bizName,
 		Token:         token,
@@ -322,5 +346,34 @@ func (s *Server) renderBookingPage(
 		ShowResched:   showResched,
 		Picker:        pv,
 		BannerError:   bannerErr,
-	})
+		Carry:         hiddenFields(prefill{}.carry(isEmbed(r), false)),
+		Locked:        locked,
+	}
+	if canCancel || canReschedule {
+		data.CutoffNote = cutoffNote(et)
+	}
+	if bizCfg != nil {
+		data.Phone, data.Email = bizCfg.Business.Phone, bizCfg.Business.Email
+		data.PhoneURI = template.URL(config.PhoneURI(bizCfg.Business.Phone)) // digits only
+	}
+	s.render(w, r, status, "booking.html", &data)
+}
+
+// lockedByCutoff reports whether b's event type closes online changes at
+// now (see booking.CutoffPassed). A booking whose type is gone has no cutoff.
+func (s *Server) lockedByCutoff(b booking.Booking, now time.Time) bool {
+	if b.Status != booking.StatusConfirmed || !b.End.After(now) {
+		return false
+	}
+	_, et, err := config.LoadType(s.svc.DataDir, b.EventType)
+	if err != nil {
+		return false
+	}
+	return booking.CutoffPassed(et, b.Start, now)
+}
+
+// lockedMessage is the banner for a visitor who tried to change a booking
+// inside its cutoff.
+func lockedMessage(what string) string {
+	return "It is too close to the start to " + what + " this booking online. Please contact us directly."
 }

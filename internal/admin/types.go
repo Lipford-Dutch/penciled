@@ -201,6 +201,7 @@ type typeFormData struct {
 	BufferAfter   string
 	MinimumNotice string
 	HowFarAhead   string
+	CancelCutoff  string
 	DailyCap      string
 	TimeZone      string
 	DefaultTZ     string
@@ -247,6 +248,7 @@ func (h *Handler) handleTypeNewGet(w http.ResponseWriter, r *http.Request) {
 		BufferAfter:   "0m",
 		MinimumNotice: "24h",
 		HowFarAhead:   "21",
+		CancelCutoff:  "0m",
 		DailyCap:      "0",
 		DefaultTZ:     defTZ,
 		Zones:         web.ZoneOptions(defTZ),
@@ -401,6 +403,7 @@ func eventTypeToForm(sh shellData, cfg *config.Config, et *config.EventType, has
 		BufferAfter:   config.FormatDuration(et.BufferAfter),
 		MinimumNotice: config.FormatDuration(et.MinimumNotice),
 		HowFarAhead:   strconv.Itoa(et.HowFarAhead),
+		CancelCutoff:  config.FormatDuration(et.CancelCutoff),
 		DailyCap:      strconv.Itoa(et.DailyCap),
 		TimeZone:      tz,
 		DefaultTZ:     cfg.Business.TimeZone,
@@ -463,6 +466,7 @@ func parseTypeForm(r *http.Request, sh shellData, cfg *config.Config, isNew bool
 		BufferAfter:   strings.TrimSpace(r.FormValue("buffer_after")),
 		MinimumNotice: strings.TrimSpace(r.FormValue("minimum_notice")),
 		HowFarAhead:   strings.TrimSpace(r.FormValue("how_far_ahead")),
+		CancelCutoff:  strings.TrimSpace(r.FormValue("cancel_cutoff")),
 		DailyCap:      strings.TrimSpace(r.FormValue("daily_cap")),
 		TimeZone:      tz,
 		DefaultTZ:     cfg.Business.TimeZone,
@@ -504,6 +508,10 @@ func buildEventTypeFromForm(d typeFormData, cfg *config.Config, isNew bool, data
 	horizon, err := strconv.Atoi(strings.TrimSuffix(d.HowFarAhead, "d"))
 	if err != nil || horizon <= 0 {
 		return nil, "how_far_ahead: enter a whole number of days greater than 0, like 21"
+	}
+	cancelCutoff, msg := config.ParseDurationMinutes(d.CancelCutoff, false)
+	if msg != "" || cancelCutoff > config.MaxCancelCutoff {
+		return nil, "cancel_cutoff: enter 0m for no cutoff, or a whole number of hours or minutes up to 720h, like 24h"
 	}
 	dailyCap := 0
 	if d.DailyCap != "" {
@@ -623,6 +631,7 @@ func buildEventTypeFromForm(d typeFormData, cfg *config.Config, isNew bool, data
 		BufferAfter:   bufAfter,
 		MinimumNotice: minNotice,
 		HowFarAhead:   horizon,
+		CancelCutoff:  cancelCutoff,
 		DailyCap:      dailyCap,
 		TimeZone:      tz,
 		Enabled:       d.Enabled,

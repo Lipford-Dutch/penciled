@@ -19,6 +19,9 @@
   --brand-active: #074754;
   --on-brand: #ffffff;
   --brand-tint: #e0f1f4;
+  /* Brand as text, links and focus rings; an owner's light accent sets a darker one. */
+  --brand-text: var(--brand);
+  --brand-text-hover: var(--brand-hover);
 
   --confirmed: #2a6936;
   --confirmed-tint: #e3f3e6;
@@ -161,17 +164,17 @@ p {
 }
 
 a {
-  color: var(--brand);
+  color: var(--brand-text);
   text-underline-offset: 2px;
   transition: color var(--duration-fast) var(--ease-out);
 }
 
 a:hover {
-  color: var(--brand-hover);
+  color: var(--brand-text-hover);
 }
 
 :focus-visible {
-  outline: 3px solid var(--brand);
+  outline: 3px solid var(--brand-text);
   outline-offset: 2px;
 }
 
@@ -620,7 +623,7 @@ textarea.input {
 .event-row__go,
 .event-card__go {
   margin-left: auto;
-  color: var(--brand);
+  color: var(--brand-text);
   flex: none;
   transition: transform var(--duration-fast) var(--ease-out);
 }
@@ -936,7 +939,7 @@ textarea.input {
 }
 
 .slot input:focus-visible + span {
-  outline: 3px solid var(--brand);
+  outline: 3px solid var(--brand-text);
   outline-offset: 2px;
 }
 
@@ -1107,6 +1110,39 @@ textarea.input {
   border-color: var(--brand);
   background-color: var(--brand-tint);
   color: var(--ink);
+}
+
+/* Owner's logo ([brand] logo), above every public page */
+
+.brand-bar {
+  display: flex;
+  justify-content: center;
+  margin: 0 auto var(--space-6);
+}
+
+.brand-bar__home {
+  display: inline-flex;
+  border-radius: var(--radius-sm);
+}
+
+.brand-logo {
+  display: block;
+  max-width: min(240px, 60vw);
+  max-height: 56px;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+}
+
+/* Embed mode (?embed=1): chromeless inside the owner's own site */
+
+.embed .page-public {
+  min-height: 0;
+  padding: var(--space-4);
+}
+
+.embed .brand-bar {
+  margin-bottom: var(--space-4);
 }
 
 .powered {
@@ -1394,7 +1430,7 @@ textarea.input {
   align-items: center;
   gap: var(--space-1);
   min-height: 44px;
-  color: var(--brand);
+  color: var(--brand-text);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
@@ -1402,7 +1438,7 @@ textarea.input {
 }
 
 .job__link:hover {
-  color: var(--brand-hover);
+  color: var(--brand-text-hover);
   text-decoration: underline;
 }
 
@@ -1618,7 +1654,7 @@ textarea.input {
 }
 
 .table__name:hover {
-  color: var(--brand);
+  color: var(--brand-text);
   text-decoration: underline;
 }
 

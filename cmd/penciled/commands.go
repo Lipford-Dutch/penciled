@@ -27,6 +27,7 @@ type jsonEventType struct {
 	BufferAfterMinutes   int            `json:"buffer_after_minutes"`
 	MinimumNoticeMinutes int            `json:"minimum_notice_minutes"`
 	HowFarAheadDays      int            `json:"how_far_ahead_days"`
+	CancelCutoffMinutes  int            `json:"cancel_cutoff_minutes,omitempty"`
 	DailyCap             int            `json:"daily_cap"`
 	TimeZone             string         `json:"time_zone"`
 	Enabled              bool           `json:"enabled"`
@@ -144,6 +145,7 @@ func cmdTypes(gf globalFlags, args []string, stdout, stderr io.Writer) int {
 				BufferAfterMinutes:   int(et.BufferAfter / time.Minute),
 				MinimumNoticeMinutes: int(et.MinimumNotice / time.Minute),
 				HowFarAheadDays:      et.HowFarAhead,
+				CancelCutoffMinutes:  int(et.CancelCutoff / time.Minute),
 				DailyCap:             et.DailyCap,
 				TimeZone:             et.TimeZone,
 				Enabled:              et.Enabled,

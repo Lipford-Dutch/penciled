@@ -78,6 +78,11 @@
         <input class="input" id="how_far_ahead" name="how_far_ahead" type="number" min="1" value="{{.HowFarAhead}}" required>
         <p class="hint">Number of days from today visitors can book ahead, like 21 or 30.</p>
       </div>
+      <div class="field">
+        <label for="cancel_cutoff">Online changes close</label>
+        <input class="input" id="cancel_cutoff" name="cancel_cutoff" type="text" value="{{.CancelCutoff}}" placeholder="0m">
+        <p class="hint">How long before the start visitors can no longer cancel or reschedule from their link, like 24h. They are told to contact you; you can still change the booking here. 0m keeps changes open until it starts.</p>
+      </div>
     </div>
 
     <div class="field-grid">

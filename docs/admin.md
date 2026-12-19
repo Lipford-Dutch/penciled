@@ -130,6 +130,18 @@ Every settings page in the web admin reads from and writes directly to
   out-of-area message, zones and travel-time table, booking limits (per
   internet address, per email address and reschedules per booking), and the
   owner password.
+- **Brand and embed (`/admin/brand`, linked from Settings):** your accent
+  color (checked for WCAG AA contrast when you save; the page says which
+  button text penciled picked and the ratios it reached), a PNG, JPEG or WebP
+  logo of at most 256 KB (SVG is refused), the websites allowed to show your
+  booking pages in an iframe, and a copy-ready `<iframe>` for each enabled
+  event type. With no website listed, no site can frame the pages. The admin
+  is never framed. See [config.md](config.md#brand-optional).
+
+Each event type can also set **Online changes close** (`cancel_cutoff`):
+how long before the start a customer can no longer cancel or reschedule from
+their link. Inside it their booking page says to contact you and shows your
+business phone and email; you can still change the booking here.
 
 ## Reminder emails and booking questions
 

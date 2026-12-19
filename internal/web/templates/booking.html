@@ -85,9 +85,10 @@
       <p class="small">You are cancelling {{.EventName}} on {{.DateLabel}} ({{.TimeLabel}}). We will release this time.</p>
       <div class="cancel-confirm__actions">
         <form method="post" action="/b/{{.Token}}/cancel">
+          {{if .Embed}}<input type="hidden" name="embed" value="1">{{end}}
           <button class="button button--danger" type="submit">Confirm cancellation</button>
         </form>
-        <a class="button button--quiet" href="/b/{{.Token}}">Keep booking</a>
+        <a class="button button--quiet" href="/b/{{.Token}}{{if .Embed}}?embed=1{{end}}">Keep booking</a>
       </div>
     </div>
     {{else if .ShowResched}}
@@ -157,6 +158,7 @@
     </section>
 
     <form class="form" method="post" action="/b/{{.Token}}/reschedule">
+      {{if .Embed}}<input type="hidden" name="embed" value="1">{{end}}
       <input type="hidden" name="tz" value="{{.Picker.TimeZone}}">
       <input type="hidden" name="day" value="{{.Picker.SelectedDay}}">
 
@@ -192,13 +194,14 @@
 
       <div class="confirmation__actions">
         <button class="button button--primary" type="submit">Confirm new time</button>
-        <a class="button button--quiet" href="/b/{{.Token}}">Keep current time</a>
+        <a class="button button--quiet" href="/b/{{.Token}}{{if .Embed}}?embed=1{{end}}">Keep current time</a>
       </div>
     </form>
 
     {{if .ShowZone}}
     <form id="change-zone" class="zone-form" method="get" action="/b/{{.Token}}">
       <input type="hidden" name="action" value="reschedule">
+      {{range .Carry}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
       {{if .Picker.SelectedDay}}
       <input type="hidden" name="day" value="{{.Picker.SelectedDay}}">
       {{end}}
@@ -213,21 +216,36 @@
       <button class="button" type="submit">Change time zone</button>
     </form>
     {{end}}
+    {{else if .Locked}}
+    <div class="notice notice--attention" role="status" id="cutoff-locked">
+      {{icon "clock"}}
+      <span>It is too close to the start to cancel or reschedule online. To change this booking, contact {{if .BusinessName}}{{.BusinessName}}{{else}}us{{end}} directly.</span>
+    </div>
+    {{if or .Phone .Email}}
+    <ul class="contact-lines" aria-label="Contact us">
+      {{if .Phone}}<li>{{icon "phone"}}{{if .PhoneURI}}<a href="{{.PhoneURI}}">{{.Phone}}</a>{{else}}{{.Phone}}{{end}}</li>{{end}}
+      {{if .Email}}<li>{{icon "mail"}}<a href="mailto:{{.Email}}">{{.Email}}</a></li>{{end}}
+    </ul>
+    {{end}}
+    <div class="confirmation__actions">
+      <a class="button button--primary" href="/b/{{.Token}}/booking.ics" download="booking.ics">{{icon "calendar"}} Add to calendar</a>
+    </div>
     {{else if or .CanReschedule .CanCancel}}
     <div class="confirmation__actions">
       <a class="button button--primary" href="/b/{{.Token}}/booking.ics" download="booking.ics">{{icon "calendar"}} Add to calendar</a>
       {{if .CanReschedule}}
-      <a class="button" href="/b/{{.Token}}?action=reschedule">Reschedule</a>
+      <a class="button" href="/b/{{.Token}}?action=reschedule{{if .Embed}}&amp;embed=1{{end}}">Reschedule</a>
       {{end}}
       {{if .CanCancel}}
-      <a class="button button--quiet" href="/b/{{.Token}}?action=cancel">Cancel booking</a>
+      <a class="button button--quiet" href="/b/{{.Token}}?action=cancel{{if .Embed}}&amp;embed=1{{end}}">Cancel booking</a>
       {{end}}
     </div>
+    {{with .CutoffNote}}<p class="small muted">{{.}}</p>{{end}}
     {{end}}
   {{else}}
     <div class="confirmation__actions">
       {{if .CanRebook}}
-      <a class="button button--primary" href="/{{.Booking.EventType}}">Book another time</a>
+      <a class="button button--primary" href="/{{.Booking.EventType}}{{if .Embed}}?embed=1{{end}}">Book another time</a>
       {{else}}
       <a class="button button--primary" href="/">See all services</a>
       {{end}}

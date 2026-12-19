@@ -111,3 +111,34 @@ func zoneOptions(extra ...string) []string {
 	sort.Strings(out)
 	return out
 }
+
+// spanLabel says a whole-minute span the way a visitor reads it: "2 days",
+// "24 hours", "1 hour 30 minutes", "45 minutes".
+func spanLabel(d time.Duration) string {
+	mins := int(d / time.Minute)
+	plural := func(n int, unit string) string {
+		if n == 1 {
+			return "1 " + unit
+		}
+		return fmt.Sprintf("%d %ss", n, unit)
+	}
+	switch {
+	case mins >= 48*60 && mins%(24*60) == 0:
+		return plural(mins/(24*60), "day")
+	case mins >= 60 && mins%60 == 0:
+		return plural(mins/60, "hour")
+	case mins > 60:
+		return plural(mins/60, "hour") + " " + plural(mins%60, "minute")
+	default:
+		return plural(mins, "minute")
+	}
+}
+
+// cutoffNote tells a visitor until when they can change a booking online,
+// or "" when the event type has no cancel_cutoff.
+func cutoffNote(et *config.EventType) string {
+	if et == nil || et.CancelCutoff <= 0 {
+		return ""
+	}
+	return "You can cancel or reschedule online until " + spanLabel(et.CancelCutoff) + " before the start."
+}
