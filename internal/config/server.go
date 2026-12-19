@@ -162,8 +162,9 @@ func (s Server) fileValues() (addr, baseURL string) {
 	return addr, baseURL
 }
 
-// checkBaseURL returns why u is not an absolute http(s) URL without a
-// trailing slash, query or fragment, or "" when it is fine.
+// checkBaseURL returns why u is not an origin-only absolute http(s) URL
+// (scheme, host, optional port; no credentials, path, trailing slash, query,
+// or fragment), or "" when it is fine.
 func checkBaseURL(u string) string {
 	p, err := url.Parse(u)
 	if err != nil || (p.Scheme != "http" && p.Scheme != "https") || p.Host == "" || p.User != nil {
@@ -174,6 +175,9 @@ func checkBaseURL(u string) string {
 	}
 	if p.RawQuery != "" || p.Fragment != "" || strings.ContainsAny(u, "?#") {
 		return "must not have a query or fragment"
+	}
+	if p.Path != "" || p.RawPath != "" || p.Opaque != "" {
+		return `must be an origin without a path, like "https://book.example.com"`
 	}
 	return ""
 }

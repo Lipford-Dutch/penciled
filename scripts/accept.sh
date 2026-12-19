@@ -37,7 +37,7 @@ fi
 go vet ./...
 if ! command -v staticcheck >/dev/null 2>&1; then
   echo "accept: staticcheck not found on PATH; install it with" >&2
-  echo "  go install honnef.co/go/tools/cmd/staticcheck@2026.2.2" >&2
+  echo "  go install honnef.co/go/tools/cmd/staticcheck@v0.8.2" >&2
   exit 1
 fi
 echo "staticcheck: $(command -v staticcheck) ($(staticcheck -version))"
@@ -569,7 +569,7 @@ stop_serve() {
 }
 
 # serve syncs on its own: the feed's slot is gone from the type page and
-# /healthz names the source as ok.
+# /healthz reports aggregate status ok without exposing source names.
 serve_on "$PENCILED_DATA" cal-serve
 curl -s "$web_url/intro-call?day=2027-03-17" >"$scratch/cal-page.html"
 if grep -q "$C1" "$scratch/cal-page.html" || ! grep -q "$C2" "$scratch/cal-page.html"; then

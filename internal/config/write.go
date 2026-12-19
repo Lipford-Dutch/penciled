@@ -51,6 +51,11 @@ func hashBytes(b []byte) string {
 // ValidateConfig checks cfg (including cross-file checks against existing
 // event types in dir) without writing any file.
 func ValidateConfig(dir string, cfg *Config) error {
+	if _, baseURL := cfg.Server.fileValues(); baseURL != "" {
+		if msg := checkBaseURL(baseURL); msg != "" {
+			return Errors{{File: "config.toml", Key: "server.base_url", Msg: msg}}
+		}
+	}
 	content := FormatConfig(cfg)
 	parsed, errs := parseConfigBytes(content, "config.toml")
 	if len(errs) > 0 {
@@ -103,6 +108,11 @@ func SaveConfig(dir string, cfg *Config, expectedHash string) (string, error) {
 	}
 	if expectedHash != "" && curHash != expectedHash {
 		return "", ErrStale
+	}
+	if _, baseURL := cfg.Server.fileValues(); baseURL != "" {
+		if msg := checkBaseURL(baseURL); msg != "" {
+			return "", Errors{{File: "config.toml", Key: "server.base_url", Msg: msg}}
+		}
 	}
 
 	content := FormatConfig(cfg)

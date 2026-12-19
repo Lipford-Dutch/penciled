@@ -45,7 +45,7 @@ base_url = "https://book.example.com"
 | `server.max_bookings_per_ip` | no | `5` | Bookings one internet address may make in an hour. `0` is no limit. |
 | `server.max_upcoming_per_email` | no | `3` | Upcoming confirmed bookings one email address may hold. `0` is no limit. |
 | `server.max_reschedules_per_booking` | no | `5` | Times a visitor may move one booking. `0` is no limit. |
-| `server.base_url` | no | `http://<addr>` | The public address of the booking pages: an absolute `http` or `https` URL with no trailing slash, query or fragment. A path is allowed (`https://example.com/book`). When `addr` has no host or `0.0.0.0`, the default uses `localhost`. |
+| `server.base_url` | no | `http://<addr>` | The public origin of the booking pages: an absolute `http` or `https` URL with a host and optional port, and no credentials, path, trailing slash, query or fragment (for example `https://book.example.com` or `http://localhost:3003`). When `addr` has no host or `0.0.0.0`, the default uses `localhost`. |
 
 The three limits guard the public booking page and can be changed in the admin
 under Settings. They do not apply to bookings made from the command line. The
@@ -59,6 +59,23 @@ default. A value from the environment is never written into the file when the
 admin saves `config.toml`, and an invalid one is reported as
 `environment: PENCILED_ADDR: ...` by `penciled check`. An empty variable
 counts as unset.
+
+#### Upgrading from a path-based `base_url`
+
+Earlier versions accepted a path prefix in `server.base_url` (such as
+`https://example.com/book`), even though penciled serves all routes from the
+root (`/<slug>`, `/admin`, `/healthz`). Path-based `base_url` values are now
+rejected by `penciled check`, `penciled serve`, and the web admin. To upgrade:
+
+1. Host penciled on its own origin (for example a dedicated subdomain like
+   `https://book.example.com`, or `http://localhost:3003` locally) and update
+   your reverse proxy so requests go to penciled at `/`.
+2. Update `server.base_url` in `config.toml` (or `PENCILED_BASE_URL` in your
+   environment / Compose / systemd unit) to the origin with no path or trailing
+   slash.
+3. If you use Google Calendar web OAuth, add the updated redirect URI
+   `<base_url>/admin/calendars/google/callback` to your Google Cloud OAuth
+   client, then run `penciled check` to verify the configuration.
 
 ### Environment variables
 
@@ -133,8 +150,9 @@ records the error. **It never opens times because a calendar failed.** A
 calendar that has never been read successfully blocks everything: no slots
 are offered and no bookings taken until `penciled sync` (or `serve`) reads it.
 `penciled check` prints the state of each calendar and exits 1 while one is
-failing or has never synced. `penciled serve` reads the calendars itself and
-reports them on `/healthz`; see [operations.md](operations.md).
+failing or has never synced. `penciled serve` reads the calendars itself and reflects their aggregate status
+on `/healthz` (without exposing source names or error details); see
+[operations.md](operations.md).
 
 The Google sign-in made by `penciled connect google` is stored in
 `secrets/google-token.json` (mode 600, folder 700). It never appears in this

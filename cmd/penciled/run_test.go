@@ -84,6 +84,56 @@ func TestCLIInitAndCheck(t *testing.T) {
 	}
 }
 
+func TestCLICheckBaseURLOriginOnly(t *testing.T) {
+	// Reject path-based base_url in config.toml (plain and escaped).
+	for _, rawURL := range []string{"https://example.com/book", "https://example.com/%2f"} {
+		t.Run("file_"+rawURL, func(t *testing.T) {
+			dir := fixtureCopy(t)
+			cfgPath := filepath.Join(dir, "config.toml")
+			data, err := os.ReadFile(cfgPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			updated := string(data) + "\n[server]\nbase_url = \"" + rawURL + "\"\n"
+			if err := os.WriteFile(cfgPath, []byte(updated), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			var out, errb bytes.Buffer
+			if code := run([]string{"check", "--data", dir}, &out, &errb); code != exitError {
+				t.Fatalf("check exit = %d, want %d (stdout=%q stderr=%q)", code, exitError, out.String(), errb.String())
+			}
+			if !strings.Contains(errb.String(), "config.toml: server.base_url: must be an origin without a path") {
+				t.Errorf("stderr = %q, want origin-without-path error", errb.String())
+			}
+		})
+	}
+
+	// Reject path-based PENCILED_BASE_URL (plain and escaped).
+	for _, rawURL := range []string{"https://example.com/book", "https://example.com/%2f"} {
+		t.Run("env_"+rawURL, func(t *testing.T) {
+			dir := fixtureCopy(t)
+			t.Setenv("PENCILED_BASE_URL", rawURL)
+			var out, errb bytes.Buffer
+			if code := run([]string{"check", "--data", dir}, &out, &errb); code != exitError {
+				t.Fatalf("check exit = %d, want %d (stdout=%q stderr=%q)", code, exitError, out.String(), errb.String())
+			}
+			if !strings.Contains(errb.String(), "environment: PENCILED_BASE_URL: must be an origin without a path") {
+				t.Errorf("stderr = %q, want PENCILED_BASE_URL origin-without-path error", errb.String())
+			}
+		})
+	}
+
+	// Accept origin with optional port via PENCILED_BASE_URL.
+	t.Run("env_origin_with_port", func(t *testing.T) {
+		dir := fixtureCopy(t)
+		t.Setenv("PENCILED_BASE_URL", "https://book.example.com:8443")
+		var out, errb bytes.Buffer
+		if code := run([]string{"check", "--data", dir}, &out, &errb); code != exitOK {
+			t.Fatalf("check exit = %d, want %d (stderr=%q)", code, exitOK, errb.String())
+		}
+	})
+}
+
 func TestCLITypesAndSlots(t *testing.T) {
 	t.Setenv("PENCILED_DATA", fixtureCopy(t))
 

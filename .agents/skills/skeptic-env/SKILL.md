@@ -17,7 +17,7 @@ Go (version in `go.mod`), pure Go, `CGO_ENABLED=0`, `modernc.org/sqlite`.
 ```bash
 bash scripts/accept.sh            # the acceptance: tests -race, gofmt, vet, staticcheck, build, goldens, live checks, release archives, Docker image
 go test -race ./...               # unit tests only
-gofmt -l . && go vet ./... && staticcheck ./...   # staticcheck 2026.2.2, as CI pins it
+gofmt -l . && go vet ./... && staticcheck ./...   # staticcheck v0.8.2, as CI pins it
 CGO_ENABLED=0 go build -ldflags "-X main.version=v0.0.0" -o penciled ./cmd/penciled
 bash scripts/build-release.sh v0.0.0 "$SCRATCH/dist"   # release archives and checksums.txt
 docker build -t penciled-qa . && docker run --rm penciled-qa version
