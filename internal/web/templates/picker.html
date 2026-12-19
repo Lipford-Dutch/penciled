@@ -91,6 +91,7 @@
         <input type="hidden" name="street" value="{{.Form.Street}}">
         <input type="hidden" name="city" value="{{.Form.City}}">
         <textarea name="note" hidden aria-hidden="true">{{.Form.Note}}</textarea>
+        {{range .Questions}}{{if eq .Kind "checkbox"}}{{if .Checked}}<input type="hidden" name="{{.Name}}" value="yes">{{end}}{{else}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}{{end}}
         <input type="hidden" name="idempotency_key" value="{{.Form.IdempotencyKey}}">
         {{end}}
         <div class="field{{if .PostalError}} field--error{{end}}">
@@ -256,6 +257,42 @@
         <p class="hint" id="err-city">{{.}}</p>
         {{end}}
       </div>
+      {{end}}
+
+      {{range .Questions}}
+      {{if eq .Kind "checkbox"}}
+      <div class="field{{if .Error}} field--error{{end}}">
+        <label class="field-check" for="{{.InputID}}">
+          <input id="{{.InputID}}" name="{{.Name}}" type="checkbox" value="yes"{{if .Checked}} checked{{end}}{{if .Required}} required{{end}}{{if .Error}} aria-invalid="true" aria-describedby="err-{{.InputID}}"{{end}}>
+          <span>{{.Label}}</span>
+        </label>
+        {{if .Error}}
+        <p class="hint" id="err-{{.InputID}}">{{.Error}}</p>
+        {{end}}
+      </div>
+      {{else if eq .Kind "choice"}}
+      <div class="field{{if .Error}} field--error{{end}}">
+        <label for="{{.InputID}}">{{.Label}}{{if not .Required}} (optional){{end}}</label>
+        <select class="input" id="{{.InputID}}" name="{{.Name}}"{{if .Required}} required{{end}}{{if .Error}} aria-invalid="true" aria-describedby="err-{{.InputID}}"{{end}}>
+          <option value="">Choose one</option>
+          {{$v := .Value}}
+          {{range .Options}}
+          <option value="{{.}}"{{if eq . $v}} selected{{end}}>{{.}}</option>
+          {{end}}
+        </select>
+        {{if .Error}}
+        <p class="hint" id="err-{{.InputID}}">{{.Error}}</p>
+        {{end}}
+      </div>
+      {{else}}
+      <div class="field{{if .Error}} field--error{{end}}">
+        <label for="{{.InputID}}">{{.Label}}{{if not .Required}} (optional){{end}}</label>
+        <input class="input" id="{{.InputID}}" name="{{.Name}}" type="text" maxlength="500" value="{{.Value}}"{{if .Required}} required{{end}}{{if .Error}} aria-invalid="true" aria-describedby="err-{{.InputID}}"{{end}}>
+        {{if .Error}}
+        <p class="hint" id="err-{{.InputID}}">{{.Error}}</p>
+        {{end}}
+      </div>
+      {{end}}
       {{end}}
 
       <div class="field{{if index .FieldErrors "note"}} field--error{{end}}">

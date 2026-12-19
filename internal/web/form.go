@@ -29,11 +29,21 @@ var formFields = []struct{ name, id string }{
 	{"note", "visitor-note"},
 }
 
-// errorLinks lists errs in the order the fields stand on the page.
-func errorLinks(errs map[string]string) []errorLink {
+// errorLinks lists errs in the order the fields stand on the page. The
+// intake questions stand just before the note.
+func errorLinks(errs map[string]string, qs []config.Question) []errorLink {
 	var out []errorLink
 	known := map[string]bool{}
 	for _, f := range formFields {
+		if f.name == "note" {
+			for _, q := range qs {
+				name := "answers." + q.ID
+				known[name] = true
+				if msg := errs[name]; msg != "" {
+					out = append(out, errorLink{Href: "#" + questionInput(q.ID), Msg: q.Label + ": " + msg})
+				}
+			}
+		}
 		known[f.name] = true
 		if msg := errs[f.name]; msg != "" {
 			out = append(out, errorLink{Href: "#" + f.id, Msg: msg})
@@ -54,8 +64,9 @@ const (
 )
 
 // validateBookingForm checks the booking form; a visit also needs its
-// phone and address. It returns the chosen start and a message per bad field.
-func validateBookingForm(fv formValues, needsAddress bool) (time.Time, map[string]string) {
+// phone and address, and every intake question is checked. It returns the
+// chosen start and a message per bad field.
+func validateBookingForm(fv formValues, needsAddress bool, qs []config.Question) (time.Time, map[string]string) {
 	errs := make(map[string]string)
 	var startTime time.Time
 	if fv.Start == "" {
@@ -96,6 +107,7 @@ func validateBookingForm(fv formValues, needsAddress bool) (time.Time, map[strin
 		line(errs, "city", fv.City, maxCityLen, "Enter the city or town.")
 		line(errs, "postal_code", fv.PostalCode, maxPostalLen, "Enter the postal code.")
 	}
+	errs = checkAnswers(qs, fv.Answers, errs)
 	if len(errs) == 0 {
 		return startTime, nil
 	}

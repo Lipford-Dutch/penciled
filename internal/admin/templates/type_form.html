@@ -164,6 +164,51 @@
     </div>
   </section>
 
+  <section class="admin-card">
+    <h2>Reminder emails</h2>
+    <div class="field">
+      <label for="reminders">Send reminders before the booking (optional)</label>
+      <input class="input" id="reminders" name="reminders" type="text" value="{{.Reminders}}" placeholder="24h, 2h">
+      <p class="hint">Up to 3, separated by commas, from 15m to 168h before. Example: 24h, 2h. Sent to the customer only while mail is on, never for a cancelled or moved booking. Leave blank for none.</p>
+    </div>
+  </section>
+
+  <section class="admin-card">
+    <h2>Questions on the booking form</h2>
+    <p class="hint">Up to 5 questions every customer answers when booking. Leave the question blank to remove it. Answers show on the booking and the day sheet.</p>
+    <div class="form-stack">
+      {{range .Questions}}
+      <fieldset class="question-row">
+        <legend>Question {{inc .Index}}</legend>
+        <input type="hidden" name="q_id" value="{{.ID}}">
+        <div class="field-grid">
+          <div class="field">
+            <label for="q_label_{{.Index}}">Question</label>
+            <input class="input" id="q_label_{{.Index}}" name="q_label" type="text" maxlength="200" value="{{.Label}}" placeholder="Gate code or parking notes">
+          </div>
+          <div class="field">
+            <label for="q_kind_{{.Index}}">Answer type</label>
+            <select class="input" id="q_kind_{{.Index}}" name="q_kind">
+              <option value="text"{{if eq .Kind "text"}} selected{{end}}>Short text</option>
+              <option value="choice"{{if eq .Kind "choice"}} selected{{end}}>Choice from a list</option>
+              <option value="checkbox"{{if eq .Kind "checkbox"}} selected{{end}}>Checkbox (yes or no)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="q_options_{{.Index}}">Options (choice only)</label>
+            <textarea class="input input--short" id="q_options_{{.Index}}" name="q_options" placeholder="One per line">{{.Options}}</textarea>
+            <p class="hint">2 to 10 options, one per line.</p>
+          </div>
+        </div>
+        <label class="checkbox-row">
+          <input type="checkbox" name="q_required" value="{{.Index}}"{{if .Required}} checked{{end}}>
+          <span>Required (for a checkbox: must be ticked)</span>
+        </label>
+      </fieldset>
+      {{end}}
+    </div>
+  </section>
+
   <div class="actions">
     <button class="button button--primary" type="submit">Save event type</button>
     <a class="button" href="/admin/event-types">Back to event types</a>

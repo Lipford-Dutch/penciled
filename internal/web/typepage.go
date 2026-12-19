@@ -24,6 +24,7 @@ type formValues struct {
 	City           string
 	PostalCode     string
 	IdempotencyKey string
+	Answers        map[string]string // intake answers by question id
 }
 
 func newIdempotencyKey() string {
@@ -58,6 +59,7 @@ type pickerPageData struct {
 	FieldErrors  map[string]string
 	BannerError  string
 	ErrorLinks   []errorLink
+	Questions    []questionView
 
 	// A visit asks for the postal code first; the picker shows once it is
 	// in the service area.
@@ -118,6 +120,7 @@ func (s *Server) handleEventTypePost(w http.ResponseWriter, r *http.Request) {
 		Email:          strings.TrimSpace(r.FormValue("email")),
 		Note:           strings.TrimSpace(r.FormValue("note")),
 		IdempotencyKey: strings.TrimSpace(r.FormValue("idempotency_key")),
+		Answers:        readAnswers(r, et.Questions),
 	}
 	if et.NeedsAddress {
 		fv.Phone = strings.TrimSpace(r.FormValue("phone"))
@@ -136,7 +139,7 @@ func (s *Server) handleEventTypePost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	startTime, fieldErrs := validateBookingForm(fv, et.NeedsAddress)
+	startTime, fieldErrs := validateBookingForm(fv, et.NeedsAddress, et.Questions)
 	if !startTime.IsZero() {
 		dayParam = startTime.In(loc).Format("2006-01-02")
 	}
@@ -183,6 +186,7 @@ func (s *Server) handleEventTypePost(w http.ResponseWriter, r *http.Request) {
 		Street:              fv.Street,
 		City:                fv.City,
 		PostalCode:          fv.PostalCode,
+		Answers:             fv.Answers,
 		IdempotencyKey:      webIdempotencyKey(fv.IdempotencyKey),
 		MaxUpcomingPerEmail: cfg.Server.MaxUpcomingPerEmail,
 	}, now)
@@ -243,8 +247,9 @@ func (s *Server) renderPicker(
 		NeedsAddress: et.NeedsAddress,
 		Postal:       postal,
 		ShowZone:     !et.NeedsAddress,
-		ErrorLinks:   errorLinks(fieldErrs),
-		Typed:        fv.Name+fv.Email+fv.Phone+fv.Street+fv.City+fv.Note != "",
+		ErrorLinks:   errorLinks(fieldErrs, et.Questions),
+		Questions:    questionViews(et.Questions, fv.Answers, fieldErrs),
+		Typed:        fv.Name+fv.Email+fv.Phone+fv.Street+fv.City+fv.Note != "" || typedAnswers(fv.Answers),
 		Day:          dayParam,
 		CheckedCode:  postal,
 		ShowPicker:   !et.NeedsAddress || postal != "",
@@ -294,10 +299,21 @@ func (s *Server) renderPicker(
 		}
 		data.BannerError, data.ErrorLinks = "", nil
 	} else if !data.ShowPicker {
-		data.ErrorLinks = errorLinks(map[string]string{"postal_code": fieldErrs["postal_code"]})
+		data.ErrorLinks = errorLinks(map[string]string{"postal_code": fieldErrs["postal_code"]}, nil)
 	}
 	if data.Form.PostalCode == "" {
 		data.Form.PostalCode = postal
 	}
 	s.render(w, status, "picker.html", data)
+}
+
+// typedAnswers reports whether any intake question has been answered (a
+// ticked box counts; an unticked one is the default).
+func typedAnswers(answers map[string]string) bool {
+	for _, v := range answers {
+		if v != "" && v != booking.AnswerNo {
+			return true
+		}
+	}
+	return false
 }

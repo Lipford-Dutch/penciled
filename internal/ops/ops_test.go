@@ -290,14 +290,18 @@ func TestValidationAndNotFound(t *testing.T) {
 	wantField(t, err, "status")
 	_, err = e.ops.GetDaySheet(ctx, c, "tomorrow")
 	wantField(t, err, "date")
-	for in, field := range map[NewBooking]string{
-		{Start: at9}:                                 "event_type",
-		{EventType: " ", Start: at9}:                 "event_type",
-		{EventType: "intro-call", Start: "tomorrow"}: "start",
-		{EventType: "intro-call", Start: at9, Name: "A", Email: "nope"}: "email",
+	for _, tc := range []struct {
+		in    NewBooking
+		field string
+	}{
+		{NewBooking{Start: at9}, "event_type"},
+		{NewBooking{EventType: " ", Start: at9}, "event_type"},
+		{NewBooking{EventType: "intro-call", Start: "tomorrow"}, "start"},
+		{NewBooking{EventType: "intro-call", Start: at9, Name: "A", Email: "nope"}, "email"},
+		{NewBooking{EventType: "intro-call", Start: at9, Name: "A", Email: "a@example.com", Answers: map[string]string{"nope": "x"}}, "answers.nope"},
 	} {
-		_, err := e.ops.CreateBooking(ctx, c, in)
-		wantField(t, err, field)
+		_, err := e.ops.CreateBooking(ctx, c, tc.in)
+		wantField(t, err, tc.field)
 	}
 	// As over HTTP, the new start is checked before the booking is looked up.
 	_, err = e.ops.RescheduleBooking(ctx, c, 1, "soon")

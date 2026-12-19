@@ -100,6 +100,26 @@ curl -s -X POST -H "Authorization: Bearer $PENCILED_TOKEN" \
 so two requests for the last place cannot both win. Mail and calendar
 write-back follow as for any booking.
 
+**Questions and reminders.** An event type lists its intake `questions`
+(`id`, `label`, `kind` of `text`, `choice` or `checkbox`, `required`, and
+`options` for a choice) and its `reminder_minutes`; both are always present,
+maybe empty. Answer the questions in the create body as `answers`, keyed by
+question id:
+
+```json
+{"event_type":"service-visit","start":"2027-03-12T13:00:00Z", "...": "...",
+ "answers":{"gate-code":"4321","pets":"Dog","terms":"yes"}}
+```
+
+A required question must be answered (a required checkbox must be `yes`), a
+text answer is one line of at most 500 characters, a choice must be one of
+its options, and a checkbox is `yes` or `no` (empty is `no`). A bad answer, or
+an id the type does not have, is `422 invalid_field` with `field` set to
+`answers.<id>`. Every booking comes back with `answers`: a list of `id`,
+`label` (as asked when it was booked), `kind` and `value`. Answers are never
+sent in webhooks. Reminder emails are queued and sent by the server; there is
+nothing to call.
+
 **Idempotency-Key.** Send any string (up to 255 characters) that is unique
 to the booking you mean to make. If the connection drops and you send the
 same request again with the same key from the same token, you get the first
@@ -192,8 +212,8 @@ Every POST contains a JSON object like this one.
 ```
 
 - `booking.created`, `booking.rescheduled` and `booking.canceled` carry the
-  booking snapshot shown above. Visitor details and management tokens stay
-  private. A reschedule carries the new times.
+  booking snapshot shown above. Visitor details, answers to the booking
+  questions and management tokens stay private. A reschedule carries the new times.
 - `calendar.sync_failed` fires once per failed sync run. Its data is
   `{"status":"failed"}`. Source names, URLs, credentials and errors stay local.
 

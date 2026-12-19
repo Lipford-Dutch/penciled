@@ -177,6 +177,7 @@ type Booking struct {
 	ChangedBy  string
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
+	Answers    []booking.Answer // answers to the type's intake questions, in form order
 }
 
 func view(b booking.Booking) Booking {
@@ -186,6 +187,7 @@ func view(b booking.Booking) Booking {
 		Name: b.Name, Email: b.Email, Phone: b.Phone, TimeZone: b.TimeZone, Note: b.Note,
 		Street: b.Street, City: b.City, PostalCode: b.PostalCode, Zone: b.Zone,
 		ChangedBy: b.ChangedBy, CreatedAt: b.CreatedAt, UpdatedAt: b.UpdatedAt,
+		Answers: b.Answers,
 	}
 }
 
@@ -246,6 +248,12 @@ type NewBooking struct {
 	City       string
 	PostalCode string
 
+	// Answers to the type's intake questions, by question id. Checked in
+	// booking.Book: a required question must be answered, a choice must be
+	// one of its options, a checkbox yes or no, and every id must be one of
+	// the type's questions.
+	Answers map[string]string
+
 	// IdempotencyKey, when set, makes a retry with the same key from the
 	// same token return the first booking instead of booking again.
 	IdempotencyKey string
@@ -284,6 +292,7 @@ func (s *Service) CreateBooking(ctx context.Context, c Caller, in NewBooking) (B
 		Type: in.EventType, Start: start, Name: in.Name, Email: in.Email,
 		TimeZone: in.TimeZone, Note: in.Note, Phone: in.Phone,
 		Street: in.Street, City: in.City, PostalCode: in.PostalCode,
+		Answers:        in.Answers,
 		IdempotencyKey: idempotencyKey(c.token.Hash, key),
 	}, s.now())
 	if err != nil {

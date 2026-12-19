@@ -20,6 +20,43 @@ type newBookingData struct {
 	Slots                   []reschedOption
 	Form                    url.Values
 	Searched                bool
+	Questions               []newBookingQuestion
+}
+
+// newBookingQuestion is one intake question on the owner's booking form.
+type newBookingQuestion struct {
+	config.Question
+	Name    string // form field: q_<id>
+	Value   string
+	Checked bool
+}
+
+func newBookingQuestions(et *config.EventType, form url.Values) []newBookingQuestion {
+	out := make([]newBookingQuestion, len(et.Questions))
+	for i, q := range et.Questions {
+		name := "q_" + q.ID
+		out[i] = newBookingQuestion{Question: q, Name: name, Value: form.Get(name), Checked: form.Get(name) != ""}
+	}
+	return out
+}
+
+// formAnswers reads the answers to et's questions; an unticked box is "no".
+func formAnswers(et *config.EventType, form url.Values) map[string]string {
+	if len(et.Questions) == 0 {
+		return nil
+	}
+	out := make(map[string]string, len(et.Questions))
+	for _, q := range et.Questions {
+		v := strings.TrimSpace(form.Get("q_" + q.ID))
+		if q.Kind == config.QuestionCheckbox {
+			v = booking.AnswerNo
+			if form.Get("q_"+q.ID) != "" {
+				v = booking.AnswerYes
+			}
+		}
+		out[q.ID] = v
+	}
+	return out
 }
 
 func (h *Handler) handleNewBooking(w http.ResponseWriter, r *http.Request) {
@@ -59,6 +96,7 @@ func (h *Handler) handleNewBooking(w http.ResponseWriter, r *http.Request) {
 		render(http.StatusBadRequest, "Choose a valid date.")
 		return
 	}
+	d.Questions = newBookingQuestions(d.Selected, r.PostForm)
 	if d.Selected.NeedsAddress && d.Postal == "" {
 		render(http.StatusBadRequest, "Enter the customer's postal code to find visit times.")
 		return
@@ -75,6 +113,7 @@ func (h *Handler) handleNewBooking(w http.ResponseWriter, r *http.Request) {
 			Admin: true, Type: d.Selected.Slug, Start: start, TimeZone: biz.TimeZone,
 			Name: f("name"), Email: f("email"), Note: f("note"), Phone: f("phone"),
 			Street: f("street"), City: f("city"), PostalCode: d.Postal,
+			Answers:        formAnswers(d.Selected, r.PostForm),
 			IdempotencyKey: "admin:" + f("key"),
 		}, now)
 		if err == nil {
@@ -82,8 +121,12 @@ func (h *Handler) handleNewBooking(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		status, d.Error = http.StatusBadRequest, err.Error()
-		if errors.Is(err, booking.ErrSlotTaken) {
+		var ve *booking.ValidationError
+		switch {
+		case errors.Is(err, booking.ErrSlotTaken):
 			status, d.Error = http.StatusConflict, "That time is no longer available. Choose another time."
+		case errors.As(err, &ve) && strings.HasPrefix(ve.Field, "answers."):
+			d.Error = questionLabel(d.Selected, strings.TrimPrefix(ve.Field, "answers.")) + ": " + ve.Msg
 		}
 	}
 	d.Key, err = randomToken(24)
@@ -103,4 +146,14 @@ func (h *Handler) handleNewBooking(w http.ResponseWriter, r *http.Request) {
 		d.Slots = append(d.Slots, reschedOption{Value: sl.Start.Format(time.RFC3339), Label: label})
 	}
 	render(status, d.Error)
+}
+
+// questionLabel is the label of question id on et, or the id.
+func questionLabel(et *config.EventType, id string) string {
+	for _, q := range et.Questions {
+		if q.ID == id {
+			return q.Label
+		}
+	}
+	return id
 }

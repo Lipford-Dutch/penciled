@@ -80,8 +80,8 @@ than all of them. The decision on 2026-11-28 was to lead with it.
 | 9 | Confirmation, cancellation and reschedule mail over the owner's SMTP, with `.ics` attached | v1 | M5 | |
 | 10 | Release binaries, Dockerfile, systemd unit, install docs | v1 | M8 | Linux and macOS on amd64 and arm64, `checksums.txt`, draft GitHub release; `docs/install.md` |
 | 11 | Apple Calendar (iCloud) read and write over CalDAV, which also covers Fastmail and Nextcloud | Later | | First thing after v1. Until then those owners get busy time by ICS feed and bookings by mailed invite |
-| 11a | Custom questions on the booking form | Later | | |
-| 12 | Reminder mail before the appointment | Later | | Needs a scheduler loop |
+| 11a | Custom questions on the booking form | v1.1 | #43 | Up to 5 per event type (`[[question]]`): text, choice or checkbox, no branching. Asked on the public form and in the admin; answers stored on the booking and shown on its page and the day sheet; accepted as `answers` by the API, MCP and CLI; never in webhooks |
+| 12 | Reminder mail before the appointment | v1.1 | #43 | Up to 3 lead times per event type (`reminders`), queued in SQLite and sent by `serve`'s delivery worker; cancelled or moved with the booking, sent once, held while outbound is paused and skipped once the booking has started |
 | 13 | Arrival windows: an event type can offer windows ("8 to 10") in place of exact times, with a number of jobs each window can take | v1 | M1 | The slot engine handles both kinds from the start |
 | 13a | Customer phone and address on a visit's booking; service area as a list of postal codes; an address outside it is turned away with a message the owner writes | v1 | M6 | No geocoding service: upfront postal-code check on visit booking pages (carried into the form) |
 | 13b | Travel time between jobs: a flat buffer per event type, or a table of minutes between zones of postal codes | v1 | M6 | Nothing is looked up from a paid mapping service |

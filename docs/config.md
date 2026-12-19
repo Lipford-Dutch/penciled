@@ -314,6 +314,7 @@ The file name without `.toml` is the event type's slug and URL path. It must mat
 | `enabled` | no | `true` | Set to `false` to pause an event type without deleting its file. |
 | `needs_address` | no | `false` | A visit to the customer's address: the page asks for the postal code first and checks it against `[service_area]`, the booking needs a phone number, street, city and postal code, times are shown in the event type's own zone, and travel time is kept around the job. |
 | `travel_buffer` | no | `"0m"` | `needs_address` only. Travel kept between this visit and another when the zone table has no answer (either zone unknown, or no row), in whole minutes. |
+| `reminders` | no | none | Reminder emails to the customer, as up to 3 lead times before the start, each from `"15m"` to `"168h"` (7 days) in whole minutes, no repeats (for example `["24h", "2h"]`). See [Reminder emails](#reminder-emails). |
 
 #### Travel time
 
@@ -330,6 +331,75 @@ travel. Visits of every event type count, each with its own length.
   is before the later window's end. The same holds the other way round for
   a job already booked in a later window. Jobs in the same window do not add
   travel to each other: the window's capacity governs them.
+
+#### Reminder emails
+
+With `[mail]` set up, each lead time in `reminders` queues one email to the
+customer when a booking is made or moved: `["24h", "2h"]` sends one a day
+before and one two hours before. The email gives the time in the
+customer's zone (a visit's in the business zone), the address for a visit,
+and the links to reschedule or cancel. It has no calendar invite: the
+confirmation already did that.
+
+- A reminder whose time has already passed when the booking is made is not
+  queued. A booking made 5 hours ahead with `["24h", "2h"]` gets only the
+  2-hour one.
+- Cancelling a booking stops its reminders. Moving it stops the reminders
+  for the old time and queues new ones for the new time. A reminder is only
+  ever sent for the time the booking still has.
+- Each reminder is sent once. The queue lives in `penciled.db`
+  (`mail_reminders`), so a restart neither loses nor repeats one. A reminder
+  the server was in the middle of sending when it stopped is marked failed,
+  not sent again.
+- While outbound delivery is paused (`penciled outbound pause`, a restore, or
+  a changed `base_url`), due reminders wait. On resume, a booking that has
+  started gets none, and of several reminders due at once only the nearest is
+  sent.
+- Changing `reminders` applies to bookings made or moved after the change.
+- Reminders need `penciled serve` running: its delivery worker sends them.
+  With mail off, none are queued.
+
+### `[[question]]` (optional)
+
+Up to 5 questions every customer answers on the booking form, in the order
+written. There is no branching: every question is always asked. Answers are
+stored with the booking and shown on its admin page, the day sheet, the
+owner's emails, and the API, CLI and MCP booking output. They are never sent
+in webhooks.
+
+| Key | Required | Default | Description |
+|---|---|---|---|
+| `id` | yes | — | The key the answer is stored under, unique in the file: `[a-z0-9][a-z0-9_-]*`, at most 32 characters. Keep it when rewording the label. |
+| `label` | yes | — | The question as customers see it. One line, at most 200 characters. |
+| `kind` | yes | — | `"text"` (one line, up to 500 characters), `"choice"` (one of `options`) or `"checkbox"` (yes or no). |
+| `required` | no | `false` | Text and choice: must be answered. Checkbox: must be ticked. |
+| `options` | `choice` only | — | 2 to 10 distinct options, each one line of at most 100 characters. Not allowed for other kinds. |
+
+```toml
+[[question]]
+id = "gate-code"
+label = "Gate code or parking notes"
+kind = "text"
+
+[[question]]
+id = "pets"
+label = "Any pets at home?"
+kind = "choice"
+required = true
+options = ["None", "Dog", "Cat", "Other"]
+
+[[question]]
+id = "terms"
+label = "I agree to the cancellation terms"
+kind = "checkbox"
+required = true
+```
+
+The label and kind are copied onto the booking when it is made, so later
+edits to a question do not change what an earlier customer was asked. A
+booking through the API, MCP or CLI passes answers keyed by `id`
+(`--answer gate-code=1234` on the CLI); an unknown `id`, a missing required
+answer or a choice that is not one of the options is refused.
 
 ### `[hours]`
 
@@ -365,8 +435,9 @@ Bookings are not settings: they live in `<data>/penciled.db` (SQLite, with
 `penciled.db-wal` and `penciled.db-shm` beside it while in use). It is created on
 first use; deleting it removes every booking and the next command starts empty.
 The database also caches calendar busy time, records which calendar event
-belongs to which booking, and keeps a visit's address with the zone its postal
-code was in when it was booked (moving the booking keeps both). After deleting it, run `penciled sync` before
+belongs to which booking, keeps a visit's address with the zone its postal
+code was in when it was booked (moving the booking keeps both), the answers to
+an event type's questions, and the queue of reminder emails. After deleting it, run `penciled sync` before
 bookings are taken again.
 
 ## Testing Aid

@@ -33,6 +33,10 @@ type Request struct {
 	City       string
 	PostalCode string
 
+	// Answers to the event type's intake questions, by question id. For a
+	// checkbox, "yes" or "no" (also true/false, on/off, 1/0; empty is no).
+	Answers map[string]string
+
 	// Optional public-web guards.
 	IdempotencyKey      string // if already used, returns the original booking without re-notifying
 	MaxUpcomingPerEmail int    // if > 0, enforces max upcoming confirmed bookings per email
@@ -58,6 +62,11 @@ func (s *Service) Book(ctx context.Context, req Request, now time.Time) (Booking
 	if b, err = withAddress(b, req, cfg, et); err != nil {
 		return Booking{}, err
 	}
+	answers, bad := CheckAnswers(et.Questions, req.Answers)
+	if len(bad) > 0 {
+		return Booking{}, &ValidationError{Field: bad[0].Field(), Msg: bad[0].Msg}
+	}
+	b.Answers = answers
 	if b.TimeZone == "" {
 		b.TimeZone = et.TimeZone
 	}

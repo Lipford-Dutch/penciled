@@ -140,6 +140,24 @@
   background-color: var(--surface-subtle);
 }
 
+/* One intake question on the event-type form. */
+.question-row {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background-color: var(--surface-subtle);
+}
+
+.question-row legend {
+  padding: 0 var(--space-1);
+  font: var(--text-sm);
+  font-weight: 600;
+  color: var(--ink);
+}
+
 .pagination {
   display: flex;
   align-items: center;

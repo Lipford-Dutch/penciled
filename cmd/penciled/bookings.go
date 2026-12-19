@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"text/tabwriter"
 	"time"
 
@@ -15,26 +16,64 @@ import (
 // jsonBooking is a booking in --json output. Tokens are filled in only by
 // book, the one time they are shown.
 type jsonBooking struct {
-	ID              int64  `json:"id"`
-	EventType       string `json:"event_type"`
-	Kind            string `json:"kind"`
-	Start           string `json:"start"`
-	End             string `json:"end"`
-	Name            string `json:"name"`
-	Email           string `json:"email"`
-	Phone           string `json:"phone,omitempty"`
-	TimeZone        string `json:"time_zone"`
-	Note            string `json:"note"`
-	Status          string `json:"status"`
-	Street          string `json:"street,omitempty"`
-	City            string `json:"city,omitempty"`
-	PostalCode      string `json:"postal_code,omitempty"`
-	Zone            string `json:"zone,omitempty"`
-	Mail            string `json:"mail,omitempty"`
-	CreatedAt       string `json:"created_at"`
-	UpdatedAt       string `json:"updated_at"`
-	CancelToken     string `json:"cancel_token,omitempty"`
-	RescheduleToken string `json:"reschedule_token,omitempty"`
+	ID              int64        `json:"id"`
+	EventType       string       `json:"event_type"`
+	Kind            string       `json:"kind"`
+	Start           string       `json:"start"`
+	End             string       `json:"end"`
+	Name            string       `json:"name"`
+	Email           string       `json:"email"`
+	Phone           string       `json:"phone,omitempty"`
+	TimeZone        string       `json:"time_zone"`
+	Note            string       `json:"note"`
+	Status          string       `json:"status"`
+	Street          string       `json:"street,omitempty"`
+	City            string       `json:"city,omitempty"`
+	PostalCode      string       `json:"postal_code,omitempty"`
+	Zone            string       `json:"zone,omitempty"`
+	Mail            string       `json:"mail,omitempty"`
+	CreatedAt       string       `json:"created_at"`
+	UpdatedAt       string       `json:"updated_at"`
+	CancelToken     string       `json:"cancel_token,omitempty"`
+	RescheduleToken string       `json:"reschedule_token,omitempty"`
+	Answers         []jsonAnswer `json:"answers,omitempty"`
+}
+
+// jsonAnswer is one intake answer in --json output.
+type jsonAnswer struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+	Kind  string `json:"kind"`
+	Value string `json:"value"`
+}
+
+func answersJSON(as []booking.Answer) []jsonAnswer {
+	if len(as) == 0 {
+		return nil
+	}
+	out := make([]jsonAnswer, len(as))
+	for i, a := range as {
+		out[i] = jsonAnswer{ID: a.QuestionID, Label: a.Label, Kind: a.Kind, Value: a.Value}
+	}
+	return out
+}
+
+// answerFlags collects repeated --answer id=value flags.
+type answerFlags map[string]string
+
+func (a answerFlags) String() string { return "" }
+
+func (a answerFlags) Set(v string) error {
+	id, val, ok := strings.Cut(v, "=")
+	id = strings.TrimSpace(id)
+	if !ok || id == "" {
+		return errors.New(`want id=value, like --answer gate-code=1234`)
+	}
+	if _, dup := a[id]; dup {
+		return fmt.Errorf("question %q is answered twice", id)
+	}
+	a[id] = val
+	return nil
 }
 
 func toJSON(b booking.Booking) jsonBooking {
@@ -44,6 +83,7 @@ func toJSON(b booking.Booking) jsonBooking {
 		Name: b.Name, Email: b.Email, Phone: b.Phone, TimeZone: b.TimeZone, Note: b.Note, Status: b.Status,
 		CreatedAt: f(b.CreatedAt), UpdatedAt: f(b.UpdatedAt),
 		Street: b.Street, City: b.City, PostalCode: b.PostalCode, Zone: b.Zone,
+		Answers: answersJSON(b.Answers),
 	}
 }
 
@@ -59,16 +99,21 @@ func cmdBook(gf globalFlags, args []string, stdout, stderr io.Writer) int {
 	fs.StringVar(&r.Street, "street", "", "street address (visit types)")
 	fs.StringVar(&r.City, "city", "", "city or town (visit types)")
 	fs.StringVar(&r.PostalCode, "postal", "", "postal code (visit types)")
+	answers := answerFlags{}
+	fs.Var(answers, "answer", "answer to an intake question as id=value (repeatable)")
 	pos, err := parseInterspersed(fs, args)
 	if err != nil {
 		return exitUsage
 	}
 	if len(pos) != 2 {
 		fmt.Fprintln(stderr, "usage: penciled book <type> <start> --name <n> --email <e> [--zone <iana>] [--note <t>]\n"+
-			"                     [--phone <p> --street <s> --city <c> --postal <code>] [--json]")
+			"                     [--phone <p> --street <s> --city <c> --postal <code>] [--answer <id>=<value>]... [--json]")
 		return exitUsage
 	}
 	r.Type = pos[0]
+	if len(answers) > 0 {
+		r.Answers = answers
+	}
 	if r.Start, err = time.Parse(time.RFC3339, pos[1]); err != nil {
 		fmt.Fprintf(stderr, "penciled: book: invalid start %q (want RFC 3339, like 2027-03-12T14:00:00Z)\n", pos[1])
 		return exitUsage

@@ -19,23 +19,24 @@ type jsonDay struct {
 }
 
 type jsonDayJob struct {
-	ID            int64  `json:"id"`
-	EventType     string `json:"event_type"`
-	EventName     string `json:"event_name"`
-	Kind          string `json:"kind"`
-	Start         string `json:"start"`
-	End           string `json:"end"`
-	LengthMinutes int    `json:"length_minutes"`
-	Name          string `json:"name"`
-	Email         string `json:"email"`
-	Phone         string `json:"phone"`
-	Street        string `json:"street"`
-	City          string `json:"city"`
-	PostalCode    string `json:"postal_code"`
-	Zone          string `json:"zone"`
-	Note          string `json:"note"`
-	TravelMinutes int    `json:"travel_minutes"` // from the previous job
-	TravelSource  string `json:"travel_source"`  // none, zone_table or flat_buffer
+	ID            int64        `json:"id"`
+	EventType     string       `json:"event_type"`
+	EventName     string       `json:"event_name"`
+	Kind          string       `json:"kind"`
+	Start         string       `json:"start"`
+	End           string       `json:"end"`
+	LengthMinutes int          `json:"length_minutes"`
+	Name          string       `json:"name"`
+	Email         string       `json:"email"`
+	Phone         string       `json:"phone"`
+	Street        string       `json:"street"`
+	City          string       `json:"city"`
+	PostalCode    string       `json:"postal_code"`
+	Zone          string       `json:"zone"`
+	Note          string       `json:"note"`
+	TravelMinutes int          `json:"travel_minutes"` // from the previous job
+	TravelSource  string       `json:"travel_source"`  // none, zone_table or flat_buffer
+	Answers       []jsonAnswer `json:"answers,omitempty"`
 }
 
 func cmdDay(gf globalFlags, args []string, stdout, stderr io.Writer) int {
@@ -84,6 +85,7 @@ func dayJSON(sheet booking.DaySheet) jsonDay {
 			Start: f(j.Start), End: f(j.End), LengthMinutes: int(j.Length / time.Minute),
 			Name: j.Name, Email: j.Email, Phone: j.Phone, Street: j.Street, City: j.City, PostalCode: j.PostalCode,
 			Zone: j.Zone, Note: j.Note, TravelMinutes: int(j.Travel / time.Minute), TravelSource: j.TravelSource,
+			Answers: answersJSON(j.Answers),
 		})
 	}
 	return out
@@ -125,6 +127,9 @@ func printDay(w io.Writer, sheet booking.DaySheet) {
 		}
 		if j.Note != "" {
 			fmt.Fprintf(w, "                Note: %s\n", j.Note)
+		}
+		for _, a := range j.Answers {
+			fmt.Fprintf(w, "                %s: %s\n", a.Label, a.Value)
 		}
 	}
 }

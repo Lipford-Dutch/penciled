@@ -89,6 +89,25 @@ type eventTypeJSON struct {
 	TimeZone             string `json:"time_zone"`
 	Enabled              bool   `json:"enabled"`
 	NeedsAddress         bool   `json:"needs_address"`
+	// The intake questions to answer in a create's "answers", and the
+	// reminder email lead times; both always present, maybe empty.
+	Questions       []questionJSON `json:"questions"`
+	ReminderMinutes []int          `json:"reminder_minutes"`
+}
+
+type questionJSON struct {
+	ID       string   `json:"id"`
+	Label    string   `json:"label"`
+	Kind     string   `json:"kind"`
+	Required bool     `json:"required"`
+	Options  []string `json:"options,omitempty"`
+}
+
+type answerJSON struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+	Kind  string `json:"kind"`
+	Value string `json:"value"`
 }
 
 func eventTypeOut(et *config.EventType) eventTypeJSON {
@@ -108,7 +127,33 @@ func eventTypeOut(et *config.EventType) eventTypeJSON {
 		TimeZone:             et.TimeZone,
 		Enabled:              et.Enabled,
 		NeedsAddress:         et.NeedsAddress,
+		Questions:            questionsOut(et.Questions),
+		ReminderMinutes:      remindersOut(et.Reminders),
 	}
+}
+
+func questionsOut(qs []config.Question) []questionJSON {
+	out := make([]questionJSON, len(qs))
+	for i, q := range qs {
+		out[i] = questionJSON{ID: q.ID, Label: q.Label, Kind: q.Kind, Required: q.Required, Options: q.Options}
+	}
+	return out
+}
+
+func remindersOut(ds []time.Duration) []int {
+	out := make([]int, len(ds))
+	for i, d := range ds {
+		out[i] = int(d / time.Minute)
+	}
+	return out
+}
+
+func answersOut(as []booking.Answer) []answerJSON {
+	out := make([]answerJSON, len(as))
+	for i, a := range as {
+		out[i] = answerJSON{ID: a.QuestionID, Label: a.Label, Kind: a.Kind, Value: a.Value}
+	}
+	return out
 }
 
 func (h *Handler) listTypes(w http.ResponseWriter, r *http.Request) {
@@ -195,6 +240,8 @@ type bookingJSON struct {
 	ChangedBy  string `json:"changed_by,omitempty"`
 	CreatedAt  string `json:"created_at"`
 	UpdatedAt  string `json:"updated_at"`
+	// Answers to the type's intake questions; always present, maybe empty.
+	Answers []answerJSON `json:"answers"`
 }
 
 func bookingOut(b ops.Booking) bookingJSON {
@@ -204,6 +251,7 @@ func bookingOut(b ops.Booking) bookingJSON {
 		Name: b.Name, Email: b.Email, Phone: b.Phone, TimeZone: b.TimeZone, Note: b.Note,
 		Street: b.Street, City: b.City, PostalCode: b.PostalCode, Zone: b.Zone,
 		ChangedBy: b.ChangedBy, CreatedAt: rfc3339(b.CreatedAt), UpdatedAt: rfc3339(b.UpdatedAt),
+		Answers: answersOut(b.Answers),
 	}
 }
 
@@ -256,6 +304,8 @@ type createBookingJSON struct {
 	Street     string `json:"street"`
 	City       string `json:"city"`
 	PostalCode string `json:"postal_code"`
+
+	Answers map[string]string `json:"answers"`
 }
 
 func (h *Handler) createBooking(w http.ResponseWriter, r *http.Request) {
@@ -267,6 +317,7 @@ func (h *Handler) createBooking(w http.ResponseWriter, r *http.Request) {
 		EventType: in.EventType, Start: in.Start, Name: in.Name, Email: in.Email,
 		TimeZone: in.TimeZone, Note: in.Note, Phone: in.Phone,
 		Street: in.Street, City: in.City, PostalCode: in.PostalCode,
+		Answers:        in.Answers,
 		IdempotencyKey: r.Header.Get("Idempotency-Key"),
 	})
 	// Over HTTP the key is the Idempotency-Key header: name it so.

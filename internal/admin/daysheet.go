@@ -37,6 +37,7 @@ type dayItem struct {
 	Address    string
 	MapsURL    template.URL
 	Note       string
+	Answers    []booking.Answer
 }
 
 func (h *Handler) handleDaySheetGet(w http.ResponseWriter, r *http.Request) {
@@ -91,6 +92,7 @@ func (h *Handler) handleDaySheetGet(w http.ResponseWriter, r *http.Request) {
 			Address:   j.Address(),
 			MapsURL:   mapsLink(r, j.Address()),
 			Note:      j.Note,
+			Answers:   j.Answers,
 		})
 	}
 	h.render(w, http.StatusOK, "day.html", d)

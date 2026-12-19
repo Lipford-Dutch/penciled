@@ -48,8 +48,8 @@ func startCalendars(ctx context.Context, svc *booking.Service, nowFn func() time
 }
 
 // startDeliveryWorker runs a bounded background worker that processes queued
-// mail_outbox and calendar_events write-back jobs asynchronously, retrying on
-// failure and draining cleanly on shutdown.
+// mail_outbox jobs, due mail_reminders and calendar_events write-back jobs
+// asynchronously, retrying on failure and draining cleanly on shutdown.
 func startDeliveryWorker(svc *booking.Service, nowFn func() time.Time, logf func(string, ...any)) (wake func(), drain func()) {
 	wakeCh := make(chan struct{}, 1)
 	stopCh := make(chan struct{})
@@ -61,6 +61,9 @@ func startDeliveryWorker(svc *booking.Service, nowFn func() time.Time, logf func
 	runOnce := func(ctx context.Context) {
 		if _, err := mn.ProcessPending(ctx, 20); err != nil && ctx.Err() == nil {
 			logf("penciled: mail delivery: %v", err)
+		}
+		if _, err := mn.ProcessReminders(ctx, 20); err != nil && ctx.Err() == nil {
+			logf("penciled: reminder mail: %v", err)
 		}
 		if cfg, err := config.LoadConfig(svc.DataDir); err == nil && cfg.Calendar.Google != nil {
 			if _, err := cw.Retry(ctx); err != nil && ctx.Err() == nil {
