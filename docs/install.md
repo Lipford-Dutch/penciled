@@ -103,6 +103,7 @@ it as environment variables are in a file named `.env` next to
 | `PENCILED_PORT` | The port on this computer, `3003` unless you set it. If you do, and have no public address yet, also set `PENCILED_BASE_URL` to `http://localhost:` and the port. |
 | `PENCILED_ADDR` | Where penciled listens. The image sets `0.0.0.0:3003`; leave it. |
 | `PENCILED_DATA` | The data folder. The image sets `/data`; leave it. |
+| `PENCILED_RESTORE` | Set to `1` when starting from a restored backup at the same address to pause outgoing emails and Google Calendar writes until you run `penciled outbound resume`. Remove it afterward. |
 
 To use a folder on the computer in place of the volume, mount it at `/data`
 and run the container as the folder's owner, for example
@@ -345,16 +346,41 @@ types
 ```
 
 **Restore**: stop penciled (Ctrl-C, or `systemctl stop penciled`), put the
-current folder aside, copy the backup in its place and start again:
+current folder aside, copy the backup in its place, and start with outbound
+paused while you check the restored data:
 
 ```console
 $ mv data data-before-restore && cp -Rp backups/2026-12-03 data
+$ ./penciled outbound pause --reason "restored from 2026-12-03 backup"
 $ ./penciled serve
+penciled: outbound delivery is paused (restored from 2026-12-03 backup); run 'penciled outbound resume' to re-enable
 penciled: listening on http://127.0.0.1:3003
 ```
 
 Bookings made after the backup are not in it. Calendar busy time is read
-again on start.
+again on start. You can also start with `./penciled serve --restore` (or
+`PENCILED_RESTORE=1` in systemd/Docker) instead of running `outbound pause`
+first.
+
+**Restore protection (outbound pause)**: penciled records a stable instance
+ID and the last-acknowledged `base_url` origin in `penciled.db`.
+
+- **Restored to a different address** (for example, copying a production
+  database to a staging or test URL): penciled detects that `base_url`
+  changed and automatically pauses outbound delivery (Google Calendar
+  write-backs and outgoing SMTP emails) before sending anything.
+- **Restored to the same address**: because the backup carries the same
+  `base_url`, pause explicitly with `penciled outbound pause` before
+  starting, or start with `penciled serve --restore` / `PENCILED_RESTORE=1`.
+- **While paused**: calendar reads, slot checks, and the public and admin
+  pages keep working normally. Any new or retrying calendar write-backs and
+  emails stay queued in `penciled.db` so nothing is lost, and `/admin`
+  shows a warning banner on every page.
+- **Resuming**: inspect the status with `penciled outbound status`. Once
+  you are sure this instance should send live calendar updates and emails,
+  run `penciled outbound resume` (and remove `PENCILED_RESTORE=1` if you
+  set it). That acknowledges the current `base_url` and lets queued jobs
+  deliver on the next worker tick or `penciled sync`.
 
 **Docker**: stop the container for a moment and copy the volume out as a
 file; the copy keeps the files' owner, which a restore needs.

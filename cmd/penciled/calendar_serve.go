@@ -163,6 +163,10 @@ func registerCalendarChecks(srv *web.Server, svc *booking.Service, nowFn func() 
 
 // pendingSentence describes calendar writes still to do.
 func pendingSentence(pending []store.CalendarEvent) string {
+	lastErr := pending[len(pending)-1].LastError
+	if lastErr == "" {
+		return fmt.Sprintf("%d booking(s) waiting to be written", len(pending))
+	}
 	return fmt.Sprintf("%d booking(s) waiting to be written; last error: %s",
-		len(pending), pending[len(pending)-1].LastError)
+		len(pending), lastErr)
 }

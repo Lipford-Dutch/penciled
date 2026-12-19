@@ -92,6 +92,13 @@ func (n *Notifier) enqueueTx(ctx context.Context, tx *store.Tx, kind Kind, b boo
 // on failure and marking jobs failed after maxMailAttempts. Returns the number
 // of jobs processed.
 func (n *Notifier) ProcessPending(ctx context.Context, limit int) (int, error) {
+	if n.Store != nil {
+		if paused, err := n.Store.IsOutboundPaused(ctx); err != nil {
+			return 0, err
+		} else if paused {
+			return 0, nil
+		}
+	}
 	now := n.now()
 	jobs, err := n.Store.DueMailOutbox(ctx, now, limit)
 	if err != nil {
@@ -163,6 +170,11 @@ func (n *Notifier) Cancelled(ctx context.Context, b booking.Booking) error {
 // it so the outbox state stays in sync; otherwise it sends directly.
 func (n *Notifier) deliverSync(ctx context.Context, kind Kind, b booking.Booking, old *booking.Booking) error {
 	if n.Store != nil {
+		if paused, err := n.Store.IsOutboundPaused(ctx); err != nil {
+			return err
+		} else if paused {
+			return nil
+		}
 		at := b.UpdatedAt
 		if at.IsZero() {
 			at = n.now()
@@ -179,6 +191,13 @@ func (n *Notifier) deliverSync(ctx context.Context, kind Kind, b booking.Booking
 }
 
 func (n *Notifier) sendEvent(ctx context.Context, kind Kind, b booking.Booking, old *booking.Booking) error {
+	if n.Store != nil {
+		if paused, err := n.Store.IsOutboundPaused(ctx); err != nil {
+			return err
+		} else if paused {
+			return nil
+		}
+	}
 	cfg, et, err := config.LoadType(n.DataDir, b.EventType)
 	if err != nil {
 		// Fall back to config.Load if the event type file was removed.

@@ -283,6 +283,13 @@ func (s *Store) MarkMailOutboxFailed(ctx context.Context, id int64, attempts int
 	})
 }
 
+// PendingMailCount returns the number of mail outbox jobs currently pending delivery.
+func (s *Store) PendingMailCount(ctx context.Context) (int, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM mail_outbox WHERE status = ?`, MailStatusPending).Scan(&n)
+	return n, err
+}
+
 // FailedMailCount returns the number of mail outbox jobs that permanently failed
 // plus any pending jobs that have already failed at least one attempt.
 func (s *Store) FailedMailCount(ctx context.Context) (int, error) {

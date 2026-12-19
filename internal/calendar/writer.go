@@ -128,11 +128,21 @@ func (w *Writer) changed(ctx context.Context, b booking.Booking) error {
 			return err
 		}
 	}
+	if paused, err := w.Store.IsOutboundPaused(ctx); err != nil {
+		return err
+	} else if paused {
+		return nil
+	}
 	return w.apply(ctx, cfg, ev)
 }
 
 // Retry applies every pending event and returns how many are still pending.
 func (w *Writer) Retry(ctx context.Context) (int, error) {
+	if paused, err := w.Store.IsOutboundPaused(ctx); err != nil {
+		return 0, err
+	} else if paused {
+		return 0, nil
+	}
 	cfg, err := config.LoadConfig(w.DataDir)
 	if err != nil {
 		return 0, err
@@ -155,6 +165,11 @@ func (w *Writer) Retry(ctx context.Context) (int, error) {
 // the same booking are serialized, and the row is marked done only if the
 // booking's UpdatedAt did not change while the remote call was in flight.
 func (w *Writer) apply(ctx context.Context, cfg *config.Config, ev store.CalendarEvent) error {
+	if paused, err := w.Store.IsOutboundPaused(ctx); err != nil {
+		return err
+	} else if paused {
+		return nil
+	}
 	mu := w.bookingLock(ev.BookingID)
 	mu.Lock()
 	defer mu.Unlock()

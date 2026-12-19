@@ -159,6 +159,9 @@ func (h *Handler) handleBusinessPost(w http.ResponseWriter, r *http.Request) {
 		h.render(w, http.StatusBadRequest, "business.html", d)
 		return
 	}
+	if saved, lerr := config.LoadConfig(h.svc.DataDir); lerr == nil && h.svc.Store != nil {
+		_, _, _ = h.svc.Store.ReconcileOrigin(r.Context(), saved.Server.BaseURL, h.now())
+	}
 	http.Redirect(w, r, "/admin/business?saved=1", http.StatusSeeOther)
 }
 

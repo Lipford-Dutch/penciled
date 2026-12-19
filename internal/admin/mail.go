@@ -168,6 +168,14 @@ func (h *Handler) handleMailTestPost(w http.ResponseWriter, r *http.Request) {
 		h.render(w, http.StatusBadRequest, "mail.html", d)
 		return
 	}
+	if h.svc != nil && h.svc.Store != nil {
+		if paused, err := h.svc.Store.IsOutboundPaused(r.Context()); err == nil && paused {
+			d.TestOK = false
+			d.TestResult = "Outbound delivery is paused. Verify this instance should send live emails, then run penciled outbound resume."
+			h.render(w, http.StatusOK, "mail.html", d)
+			return
+		}
+	}
 
 	to := cfg.Mail.OwnerTo
 	rawTo := strings.TrimSpace(r.FormValue("test_to"))

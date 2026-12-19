@@ -11,6 +11,7 @@ import (
 
 	"github.com/Lipford-Dutch/penciled/internal/config"
 	"github.com/Lipford-Dutch/penciled/internal/mail"
+	"github.com/Lipford-Dutch/penciled/internal/store"
 )
 
 func cmdMail(gf globalFlags, args []string, stdout, stderr io.Writer) int {
@@ -52,12 +53,29 @@ func cmdMail(gf globalFlags, args []string, stdout, stderr io.Writer) int {
 		to = *parsed
 	}
 
+	ctx := context.Background()
+	st, err := store.Open(ctx, dir)
+	if err != nil {
+		fmt.Fprintf(stderr, "penciled: mail test: %v\n", err)
+		return exitError
+	}
+	defer st.Close()
+	inst, _, err := reconcileOutbound(ctx, dir, st, time.Now().UTC())
+	if err != nil {
+		fmt.Fprintf(stderr, "penciled: mail test: %v\n", err)
+		return exitError
+	}
+	if inst.OutboundPaused {
+		fmt.Fprintf(stderr, "penciled: mail test: outbound delivery is paused (%s); run 'penciled outbound resume' to re-enable\n", inst.OutboundPausedReason)
+		return exitError
+	}
+
 	password, err := cfg.Mail.Password(dir)
 	if err != nil {
 		fmt.Fprintf(stderr, "penciled: mail test: %v\n", err)
 		return exitError
 	}
-	if err := mail.SendTest(context.Background(), cfg, password, to, time.Now()); err != nil {
+	if err := mail.SendTest(ctx, cfg, password, to, time.Now()); err != nil {
 		fmt.Fprintf(stderr, "penciled: mail test: %v\n", err)
 		return exitError
 	}
