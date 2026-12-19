@@ -1,0 +1,62 @@
+{{define "content"}}
+<div class="page-heading">
+  <div>
+    <h1>Webhooks</h1>
+    <p>Send signed notifications to an endpoint you trust. Booking events include the booking ID, event type and scheduled times.</p>
+  </div>
+</div>
+{{if .Secret}}
+<section class="admin-card">
+  <h2>Copy your signing secret now</h2>
+  <p>Save this in your receiver. You won’t see it again.</p>
+  <code class="copy-box">{{.Secret}}</code>
+</section>
+{{end}}
+<form class="form-stack" method="post" action="/admin/webhooks">
+  <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+  <section class="admin-card">
+    <h2>Add an endpoint</h2>
+    <div class="field">
+      <label for="hook-name">Name</label>
+      <input class="input" id="hook-name" name="name" maxlength="100" required>
+    </div>
+    <div class="field">
+      <label for="hook-url">Endpoint URL</label>
+      <input class="input" id="hook-url" type="url" name="url" placeholder="https://example.com/events" maxlength="2048" required>
+    </div>
+    <fieldset class="field">
+      <legend>Events</legend>
+      {{range .Events}}
+      <label class="checkbox-row"><input type="checkbox" name="event" value="{{.}}"> <span>{{.}}</span></label>
+      {{end}}
+    </fieldset>
+    <div class="actions"><button class="button button--primary">Create webhook</button></div>
+  </section>
+</form>
+{{range .Hooks}}
+<section class="admin-card">
+  <h2>{{.Name}} · {{if .Enabled}}Enabled{{else}}Disabled{{end}}</h2>
+  <p>{{.URL}} · {{.Events}}</p>
+  <form method="post" action="/admin/webhooks/{{.ID}}">
+    <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+    <div class="actions">
+      {{if .Enabled}}
+      <button class="button" name="action" value="test">Send test</button>
+      <button class="button" name="action" value="disable">Disable</button>
+      {{else}}
+      <button class="button" name="action" value="enable">Enable</button>
+      {{end}}
+    </div>
+    <details>
+      <summary>Delete endpoint</summary>
+      <p>This also deletes all queued deliveries and history for this endpoint.</p>
+      <button class="button button--danger" name="action" value="delete">Delete permanently</button>
+    </details>
+  </form>
+  <h3>Recent deliveries</h3>
+  {{range .History}}
+  <p>{{.Type}} · {{.Status}} · Attempts {{.Attempts}} {{if .Code}}· HTTP {{.Code}}{{end}} {{.Error}}<br><code>{{.EventID}}</code></p>
+  {{else}}<p>No deliveries yet.</p>{{end}}
+</section>
+{{else}}<p>No webhooks yet.</p>{{end}}
+{{end}}

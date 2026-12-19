@@ -310,3 +310,43 @@ func TestNotifierIgnoresCallerCancel(t *testing.T) {
 		t.Fatal("expected parent context to be cancelled")
 	}
 }
+
+func TestBookingWebhookLifecycle(t *testing.T) {
+	s := newService(t, fixtureDir(t))
+	events := []string{"booking.created", "booking.rescheduled", "booking.canceled"}
+	if _, err := s.Store.CreateWebhook(ctx, "sink", "https://example.test", events, now); err != nil {
+		t.Fatal(err)
+	}
+	r := req("intro-call", call9, "a")
+	r.IdempotencyKey = "same"
+	b, err := s.Book(ctx, r, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.Book(ctx, r, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.Reschedule(ctx, ByID(b.ID), call10, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.Cancel(ctx, ByID(b.ID), now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.Cancel(ctx, ByID(b.ID), now); !errors.Is(err, ErrAlreadyCancelled) {
+		t.Fatal(err)
+	}
+	for _, kind := range events {
+		j, err := s.Store.ClaimWebhook(ctx, now)
+		if err != nil || !strings.Contains(j.Body, kind) {
+			t.Fatalf("missing %s: %v", kind, err)
+		}
+		for _, private := range []string{b.Email, b.CancelToken, b.RescheduleToken, b.InviteUID} {
+			if strings.Contains(j.Body, private) {
+				t.Fatal("private booking field leaked")
+			}
+		}
+	}
+	if j, err := s.Store.ClaimWebhook(ctx, now); err != nil || j.ID != 0 {
+		t.Fatal("unexpected duplicate", err)
+	}
+}

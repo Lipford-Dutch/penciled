@@ -123,7 +123,7 @@ func (s *Service) Book(ctx context.Context, req Request, now time.Time) (Booking
 				}
 			}
 		}
-		return nil
+		return tx.EnqueueBooking(ctx, "booking.created", b)
 	})
 	if err != nil {
 		return Booking{}, err
@@ -163,7 +163,7 @@ func (s *Service) Cancel(ctx context.Context, ref Ref, now time.Time) (Booking, 
 				}
 			}
 		}
-		return nil
+		return tx.EnqueueBooking(ctx, "booking.canceled", b)
 	})
 	if err != nil {
 		return Booking{}, err
@@ -238,7 +238,7 @@ func (s *Service) RescheduleWithLimit(ctx context.Context, ref Ref, newStart, no
 				}
 			}
 		}
-		return nil
+		return tx.EnqueueBooking(ctx, "booking.rescheduled", moved)
 	})
 	if err != nil {
 		return Booking{}, err

@@ -17,6 +17,7 @@ import (
 	"github.com/Lipford-Dutch/penciled/internal/admin"
 	"github.com/Lipford-Dutch/penciled/internal/config"
 	"github.com/Lipford-Dutch/penciled/internal/web"
+	"github.com/Lipford-Dutch/penciled/internal/webhook"
 )
 
 func cmdServe(gf globalFlags, args []string, stdout, stderr io.Writer) int {
@@ -113,6 +114,9 @@ func serveWithRestore(ctx context.Context, addrFlag, dataDir string, restoreFlag
 			}
 		}
 	}()
+
+	stopWebhooks := webhook.Start(ctx, svc.Store)
+	defer stopWebhooks()
 
 	// Deliver mail and Google Calendar write-backs asynchronously from a bounded
 	// background worker so slow SMTP/Google never hits HTTP WriteTimeout.

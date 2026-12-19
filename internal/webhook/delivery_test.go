@@ -1,0 +1,193 @@
+package webhook
+
+import (
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/Lipford-Dutch/penciled/internal/store"
+)
+
+func TestStandardWebhooks(t *testing.T) {
+	got, err := signature("whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw", "msg_p5jXN8AQM9LWM0D4loKWxJek", "1614265330", `{"test": 2432232314}`)
+	if err != nil || got != "v1,g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE=" {
+		t.Fatalf("signature %q: %v", got, err)
+	}
+}
+
+func TestDestinations(t *testing.T) {
+	t.Setenv("PENCILED_ALLOW_LOCAL_WEBHOOKS", "")
+	for _, raw := range []string{"http://example.com", "file:///etc/passwd", "https://user@example.com", "https://127.0.0.1", "https://[::1]", "https://[::ffff:192.168.1.1]", "https://169.254.169.254", "https://100.100.100.200", "https://[fd00:ec2::254]", "https://10.0.0.1", "https://[fe80::1]"} {
+		if ValidURL(raw) {
+			t.Errorf("accepted %s", raw)
+		}
+	}
+	if !ValidURL("https://example.com/events") {
+		t.Fatal("public HTTPS rejected")
+	}
+	// Exercise the dial guard independently of literal URL validation.
+	if _, err := client().Get("http://127.0.0.1:80"); err == nil || !strings.Contains(err.Error(), "blocked webhook") {
+		t.Fatalf("dial guard: %v", err)
+	}
+	t.Setenv("PENCILED_ALLOW_LOCAL_WEBHOOKS", "1")
+	if ValidURL("http://169.254.169.254") {
+		t.Fatal("metadata allowed")
+	}
+	var hits atomic.Int32
+	sink := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		http.Redirect(w, r, "/other", http.StatusTemporaryRedirect)
+	}))
+	defer sink.Close()
+	code, _ := send(t.Context(), client(), store.WebhookJob{Secret: "whsec_YQ==", URL: sink.URL, Body: "{}"}, time.Now())
+	if code != 307 || hits.Load() != 1 {
+		t.Fatal(code, hits.Load())
+	}
+}
+
+func TestFanoutPauseAndRetry(t *testing.T) {
+	t.Setenv("PENCILED_ALLOW_LOCAL_WEBHOOKS", "1")
+	ctx := t.Context()
+	now := time.Now()
+	s, err := store.Open(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	c := client()
+	attempt := func(want bool) {
+		t.Helper()
+		sent, err := deliver(ctx, s, c)
+		must(err)
+		if sent != want {
+			t.Fatalf("sent=%t want %t", sent, want)
+		}
+	}
+	must(s.QueueSyncFailure(ctx, now))
+	attempt(false)
+	var hits atomic.Int32
+	secrets := map[string]string{}
+	ready := make(chan struct{})
+	sink := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		body, err := io.ReadAll(r.Body)
+		id := r.Header.Get("webhook-id")
+		stamp := r.Header.Get("webhook-timestamp")
+		<-ready
+		sig, sigErr := signature(secrets[r.URL.Path], id, stamp, string(body))
+		if err != nil || sigErr != nil || sig != r.Header.Get("webhook-signature") || stamp == "" || !strings.HasPrefix(id, "msg_") || !strings.Contains(string(body), id) {
+			t.Error("bad signed request")
+		}
+		if r.URL.Path == "/bad" && hits.Load() <= 2 {
+			w.WriteHeader(503)
+		}
+	}))
+	defer sink.Close()
+	for _, path := range []string{"/bad", "/good"} {
+		secret, err := s.CreateWebhook(ctx, path, sink.URL+path, []string{"calendar.sync_failed"}, now)
+		must(err)
+		secrets[path] = secret
+	}
+	close(ready)
+	_, err = s.PauseOutbound(ctx, "restore", now)
+	must(err)
+	must(s.QueueSyncFailure(ctx, now))
+	attempt(false)
+	if hits.Load() != 0 {
+		t.Fatal("sent while paused")
+	}
+	_, err = s.ResumeOutbound(ctx, "", now)
+	must(err)
+	attempt(true)
+	attempt(true)
+	attempt(false)
+	recent := func(id int64) store.WebhookResult {
+		d, err := s.RecentDeliveries(ctx, id)
+		must(err)
+		if len(d) != 1 {
+			t.Fatalf("expected one job: %+v", d)
+		}
+		return d[0]
+	}
+	bad, good := recent(1), recent(2)
+	if bad.EventID != good.EventID || bad.Code != 503 || bad.Status != "pending" || good.Status != "delivered" || good.Attempts != 1 {
+		t.Fatal(bad, good)
+	}
+	later := now.Add(2 * time.Minute)
+	j, err := s.ClaimWebhook(ctx, later)
+	must(err)
+	if j.EventID != bad.EventID || j.Attempts != 1 {
+		t.Fatal("unstable retry")
+	}
+	code, reason := send(ctx, c, j, later)
+	must(s.FinishWebhook(ctx, j, code, reason, later))
+	if recent(1).Status != "delivered" || recent(1).Attempts != 2 || recent(2) != good || hits.Load() != 3 {
+		t.Fatal("unexpected retries")
+	}
+}
+
+func TestWorkerRestartAndDisabledEndpoint(t *testing.T) {
+	t.Setenv("PENCILED_ALLOW_LOCAL_WEBHOOKS", "1")
+	ctx := t.Context()
+	dir := t.TempDir()
+	received := make(chan string, 4)
+	sink := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		received <- r.Header.Get("webhook-id")
+	}))
+	defer sink.Close()
+	s, err := store.Open(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	if _, err := s.CreateWebhook(ctx, "local", sink.URL, []string{"calendar.sync_failed"}, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.QueueWebhookTest(ctx, 1, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetWebhookEnabled(ctx, 1, false, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.QueueSyncFailure(ctx, now); err != nil {
+		t.Fatal(err)
+	}
+	if sent, err := deliver(ctx, s, client()); err != nil || sent {
+		t.Fatal("disabled endpoint delivered", err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, err = store.Open(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	history, err := s.RecentDeliveries(ctx, 1)
+	if err != nil || len(history) != 1 || history[0].Type != "webhook.test" {
+		t.Fatal(history, err)
+	}
+	if err := s.SetWebhookEnabled(ctx, 1, true, now); err != nil {
+		t.Fatal(err)
+	}
+	stop := Start(ctx, s)
+	defer stop()
+	select {
+	case got := <-received:
+		if got != history[0].EventID {
+			t.Fatal("event changed across restart")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("no delivery after restart")
+	}
+}

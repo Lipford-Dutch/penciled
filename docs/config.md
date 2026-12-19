@@ -343,3 +343,21 @@ bookings are taken again.
 ## Testing Aid
 
 `slots`, `book`, `bookings`, `cancel`, `reschedule`, `serve`, `sync`, `check` and `day` accept `--now <RFC3339>` (for example `--now 2027-03-01T12:00:00Z`) to pin the clock for deterministic testing and goldens. It sets the minimum-notice and horizon reference, what counts as upcoming, the stored created and updated times, the calendar sync window and the ages `check` reports.
+
+## Webhooks
+
+No endpoints are configured by default. Manage them at `/admin/webhooks`.
+The owner-only SQLite database stores endpoint URLs, recoverable signing
+keys and delivery history. Protect backups like the live database. Replace
+an endpoint to rotate its key. Disabling it holds pending deliveries and
+skips new events. Deleting it removes its queue and history.
+
+Use HTTPS. The sender checks each connection after DNS resolution and
+never uses HTTP proxies or follows redirects. For a trusted development
+network, start `serve` with `PENCILED_ALLOW_LOCAL_WEBHOOKS=1` to permit
+HTTP and private or loopback addresses. Link-local metadata stays blocked.
+Leave this unset on public installations.
+
+Restore protection holds all deliveries, including tests, while new events
+continue to queue. Verify the endpoints before running
+`penciled outbound resume`. See [delivery and signing](api.md#outbound-webhooks).
