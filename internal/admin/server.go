@@ -159,10 +159,11 @@ func (h *Handler) loadTemplates() error {
 		return ""
 	}
 	funcs := template.FuncMap{
-		"asset":  assetPath,
-		"icon":   iconFn,
-		"iconSm": iconSmFn,
-		"inc":    func(i int) int { return i + 1 },
+		"asset":      assetPath,
+		"icon":       iconFn,
+		"iconSm":     iconSmFn,
+		"inc":        func(i int) int { return i + 1 },
+		"crewHasCal": crewHasCal,
 		// errorHref links an error message to the field it is about.
 		"errorHref": errorHref,
 	}
@@ -177,7 +178,7 @@ func (h *Handler) loadTemplates() error {
 	}
 	shellPages := []string{
 		"dashboard.html", "password.html", "types.html", "type_form.html",
-		"availability.html", "new_booking.html", "business.html", "brand.html", "calendars.html", "mail.html",
+		"availability.html", "crews.html", "new_booking.html", "business.html", "brand.html", "calendars.html", "mail.html",
 		"bookings.html", "booking_detail.html", "day.html", "tokens.html", "webhooks.html",
 	}
 	for _, p := range shellPages {
@@ -214,6 +215,8 @@ func (h *Handler) registerRoutes() {
 	h.addRoute("POST", "/admin/event-types/{slug}/toggle", false, h.handleTypeTogglePost)
 	h.addRoute("GET", "/admin/business", false, h.handleBusinessGet)
 	h.addRoute("POST", "/admin/business", false, h.handleBusinessPost)
+	h.addRoute("GET", "/admin/crews", false, h.handleCrewsGet)
+	h.addRoute("POST", "/admin/crews", false, h.handleCrewsPost)
 	h.addRoute("GET", "/admin/brand", false, h.handleBrandGet)
 	h.addRoute("POST", "/admin/brand", false, h.handleBrandPost)
 	h.addRoute("GET", "/admin/calendars", false, h.handleCalendarsGet)
@@ -239,6 +242,9 @@ func (h *Handler) registerRoutes() {
 	h.addRoute("GET", "/admin/bookings/{id}", false, h.handleBookingDetailGet)
 	h.addRoute("POST", "/admin/bookings/{id}/cancel", false, h.handleBookingCancelPost)
 	h.addRoute("POST", "/admin/bookings/{id}/reschedule", false, h.handleBookingReschedulePost)
+	h.addRoute("POST", "/admin/bookings/{id}/crew", false, h.handleBookingCrewPost)
+	h.addRoute("POST", "/admin/bookings/{id}/on-the-way", false, h.handleBookingOnTheWayPost)
+	h.addRoute("POST", "/admin/bookings/{id}/done", false, h.handleBookingDonePost)
 	h.addRoute("GET", "/admin/day", false, h.handleDaySheetGet)
 	h.addRoute("GET", "/admin/webhooks", false, h.handleWebhooks)
 	h.addRoute("POST", "/admin/webhooks", false, h.handleWebhooks)

@@ -94,6 +94,7 @@ type eventTypeJSON struct {
 	// reminder email lead times; both always present, maybe empty.
 	Questions       []questionJSON `json:"questions"`
 	ReminderMinutes []int          `json:"reminder_minutes"`
+	Crews           []string       `json:"crews,omitempty"`
 }
 
 type questionJSON struct {
@@ -131,6 +132,7 @@ func eventTypeOut(et *config.EventType) eventTypeJSON {
 		NeedsAddress:         et.NeedsAddress,
 		Questions:            questionsOut(et.Questions),
 		ReminderMinutes:      remindersOut(et.Reminders),
+		Crews:                et.Crews,
 	}
 }
 
@@ -224,37 +226,48 @@ func (h *Handler) listSlots(w http.ResponseWriter, r *http.Request) {
 // bookingJSON is a booking as the API shows it. It never carries the
 // visitor's cancel or reschedule token: those belong to /b/<token> links.
 type bookingJSON struct {
-	ID         int64  `json:"id"`
-	EventType  string `json:"event_type"`
-	Kind       string `json:"kind"`
-	Status     string `json:"status"`
-	Start      string `json:"start"`
-	End        string `json:"end"`
-	Name       string `json:"name"`
-	Email      string `json:"email"`
-	Phone      string `json:"phone,omitempty"`
-	TimeZone   string `json:"time_zone"`
-	Note       string `json:"note"`
-	Street     string `json:"street,omitempty"`
-	City       string `json:"city,omitempty"`
-	PostalCode string `json:"postal_code,omitempty"`
-	Zone       string `json:"zone,omitempty"`
-	ChangedBy  string `json:"changed_by,omitempty"`
-	CreatedAt  string `json:"created_at"`
-	UpdatedAt  string `json:"updated_at"`
+	ID           int64  `json:"id"`
+	EventType    string `json:"event_type"`
+	Kind         string `json:"kind"`
+	Status       string `json:"status"`
+	Start        string `json:"start"`
+	End          string `json:"end"`
+	Name         string `json:"name"`
+	Email        string `json:"email"`
+	Phone        string `json:"phone,omitempty"`
+	TimeZone     string `json:"time_zone"`
+	Note         string `json:"note"`
+	Street       string `json:"street,omitempty"`
+	City         string `json:"city,omitempty"`
+	PostalCode   string `json:"postal_code,omitempty"`
+	Zone         string `json:"zone,omitempty"`
+	CrewSlug     string `json:"crew_slug,omitempty"`
+	OnTheWaySent string `json:"on_the_way_sent_at,omitempty"`
+	CompletedAt  string `json:"completed_at,omitempty"`
+	ChangedBy    string `json:"changed_by,omitempty"`
+	CreatedAt    string `json:"created_at"`
+	UpdatedAt    string `json:"updated_at"`
 	// Answers to the type's intake questions; always present, maybe empty.
 	Answers []answerJSON `json:"answers"`
 }
 
 func bookingOut(b ops.Booking) bookingJSON {
-	return bookingJSON{
+	out := bookingJSON{
 		ID: b.ID, EventType: b.EventType, Kind: b.Kind, Status: b.Status,
 		Start: rfc3339(b.Start), End: rfc3339(b.End),
 		Name: b.Name, Email: b.Email, Phone: b.Phone, TimeZone: b.TimeZone, Note: b.Note,
 		Street: b.Street, City: b.City, PostalCode: b.PostalCode, Zone: b.Zone,
+		CrewSlug:  b.CrewSlug,
 		ChangedBy: b.ChangedBy, CreatedAt: rfc3339(b.CreatedAt), UpdatedAt: rfc3339(b.UpdatedAt),
 		Answers: answersOut(b.Answers),
 	}
+	if !b.OnTheWaySent.IsZero() {
+		out.OnTheWaySent = rfc3339(b.OnTheWaySent)
+	}
+	if !b.CompletedAt.IsZero() {
+		out.CompletedAt = rfc3339(b.CompletedAt)
+	}
+	return out
 }
 
 // listBookings answers upcoming confirmed bookings, or with status=all
@@ -306,6 +319,7 @@ type createBookingJSON struct {
 	Street     string `json:"street"`
 	City       string `json:"city"`
 	PostalCode string `json:"postal_code"`
+	CrewSlug   string `json:"crew_slug"`
 
 	Answers map[string]string `json:"answers"`
 }
@@ -319,6 +333,7 @@ func (h *Handler) createBooking(w http.ResponseWriter, r *http.Request) {
 		EventType: in.EventType, Start: in.Start, Name: in.Name, Email: in.Email,
 		TimeZone: in.TimeZone, Note: in.Note, Phone: in.Phone,
 		Street: in.Street, City: in.City, PostalCode: in.PostalCode,
+		CrewSlug:       in.CrewSlug,
 		Answers:        in.Answers,
 		IdempotencyKey: r.Header.Get("Idempotency-Key"),
 	})
@@ -376,7 +391,8 @@ type dayJobJSON struct {
 // getDay answers the day sheet for date (YYYY-MM-DD in the business's zone;
 // default today).
 func (h *Handler) getDay(w http.ResponseWriter, r *http.Request) {
-	sheet, err := h.ops.GetDaySheet(r.Context(), callerFrom(r), r.URL.Query().Get("date"))
+	q := r.URL.Query()
+	sheet, err := h.ops.GetDaySheetForCrew(r.Context(), callerFrom(r), q.Get("date"), q.Get("crew"))
 	if err != nil {
 		writeProblem(w, h.fromError(err))
 		return

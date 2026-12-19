@@ -16,6 +16,9 @@ type newBookingData struct {
 	shellData
 	Types                   []*config.EventType
 	Selected                *config.EventType
+	MultiCrew               bool
+	Crews                   []config.Crew
+	CrewSlug                string
 	Date, Zone, Postal, Key string
 	Slots                   []reschedOption
 	Form                    url.Values
@@ -69,7 +72,9 @@ func (h *Handler) handleNewBooking(w http.ResponseWriter, r *http.Request) {
 	now := h.now()
 	d := newBookingData{
 		shellData: h.newShell(r, "New booking", "bookings"), Zone: biz.TimeZone,
-		Date: r.FormValue("date"), Postal: strings.TrimSpace(r.FormValue("postal_code")), Form: r.PostForm,
+		MultiCrew: cfg.MultiCrew(),
+		CrewSlug:  strings.TrimSpace(r.FormValue("crew_slug")),
+		Date:      r.FormValue("date"), Postal: strings.TrimSpace(r.FormValue("postal_code")), Form: r.PostForm,
 	}
 	if d.Date == "" {
 		d.Date = now.In(biz.Location).Format(time.DateOnly)
@@ -81,6 +86,9 @@ func (h *Handler) handleNewBooking(w http.ResponseWriter, r *http.Request) {
 				d.Selected = et
 			}
 		}
+	}
+	if d.Selected != nil && cfg.MultiCrew() {
+		d.Crews = cfg.EligibleCrews(d.Selected)
 	}
 	render := func(status int, msg string) { d.Error = msg; h.render(w, status, "new_booking.html", d) }
 	if d.Selected == nil {
@@ -113,6 +121,7 @@ func (h *Handler) handleNewBooking(w http.ResponseWriter, r *http.Request) {
 			Admin: true, Type: d.Selected.Slug, Start: start, TimeZone: biz.TimeZone,
 			Name: f("name"), Email: f("email"), Note: f("note"), Phone: f("phone"),
 			Street: f("street"), City: f("city"), PostalCode: d.Postal,
+			CrewSlug:       d.CrewSlug,
 			Answers:        formAnswers(d.Selected, r.PostForm),
 			IdempotencyKey: "admin:" + f("key"),
 		}, now)
@@ -134,7 +143,7 @@ func (h *Handler) handleNewBooking(w http.ResponseWriter, r *http.Request) {
 		render(http.StatusInternalServerError, "Could not prepare the booking form.")
 		return
 	}
-	open, err := h.svc.OpenFor(r.Context(), d.Selected.Slug, d.Postal, day, day.AddDate(0, 0, 1), now)
+	open, err := h.svc.OpenForCrew(r.Context(), d.Selected.Slug, d.Postal, d.CrewSlug, day, day.AddDate(0, 0, 1), now)
 	if err != nil {
 		render(http.StatusBadRequest, err.Error())
 		return

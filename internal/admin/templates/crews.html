@@ -1,0 +1,141 @@
+{{define "content"}}
+<div class="page-heading">
+  <div>
+    <h1>Crews</h1>
+    <p>Add two or more crews to let trucks or technicians take overlapping jobs with separate calendars and day sheets. Leave this empty for a single-crew shop.</p>
+  </div>
+  <div class="actions">
+    <a class="button button--small" href="/admin/business">Back to settings</a>
+    <span class="file-path">{{iconSm "file-text"}}config.toml</span>
+  </div>
+</div>
+
+{{if .StaleConflict}}
+<section class="admin-card">
+  <h2>Current config.toml on disk</h2>
+  <p class="hint">Compare against the file currently on disk before saving again.</p>
+  <pre class="mono">{{.CurrentOnDisk}}</pre>
+</section>
+{{end}}
+
+{{if .Crews}}
+<div class="form-stack">
+  {{range .Crews}}
+  <section class="admin-card">
+    <div class="admin-card__head">
+      <div>
+        <h2>{{.Name}} <span class="mono">({{.Slug}})</span></h2>
+        <p class="hint">{{if .Active}}Active{{else}}Paused (not offered for new bookings){{end}}{{if .HasHours}} · Custom weekly hours{{else}} · Uses shop / event-type hours{{end}}</p>
+      </div>
+      <form class="inline-form" method="post" action="/admin/crews">
+        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+        <input type="hidden" name="file_hash" value="{{$.FileHash}}">
+        <input type="hidden" name="action" value="remove">
+        <input type="hidden" name="slug" value="{{.Slug}}">
+        <button class="button button--danger-outline button--small" type="submit">Remove</button>
+      </form>
+    </div>
+    <form class="form-stack" method="post" action="/admin/crews">
+      <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+      <input type="hidden" name="file_hash" value="{{$.FileHash}}">
+      <input type="hidden" name="action" value="update">
+      <input type="hidden" name="slug" value="{{.Slug}}">
+      <div class="field-grid">
+        <div class="field">
+          <label for="crew_name_{{.Slug}}">Name</label>
+          <input class="input" id="crew_name_{{.Slug}}" name="name" type="text" value="{{.Name}}" maxlength="80" required>
+        </div>
+        <div class="field">
+          <label class="checkbox-row">
+            <input type="checkbox" name="active" value="1"{{if .Active}} checked{{end}}>
+            <span>Active (open for bookings)</span>
+          </label>
+        </div>
+      </div>
+      {{if $.Sources}}
+      <div class="field">
+        <label>Calendars read for this crew</label>
+        <p class="hint">Calendars bound to a crew only block that crew. Unbound calendars apply to every crew.</p>
+        <div class="field-row">
+          {{$cals := .Calendars}}
+          {{range $.Sources}}
+          <label class="checkbox-row">
+            <input type="checkbox" name="calendars" value="{{.}}"{{if crewHasCal $cals .}} checked{{end}}>
+            <span class="mono">{{.}}</span>
+          </label>
+          {{end}}
+        </div>
+      </div>
+      {{end}}
+      <details>
+        <summary>Custom weekly hours (optional — leave all blank to use event-type hours)</summary>
+        <div class="hours-grid">
+          {{$slug := .Slug}}
+          {{range .Hours}}
+          <div class="hours-row">
+            <label class="hours-row__day" for="hours_{{$slug}}_{{.Key}}">{{.Label}}</label>
+            <input class="input" id="hours_{{$slug}}_{{.Key}}" name="hours_{{.Key}}" type="text" value="{{.Value}}" placeholder="Use event-type hours">
+          </div>
+          {{end}}
+        </div>
+      </details>
+      <div class="actions">
+        <button class="button button--primary button--small" type="submit">Save {{.Name}}</button>
+      </div>
+    </form>
+  </section>
+  {{end}}
+</div>
+{{end}}
+
+<section class="admin-card">
+  <h2>Add a crew</h2>
+  <form class="form-stack" method="post" action="/admin/crews">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <input type="hidden" name="file_hash" value="{{.FileHash}}">
+    <input type="hidden" name="action" value="add">
+    <div class="field-grid">
+      <div class="field">
+        <label for="new_crew_name">Crew name</label>
+        <input class="input" id="new_crew_name" name="name" type="text" maxlength="80" placeholder="Truck 1" required>
+      </div>
+      <div class="field">
+        <label for="new_crew_slug">Slug (optional)</label>
+        <input class="input" id="new_crew_slug" name="slug" type="text" maxlength="64" placeholder="truck-1">
+        <p class="hint">Lowercase letters, numbers, and dashes. Derived from the name if blank.</p>
+      </div>
+    </div>
+    <label class="checkbox-row">
+      <input type="checkbox" name="active" value="1" checked>
+      <span>Active (open for bookings)</span>
+    </label>
+    {{if .Sources}}
+    <div class="field">
+      <label>Calendars read for this crew (optional)</label>
+      <div class="field-row">
+        {{range .Sources}}
+        <label class="checkbox-row">
+          <input type="checkbox" name="calendars" value="{{.}}">
+          <span class="mono">{{.}}</span>
+        </label>
+        {{end}}
+      </div>
+    </div>
+    {{end}}
+    <details>
+      <summary>Custom weekly hours (optional — leave all blank to use event-type hours)</summary>
+      <div class="hours-grid">
+        {{range .NewHours}}
+        <div class="hours-row">
+          <label class="hours-row__day" for="new_hours_{{.Key}}">{{.Label}}</label>
+          <input class="input" id="new_hours_{{.Key}}" name="hours_{{.Key}}" type="text" value="{{.Value}}" placeholder="Use event-type hours">
+        </div>
+        {{end}}
+      </div>
+    </details>
+    <div class="actions">
+      <button class="button button--primary" type="submit">Add crew</button>
+    </div>
+  </form>
+</section>
+{{end}}

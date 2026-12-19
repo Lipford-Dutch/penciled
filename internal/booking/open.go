@@ -3,6 +3,7 @@ package booking
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -23,6 +24,11 @@ func (s *Service) Open(ctx context.Context, slug string, from, to, now time.Time
 // outside the service area is an *OutsideAreaError; one in a zone makes
 // travel come from the zone table. Other types ignore postal.
 func (s *Service) OpenFor(ctx context.Context, slug, postal string, from, to, now time.Time) ([]slots.Slot, error) {
+	return s.OpenForCrew(ctx, slug, postal, "", from, to, now)
+}
+
+// OpenForCrew is OpenFor restricted to a single crew when crewSlug is non-empty.
+func (s *Service) OpenForCrew(ctx context.Context, slug, postal, crewSlug string, from, to, now time.Time) ([]slots.Slot, error) {
 	cfg, et, err := s.eventType(slug)
 	if err != nil {
 		return nil, err
@@ -33,7 +39,16 @@ func (s *Service) OpenFor(ctx context.Context, slug, postal string, from, to, no
 			return nil, err
 		}
 	}
-	return s.open(ctx, cfg, et, zone, 0, from, to, now)
+	crewSlug = strings.TrimSpace(crewSlug)
+	if crewSlug != "" {
+		if !cfg.HasCrews() {
+			return nil, &ValidationError{Field: "crew_slug", Msg: "no crews are configured"}
+		}
+		if !isEligibleCrew(cfg, et, crewSlug) {
+			return nil, &ValidationError{Field: "crew_slug", Msg: fmt.Sprintf("crew %q is not available for %s", crewSlug, et.Slug)}
+		}
+	}
+	return s.open(ctx, cfg, et, zone, crewSlug, 0, from, to, now)
 }
 
 // OpenForMove returns the slots booking b could be moved to: its own place
@@ -43,22 +58,81 @@ func (s *Service) OpenForMove(ctx context.Context, b Booking, from, to, now time
 	if err != nil {
 		return nil, err
 	}
-	return s.open(ctx, cfg, et, b.Zone, b.ID, from, to, now)
+	return s.open(ctx, cfg, et, b.Zone, "", b.ID, from, to, now)
 }
 
-func (s *Service) open(ctx context.Context, cfg *config.Config, et *config.EventType, zone string, skip int64,
+func (s *Service) open(ctx context.Context, cfg *config.Config, et *config.EventType, zone, crewSlug string, skip int64,
 	from, to, now time.Time) ([]slots.Slot, error) {
 	lo, hi := lookRange(et, from, to)
-	external, err := s.externalBusy(ctx, lo, hi)
-	if err != nil {
-		return nil, err
+	if !cfg.HasCrews() {
+		external, err := s.externalBusy(ctx, lo, hi)
+		if err != nil {
+			return nil, err
+		}
+		existing, err := s.Store.ConfirmedOverlapping(ctx, lo, hi)
+		if err != nil {
+			return nil, err
+		}
+		busy, booked := s.split(et, existing, skip)
+		return slots.Open(rulesFor(cfg, et, zone), append(busy, external...), booked, now, from, to), nil
+	}
+
+	eligible := cfg.EligibleCrews(et)
+	if crewSlug != "" {
+		var filtered []config.Crew
+		for _, cr := range eligible {
+			if cr.Slug == crewSlug {
+				filtered = append(filtered, cr)
+			}
+		}
+		eligible = filtered
+	}
+	if len(eligible) == 0 {
+		return []slots.Slot{}, nil
 	}
 	existing, err := s.Store.ConfirmedOverlapping(ctx, lo, hi)
 	if err != nil {
 		return nil, err
 	}
-	busy, booked := s.split(et, existing, skip)
-	return slots.Open(rulesFor(cfg, et, zone), append(busy, external...), booked, now, from, to), nil
+
+	byStart := map[time.Time]slots.Slot{}
+	var lastErr error
+	okCrews := 0
+	for _, cr := range eligible {
+		external, err := s.externalBusyForCrew(ctx, cr.Slug, lo, hi)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		okCrews++
+		crewExisting := bookingsForCrew(existing, cr.Slug)
+		busy, booked := s.split(et, crewExisting, skip)
+		crewSlots := slots.Open(rulesForCrew(cfg, et, cr, zone), append(busy, external...), booked, now, from, to)
+		for _, sl := range crewSlots {
+			if prev, exists := byStart[sl.Start]; exists {
+				if sl.Kind == slots.KindWindow {
+					prev.CapacityLeft += sl.CapacityLeft
+					byStart[sl.Start] = prev
+				}
+			} else {
+				byStart[sl.Start] = sl
+			}
+		}
+	}
+	if okCrews == 0 && lastErr != nil {
+		return nil, lastErr
+	}
+	out := make([]slots.Slot, 0, len(byStart))
+	for _, sl := range byStart {
+		out = append(out, sl)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Start.Equal(out[j].Start) {
+			return out[i].End.Before(out[j].End)
+		}
+		return out[i].Start.Before(out[j].Start)
+	})
+	return out, nil
 }
 
 // rulesFor is et's slot rules, with travel time when et is a visit and the
@@ -70,6 +144,39 @@ func rulesFor(cfg *config.Config, et *config.EventType, zone string) slots.Rules
 		r.Travel = &slots.Travel{Zone: zone, Buffer: et.TravelBuffer, Table: cfg.Service.TravelTime}
 	}
 	return r
+}
+
+// rulesForCrew returns et's slot rules adjusted for crew cr: if cr defines its
+// own weekly hours they replace et's weekly hours, and cr's date overrides
+// are merged on top of shop overrides.
+func rulesForCrew(cfg *config.Config, et *config.EventType, cr config.Crew, zone string) slots.Rules {
+	r := rulesFor(cfg, et, zone)
+	if cr.HasHours {
+		r.Hours = cr.SlotHours()
+	}
+	r.Overrides = cfg.CrewOverrideHours(cr.Slug)
+	return r
+}
+
+// bookingsForCrew returns bookings that block crewSlug: those assigned to
+// crewSlug plus any legacy unassigned bookings (CrewSlug == "").
+func bookingsForCrew(all []store.Booking, crewSlug string) []store.Booking {
+	out := make([]store.Booking, 0, len(all))
+	for _, b := range all {
+		if b.CrewSlug == "" || b.CrewSlug == crewSlug {
+			out = append(out, b)
+		}
+	}
+	return out
+}
+
+func isEligibleCrew(cfg *config.Config, et *config.EventType, crewSlug string) bool {
+	for _, cr := range cfg.EligibleCrews(et) {
+		if cr.Slug == crewSlug {
+			return true
+		}
+	}
+	return false
 }
 
 // lookRange widens [from, to) to every instant whose bookings can affect a
@@ -89,6 +196,26 @@ func (s *Service) externalBusy(ctx context.Context, from, to time.Time) ([]slots
 	var out []slots.Interval
 	for _, src := range s.Busy {
 		iv, err := src.Busy(ctx, from, to)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
+		}
+		out = append(out, iv...)
+	}
+	return out, nil
+}
+
+// externalBusyForCrew collects busy time for crewSlug from every registered
+// BusySource, using CrewBusySource when implemented.
+func (s *Service) externalBusyForCrew(ctx context.Context, crewSlug string, from, to time.Time) ([]slots.Interval, error) {
+	var out []slots.Interval
+	for _, src := range s.Busy {
+		var iv []slots.Interval
+		var err error
+		if cs, ok := src.(CrewBusySource); ok {
+			iv, err = cs.BusyForCrew(ctx, crewSlug, from, to)
+		} else {
+			iv, err = src.Busy(ctx, from, to)
+		}
 		if err != nil {
 			return nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
 		}
@@ -141,7 +268,7 @@ func (s *Service) typeLengths() map[string]time.Duration {
 }
 
 // offered reports the open slot that starts exactly at start, if any, for a
-// candidate in zone.
+// candidate in zone (single-crew mode).
 func (s *Service) offered(ctx context.Context, tx *store.Tx, cfg *config.Config, et *config.EventType, zone string,
 	start, now time.Time, external []slots.Interval, skip int64) (slots.Slot, bool, error) {
 	lo, hi := lookRange(et, start, start.Add(time.Minute))
@@ -156,4 +283,18 @@ func (s *Service) offered(ctx context.Context, tx *store.Tx, cfg *config.Config,
 		}
 	}
 	return slots.Slot{}, false, nil
+}
+
+// offeredForCrew reports the open slot starting at start for crew cr given
+// preloaded existing bookings and crew-scoped external busy intervals.
+func (s *Service) offeredForCrew(cfg *config.Config, et *config.EventType, cr config.Crew, zone string,
+	start, now time.Time, existing []store.Booking, external []slots.Interval, skip int64) (slots.Slot, bool) {
+	crewExisting := bookingsForCrew(existing, cr.Slug)
+	busy, booked := s.split(et, crewExisting, skip)
+	for _, sl := range slots.Open(rulesForCrew(cfg, et, cr, zone), append(busy, external...), booked, now, start, start.Add(time.Minute)) {
+		if sl.Start.Equal(start) {
+			return sl, true
+		}
+	}
+	return slots.Slot{}, false
 }

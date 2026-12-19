@@ -14,6 +14,12 @@
     </select></label>
     <label class="field">Date<input class="input" type="date" name="date" value="{{.Date}}" required></label>
     <label class="field">Postal code (visits only)<input class="input" name="postal_code" value="{{.Postal}}"></label>
+    {{if and .MultiCrew .Crews}}
+    <label class="field">Crew<select class="input" name="crew_slug">
+      <option value="">Any available crew</option>
+      {{range .Crews}}<option value="{{.Slug}}" {{if eq .Slug $.CrewSlug}}selected{{end}}>{{.Name}}</option>{{end}}
+    </select></label>
+    {{end}}
   </div>
   <div class="actions"><button class="button" name="action" value="search">Find times</button></div>
 </form>
@@ -24,6 +30,7 @@
   <input type="hidden" name="key" value="{{.Key}}">
   <input type="hidden" name="type" value="{{.Selected.Slug}}">
   <input type="hidden" name="date" value="{{.Date}}">
+  {{if .CrewSlug}}<input type="hidden" name="crew_slug" value="{{.CrewSlug}}">{{end}}
   <div class="field-grid">
     <label class="field">Available times<select class="input" name="start" required>
       <option value="">Choose a time</option>

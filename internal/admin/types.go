@@ -213,6 +213,8 @@ type typeFormData struct {
 	Windows       []windowFormRow
 	Reminders     string // lead times, comma separated: "24h, 2h"
 	Questions     []questionFormRow
+	AllCrews      []config.Crew
+	SelectedCrews []string
 	StaleConflict bool
 	CurrentOnDisk string
 }
@@ -261,6 +263,9 @@ func (h *Handler) handleTypeNewGet(w http.ResponseWriter, r *http.Request) {
 			{Start: "13:00", End: "15:00", Capacity: "2"},
 		},
 		Questions: questionRows(nil),
+	}
+	if cfg != nil {
+		d.AllCrews = cfg.Crews
 	}
 	h.render(w, http.StatusOK, "type_form.html", d)
 }
@@ -415,6 +420,8 @@ func eventTypeToForm(sh shellData, cfg *config.Config, et *config.EventType, has
 		Windows:       wins,
 		Reminders:     strings.Join(config.FormatReminders(et.Reminders), ", "),
 		Questions:     questionRows(et.Questions),
+		AllCrews:      cfg.Crews,
+		SelectedCrews: et.Crews,
 	}
 }
 
@@ -478,6 +485,8 @@ func parseTypeForm(r *http.Request, sh shellData, cfg *config.Config, isNew bool
 		Windows:       wins,
 		Reminders:     strings.TrimSpace(r.FormValue("reminders")),
 		Questions:     parseQuestionRows(r),
+		AllCrews:      cfg.Crews,
+		SelectedCrews: cleanCalendarSelections(r.Form["crews"]),
 	}
 }
 
@@ -641,6 +650,7 @@ func buildEventTypeFromForm(d typeFormData, cfg *config.Config, isNew bool, data
 		TravelBuffer:  travelBuf,
 		Reminders:     reminders,
 		Questions:     questions,
+		Crews:         d.SelectedCrews,
 	}, ""
 }
 

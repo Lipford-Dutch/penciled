@@ -14,10 +14,84 @@
   </nav>
 </div>
 
+{{if .MultiCrew}}
+<nav class="actions" aria-label="Filter day sheet by crew" style="margin-bottom: 1rem;">
+  {{range .CrewLinks}}
+  <a class="button button--small {{if .Active}}button--primary{{end}}" href="{{.Href}}">{{.Name}}</a>
+  {{end}}
+</nav>
+{{end}}
+
 {{if not .Items}}
 <section class="admin-card">
   <p>No confirmed jobs scheduled for {{.DateISO}}.</p>
 </section>
+{{else if .Groups}}
+{{range .Groups}}
+<section style="margin-bottom: 1.5rem;">
+  <div class="page-heading" style="margin-bottom: 0.5rem;">
+    <div>
+      <h2>{{.Name}}</h2>
+      <p class="hint">{{.Summary}}</p>
+    </div>
+  </div>
+  {{if not .Items}}
+  <section class="admin-card">
+    <p class="hint">No jobs assigned to {{.Name}}.</p>
+  </section>
+  {{else}}
+  <ol class="day-sheet">
+    {{range .Items}}
+    {{if .IsTravel}}
+    <li class="travel">{{iconSm "route"}}<span>{{.TravelText}}</span></li>
+    {{else}}
+    <li class="job">
+      <div class="job__window">
+        <span class="job__check" aria-hidden="true"></span>
+        <span>{{.When}}</span>
+      </div>
+      <div class="job__body">
+        <div class="job__name"><a href="/admin/bookings/{{.ID}}">{{.Name}}</a> · {{.EventName}}</div>
+        <div class="job__lines">
+          {{if .Phone}}<div><a class="job__link" href="{{.PhoneURI}}">{{iconSm "phone"}}{{.Phone}}</a></div>{{end}}
+          {{if .Address}}<div><a class="job__link" href="{{.MapsURL}}">{{iconSm "map-pin"}}{{.Address}}</a></div>{{end}}
+          <div><a class="job__link" href="mailto:{{.Email}}">{{iconSm "mail"}}{{.Email}}</a></div>
+        </div>
+        {{if .Note}}<p class="job__note">{{.Note}}</p>{{end}}
+        {{if .Answers}}
+        <dl class="job__answers">
+          {{range .Answers}}<div><dt>{{.Label}}</dt><dd>{{if eq .Kind "checkbox"}}{{if eq .Value "yes"}}Yes{{else}}No{{end}}{{else}}{{.Value}}{{end}}</dd></div>{{end}}
+        </dl>
+        {{end}}
+        <div class="actions" style="margin-top: 0.75rem;">
+          {{if .OnTheWayAt}}
+          <span class="status status--confirmed">{{iconSm "circle-check"}} On the way · {{.OnTheWayAt}}{{if .OnTheWayNote}} ({{.OnTheWayNote}}){{end}}</span>
+          {{else}}
+          <form class="inline-form" method="post" action="/admin/bookings/{{.ID}}/on-the-way" style="display:flex;gap:0.4rem;align-items:center;flex-wrap:wrap;">
+            <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+            <input type="hidden" name="return_to" value="{{$.ReturnTo}}">
+            <input class="input" type="text" name="note" maxlength="200" placeholder="ETA note (optional)" aria-label="ETA note for {{.Name}}" style="width:12rem;">
+            <button class="button button--small" type="submit">On the way</button>
+          </form>
+          {{end}}
+          {{if .CompletedAt}}
+          <span class="status status--confirmed">{{iconSm "circle-check"}} Done · {{.CompletedAt}}</span>
+          {{else}}
+          <form class="inline-form" method="post" action="/admin/bookings/{{.ID}}/done">
+            <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+            <input type="hidden" name="return_to" value="{{$.ReturnTo}}">
+            <button class="button button--small button--primary" type="submit">Mark done</button>
+          </form>
+          {{end}}
+        </div>
+      </div>
+    </li>
+    {{end}}
+    {{end}}
+  </ol>
+  {{end}}
+</section>
+{{end}}
 {{else}}
 <ol class="day-sheet">
   {{range .Items}}
@@ -42,6 +116,27 @@
         {{range .Answers}}<div><dt>{{.Label}}</dt><dd>{{if eq .Kind "checkbox"}}{{if eq .Value "yes"}}Yes{{else}}No{{end}}{{else}}{{.Value}}{{end}}</dd></div>{{end}}
       </dl>
       {{end}}
+      <div class="actions" style="margin-top: 0.75rem;">
+        {{if .OnTheWayAt}}
+        <span class="status status--confirmed">{{iconSm "circle-check"}} On the way · {{.OnTheWayAt}}{{if .OnTheWayNote}} ({{.OnTheWayNote}}){{end}}</span>
+        {{else}}
+        <form class="inline-form" method="post" action="/admin/bookings/{{.ID}}/on-the-way" style="display:flex;gap:0.4rem;align-items:center;flex-wrap:wrap;">
+          <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+          <input type="hidden" name="return_to" value="{{$.ReturnTo}}">
+          <input class="input" type="text" name="note" maxlength="200" placeholder="ETA note (optional)" aria-label="ETA note for {{.Name}}" style="width:12rem;">
+          <button class="button button--small" type="submit">On the way</button>
+        </form>
+        {{end}}
+        {{if .CompletedAt}}
+        <span class="status status--confirmed">{{iconSm "circle-check"}} Done · {{.CompletedAt}}</span>
+        {{else}}
+        <form class="inline-form" method="post" action="/admin/bookings/{{.ID}}/done">
+          <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+          <input type="hidden" name="return_to" value="{{$.ReturnTo}}">
+          <button class="button button--small button--primary" type="submit">Mark done</button>
+        </form>
+        {{end}}
+      </div>
     </div>
   </li>
   {{end}}

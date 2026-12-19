@@ -322,6 +322,15 @@ func (w *Writer) eventText(b store.Booking, timeFormat string, esc func(string) 
 	}
 	lines := []string{"Booked through penciled (booking " + fmt.Sprint(b.ID) + ").",
 		esc("With: " + b.Name + " <" + b.Email + ">")}
+	if b.CrewSlug != "" {
+		crewLabel := b.CrewSlug
+		if cfg, err := config.LoadConfig(w.DataDir); err == nil {
+			if cr := cfg.CrewBySlug(b.CrewSlug); cr != nil {
+				crewLabel = cr.Name
+			}
+		}
+		lines = append(lines, esc("Crew: "+crewLabel))
+	}
 	if b.Phone != "" {
 		lines = append(lines, esc("Phone: "+b.Phone))
 	}

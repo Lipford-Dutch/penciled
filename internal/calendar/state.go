@@ -97,7 +97,10 @@ type Busy struct {
 	Store   *store.Store
 }
 
-var _ booking.BusySource = (*Busy)(nil)
+var (
+	_ booking.BusySource     = (*Busy)(nil)
+	_ booking.CrewBusySource = (*Busy)(nil)
+)
 
 // NewBusy returns the calendar busy source for a data folder.
 func NewBusy(dataDir string, st *store.Store) *Busy { return &Busy{DataDir: dataDir, Store: st} }
@@ -109,7 +112,21 @@ func (b *Busy) Busy(ctx context.Context, from, to time.Time) ([]slots.Interval, 
 	if err != nil {
 		return nil, err
 	}
-	sources := cfg.Calendar.Sources()
+	return b.busyForSources(ctx, cfg, cfg.Calendar.Sources(), from, to)
+}
+
+// BusyForCrew returns cached busy time overlapping [from, to) from the
+// calendar sources that apply to crewSlug (that crew's bound calendars plus
+// any unbound shop-wide calendars).
+func (b *Busy) BusyForCrew(ctx context.Context, crewSlug string, from, to time.Time) ([]slots.Interval, error) {
+	cfg, err := config.LoadConfig(b.DataDir)
+	if err != nil {
+		return nil, err
+	}
+	return b.busyForSources(ctx, cfg, cfg.CrewBusySources(crewSlug), from, to)
+}
+
+func (b *Busy) busyForSources(ctx context.Context, cfg *config.Config, sources []string, from, to time.Time) ([]slots.Interval, error) {
 	if len(sources) == 0 {
 		return nil, nil
 	}

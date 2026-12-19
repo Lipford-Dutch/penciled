@@ -18,7 +18,9 @@ const (
 	KindConfirmation Kind = "confirmation"
 	KindReschedule   Kind = "reschedule"
 	KindCancellation Kind = "cancellation"
-	KindReminder     Kind = "reminder" // sent to the visitor only, a set time before the start
+	KindReminder     Kind = "reminder"   // sent to the visitor only, a set time before the start
+	KindOnTheWay     Kind = "on_the_way" // sent to the visitor only when the owner/crew heads out
+	KindCompleted    Kind = "completed"  // sent to the visitor only when the owner marks the job done
 )
 
 // Role identifies whether the recipient is the visitor or the owner.
@@ -36,6 +38,7 @@ type RenderInput struct {
 	Role         Role
 	Booking      booking.Booking
 	OldBooking   *booking.Booking // set for KindReschedule
+	StatusNote   string           // optional short note/ETA for KindOnTheWay
 	EventName    string
 	BusinessName string
 	BusinessZone string
@@ -65,6 +68,7 @@ type tmplData struct {
 	Phone         string
 	Address       string
 	Note          string
+	StatusNote    string
 	Answers       []booking.Answer // the intake answers; owner mail only
 	CancelURL     string
 	RescheduleURL string
@@ -143,6 +147,7 @@ func Render(in RenderInput) (Rendered, error) {
 		Phone:        in.Booking.Phone,
 		Address:      in.Booking.Address(),
 		Note:         in.Booking.Note,
+		StatusNote:   strings.TrimSpace(in.StatusNote),
 		IsOwner:      in.Role == RoleOwner,
 		IsCancelled:  in.Kind == KindCancellation,
 	}
@@ -203,9 +208,23 @@ func Render(in RenderInput) (Rendered, error) {
 			d.Heading = "Booking cancelled"
 			d.Lead = ownerLead(in, "cancelled")
 		}
+	case KindOnTheWay:
+		d.StatusWord = "On the way"
+		d.StatusColor = "#0c6b7d"
+		d.StatusColorDk = "#5cc8dc"
+		subject = fmt.Sprintf("On the way: %s (%s)", in.EventName, in.BusinessName)
+		d.Heading = "We are on the way"
+		d.Lead = fmt.Sprintf("%s is on the way for your %s.", in.BusinessName, in.EventName)
+	case KindCompleted:
+		d.StatusWord = "Done"
+		d.StatusColor = "#2a6936"
+		d.StatusColorDk = "#6fcf87"
+		subject = fmt.Sprintf("Job complete: %s — %s", in.EventName, in.BusinessName)
+		d.Heading = "Your appointment is complete"
+		d.Lead = fmt.Sprintf("Thank you for choosing %s. Your %s on %s is complete.", in.BusinessName, in.EventName, dateStr)
 	}
 
-	if in.Role == RoleVisitor && in.Kind != KindCancellation && in.BaseURL != "" {
+	if in.Role == RoleVisitor && in.Kind != KindCancellation && in.Kind != KindOnTheWay && in.Kind != KindCompleted && in.BaseURL != "" {
 		base := strings.TrimRight(in.BaseURL, "/")
 		d.RescheduleURL = base + "/b/" + in.Booking.RescheduleToken
 		d.CancelURL = base + "/b/" + in.Booking.CancelToken
@@ -240,6 +259,9 @@ func renderPlain(d tmplData) string {
 	var b strings.Builder
 	b.WriteString(d.Heading + "\n\n")
 	b.WriteString(d.Lead + "\n\n")
+	if d.StatusNote != "" {
+		fmt.Fprintf(&b, "Update: %s\n\n", d.StatusNote)
+	}
 	if d.IsOwner {
 		fmt.Fprintf(&b, "Visitor: %s <%s>\n", d.VisitorName, d.VisitorEmail)
 	}
@@ -316,6 +338,9 @@ var emailHTMLTmpl = template.Must(template.New("mail").Parse(`<!DOCTYPE html>
     <p class="biz">{{.BusinessName}}</p>
     <h1>{{.Heading}}</h1>
     <p class="lead">{{.Lead}}</p>
+    {{- if .StatusNote}}
+    <div class="note"><span class="label">Update</span><br>{{.StatusNote}}</div>
+    {{- end}}
     <div class="details">
       {{- if .IsOwner}}
       <div class="row"><span class="label">Visitor:</span> {{.VisitorName}} ({{.VisitorEmail}})</div>

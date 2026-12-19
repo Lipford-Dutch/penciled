@@ -601,6 +601,15 @@
               "type": "string",
               "format": "date"
             }
+          },
+          {
+            "name": "crew",
+            "in": "query",
+            "required": false,
+            "description": "Optional crew slug to filter the day sheet in multi-crew setups",
+            "schema": {
+              "type": "string"
+            }
           }
         ]
       }
@@ -865,6 +874,13 @@
               "type": "integer"
             },
             "description": "Reminder emails go to the customer this many minutes before the start, longest first"
+          },
+          "crews": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional list of crew slugs eligible for this event type (empty means all active crews)"
           }
         }
       },
@@ -1007,6 +1023,20 @@
             "type": "string",
             "description": "The service-area zone of the address"
           },
+          "crew_slug": {
+            "type": "string",
+            "description": "Assigned crew slug in multi-crew setups"
+          },
+          "on_the_way_sent_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the On the way status email was recorded"
+          },
+          "completed_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the booking was marked Done"
+          },
           "changed_by": {
             "type": "string",
             "enum": [
@@ -1075,6 +1105,10 @@
           },
           "postal_code": {
             "type": "string"
+          },
+          "crew_slug": {
+            "type": "string",
+            "description": "Optional crew slug to assign in multi-crew setups"
           },
           "answers": {
             "type": "object",

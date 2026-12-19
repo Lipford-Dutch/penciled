@@ -61,7 +61,7 @@ func ValidateConfig(dir string, cfg *Config) error {
 	if len(errs) > 0 {
 		return Errors(errs)
 	}
-	if crossErrs := validateExistingTypes(dir, parsed.Business.TimeZone, parsed.Business.Location); len(crossErrs) > 0 {
+	if crossErrs := validateExistingTypes(dir, parsed.Business.TimeZone, parsed.Business.Location, parsed.Crews); len(crossErrs) > 0 {
 		return Errors(crossErrs)
 	}
 	return nil
@@ -85,8 +85,12 @@ func ValidateEventType(cfg *Config, et *EventType) error {
 		}
 	}
 	content := FormatEventType(et, cfg.Business.TimeZone)
-	if _, errs := parseEventTypeBytes(content, rel, et.Slug, cfg.Business.TimeZone, loc); len(errs) > 0 {
+	parsedET, errs := parseEventTypeBytes(content, rel, et.Slug, cfg.Business.TimeZone, loc)
+	if len(errs) > 0 {
 		return Errors(errs)
+	}
+	if crewErrs := validateEventTypeCrews(rel, parsedET, cfg.Crews); len(crewErrs) > 0 {
+		return Errors(crewErrs)
 	}
 	return nil
 }
@@ -121,8 +125,8 @@ func SaveConfig(dir string, cfg *Config, expectedHash string) (string, error) {
 		return "", Errors(errs)
 	}
 	// Cross-file check: every existing event type must still validate with the
-	// new business default time zone.
-	if crossErrs := validateExistingTypes(dir, parsed.Business.TimeZone, parsed.Business.Location); len(crossErrs) > 0 {
+	// new business default time zone and crew list.
+	if crossErrs := validateExistingTypes(dir, parsed.Business.TimeZone, parsed.Business.Location, parsed.Crews); len(crossErrs) > 0 {
 		return "", Errors(crossErrs)
 	}
 
@@ -135,7 +139,7 @@ func SaveConfig(dir string, cfg *Config, expectedHash string) (string, error) {
 	return hashBytes(content), nil
 }
 
-func validateExistingTypes(dir, defaultTZ string, defaultLoc *time.Location) []FieldError {
+func validateExistingTypes(dir, defaultTZ string, defaultLoc *time.Location, crews []Crew) []FieldError {
 	typesDir := filepath.Join(dir, "types")
 	entries, err := os.ReadDir(typesDir)
 	if err != nil {
@@ -151,8 +155,11 @@ func validateExistingTypes(dir, defaultTZ string, defaultLoc *time.Location) []F
 		}
 		slug := strings.TrimSuffix(entry.Name(), ".toml")
 		rel := "types/" + entry.Name()
-		_, errs := loadEventTypeFile(filepath.Join(typesDir, entry.Name()), rel, slug, defaultTZ, defaultLoc)
+		et, errs := loadEventTypeFile(filepath.Join(typesDir, entry.Name()), rel, slug, defaultTZ, defaultLoc)
 		all = append(all, errs...)
+		if et != nil {
+			all = append(all, validateEventTypeCrews(rel, et, crews)...)
+		}
 	}
 	return all
 }
@@ -193,8 +200,12 @@ func SaveEventType(dir string, et *EventType, expectedHash string) (string, erro
 	}
 
 	content := FormatEventType(et, cfg.Business.TimeZone)
-	if _, errs := parseEventTypeBytes(content, rel, et.Slug, cfg.Business.TimeZone, cfg.Business.Location); len(errs) > 0 {
+	parsedET, errs := parseEventTypeBytes(content, rel, et.Slug, cfg.Business.TimeZone, cfg.Business.Location)
+	if len(errs) > 0 {
 		return "", Errors(errs)
+	}
+	if crewErrs := validateEventTypeCrews(rel, parsedET, cfg.Crews); len(crewErrs) > 0 {
+		return "", Errors(crewErrs)
 	}
 
 	if err := os.MkdirAll(typesDir, 0o755); err != nil {

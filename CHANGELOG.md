@@ -6,6 +6,23 @@ Notable changes to penciled. Releases are tagged `vX.Y.Z` on GitHub.
 
 ### Added
 
+- **Multi-crew support (#43).** Optional `[[crews]]` in `config.toml` (and
+  **Settings → Crews** at `/admin/crews`) let a small shop run two or more
+  trucks or technicians under one owner login, each with optional per-crew
+  calendar bindings, weekly hours, and date overrides, plus optional `crews`
+  filtering per event type. Slots stay open whenever at least one eligible crew
+  is free, bookings assign an available crew inside the booking transaction
+  without double-booking any crew, `/admin/day` and `/admin/bookings` add crew
+  filters, grouped crew day sheets and crew reassignment when 2+ crews exist,
+  and `/api/v1`, `/mcp` and `penciled day --crew` expose `crew_slug`. Single-crew
+  installs keep zero crew chrome.
+- **Simple job-status emails ("On the way" and "Done") (#43).** Confirmed
+  bookings on `/admin/day` and `/admin/bookings/{id}` have one-click
+  **On the way** (with optional short ETA note) and **Mark done** actions that
+  record `on_the_way_sent_at` / `completed_at` to prevent duplicate sends,
+  queue visitor-only emails through the SQLite mail outbox (strictly respecting
+  `outbound_paused`), and emit `booking.on_the_way` and `booking.completed`
+  Standard Webhooks events.
 - **Embed on your own website (#43).** `[embed] allowed_origins` in
   `config.toml` (or **Settings → Brand and embed** in the admin) lists the
   sites that may show the public booking pages in an iframe. Origins are

@@ -14,6 +14,8 @@ const (
 	MailKindConfirmation = "confirmation"
 	MailKindReschedule   = "reschedule"
 	MailKindCancellation = "cancellation"
+	MailKindOnTheWay     = "on_the_way"
+	MailKindCompleted    = "completed"
 
 	MailRoleVisitor = "visitor"
 	MailRoleOwner   = "owner"
@@ -31,6 +33,7 @@ type MailOutboxJob struct {
 	Kind      string
 	OldStart  time.Time
 	OldEnd    time.Time
+	Note      string
 	Status    string
 	Attempts  int
 	NextTryAt time.Time
@@ -204,9 +207,9 @@ func (tx *Tx) EnqueueMail(ctx context.Context, job MailOutboxJob) (int64, error)
 		nextTry = now
 	}
 	res, err := tx.q.ExecContext(ctx, `INSERT INTO mail_outbox
-		(booking_id, kind, old_start, old_end, status, attempts, next_try_at, last_error, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, 0, ?, '', ?, ?)`,
-		job.BookingID, job.Kind, oldStart, oldEnd, MailStatusPending, formatTime(nextTry), formatTime(now), formatTime(now))
+		(booking_id, kind, old_start, old_end, note, status, attempts, next_try_at, last_error, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, 0, ?, '', ?, ?)`,
+		job.BookingID, job.Kind, oldStart, oldEnd, job.Note, MailStatusPending, formatTime(nextTry), formatTime(now), formatTime(now))
 	if err != nil {
 		return 0, err
 	}
@@ -218,7 +221,7 @@ func (s *Store) DueMailOutbox(ctx context.Context, now time.Time, limit int) ([]
 	if limit <= 0 {
 		limit = 20
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT id, booking_id, kind, old_start, old_end, status, attempts, next_try_at, last_error, created_at, updated_at
+	rows, err := s.db.QueryContext(ctx, `SELECT id, booking_id, kind, old_start, old_end, note, status, attempts, next_try_at, last_error, created_at, updated_at
 		FROM mail_outbox WHERE status = ? AND next_try_at <= ? ORDER BY id LIMIT ?`,
 		MailStatusPending, formatTime(now), limit)
 	if err != nil {
@@ -229,7 +232,7 @@ func (s *Store) DueMailOutbox(ctx context.Context, now time.Time, limit int) ([]
 	for rows.Next() {
 		var j MailOutboxJob
 		var oldStart, oldEnd, nextTry, created, updated string
-		if err := rows.Scan(&j.ID, &j.BookingID, &j.Kind, &oldStart, &oldEnd, &j.Status, &j.Attempts, &nextTry, &j.LastError, &created, &updated); err != nil {
+		if err := rows.Scan(&j.ID, &j.BookingID, &j.Kind, &oldStart, &oldEnd, &j.Note, &j.Status, &j.Attempts, &nextTry, &j.LastError, &created, &updated); err != nil {
 			return nil, err
 		}
 		if oldStart != "" {

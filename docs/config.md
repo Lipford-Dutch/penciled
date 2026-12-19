@@ -57,6 +57,47 @@ also blocks weekly slots that would run into it from another time zone.
 Notice, horizon, buffers, daily caps, capacity, travel and calendar conflicts
 still apply. Existing bookings do not move.
 
+### `[[crews]]` (optional)
+
+Add two or more `[[crews]]` entries when your shop runs multiple trucks or
+technicians under one owner login. When `[[crews]]` is omitted, penciled runs
+in single-crew mode with zero crew UI chrome.
+
+```toml
+[[crews]]
+slug = "truck-1"
+name = "Truck 1"
+calendars = ["ics:truck-1"]
+
+[crews.hours]
+mon = ["08:00-16:00"]
+tue = ["08:00-16:00"]
+
+[[crews.override]]
+date = "2027-03-15"
+label = "Truck 1 off"
+closed = true
+
+[[crews]]
+slug = "truck-2"
+name = "Truck 2"
+calendars = ["ics:truck-2"]
+```
+
+| Key | Required | Description |
+|---|---|---|
+| `slug` | yes | Unique identifier (`[a-z0-9][a-z0-9-]*`, up to 64 chars). |
+| `name` | yes | Display name shown on day sheets and in the admin (up to 80 chars). |
+| `active` | no | `true` by default; `false` pauses the crew for new bookings. |
+| `calendars` | no | Configured busy calendar source names bound to this crew (e.g. `"ics:truck-1"`, `"caldav:truck-1"`, `"google:primary"`). A calendar bound to one crew blocks only that crew; unbound calendars apply to every crew. |
+| `[crews.hours]` | no | Optional per-crew weekly hours (`mon`..`sun`). When omitted, the crew uses the event type's weekly hours. |
+| `[[crews.override]]` | no | Optional per-crew date overrides, merged on top of shop-level `[[override]]` entries. |
+
+An event type may also set `crews = ["truck-1", "truck-2"]` in
+`types/<slug>.toml` to restrict which crews can take that service (leaving it
+empty allows every active crew). A slot is open if at least one eligible crew
+is free, and booking assigns an available crew inside the booking transaction.
+
 ### `[server]` (optional)
 
 Used by the web server (from M3) and for links in pages and mail.
