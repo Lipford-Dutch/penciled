@@ -157,6 +157,14 @@ type reschedOption struct {
 	Label string
 }
 
+// calEventRow is a booking's event on one write-back calendar.
+type calEventRow struct {
+	Label      string
+	CalendarID string
+	State      string
+	Error      string
+}
+
 type mailLogRow struct {
 	When      string
 	Kind      string
@@ -167,25 +175,23 @@ type mailLogRow struct {
 
 type bookingDetailData struct {
 	shellData
-	Booking       booking.Booking
-	EventName     string
-	DateLabel     string
-	WhenLabel     string
-	TimeZone      string
-	IsConfirmed   bool
-	IsPast        bool // confirmed and over: shown, never changed
-	MailOn        bool
-	ShowCancel    bool // the confirmation step, before anything is cancelled
-	PhoneURI      template.URL
-	Address       string
-	MapsURL       template.URL
-	MailLogs      []mailLogRow
-	HasCalEvent   bool
-	CalCalendarID string
-	CalState      string
-	CalError      string
-	OpenSlots     []reschedGroup
-	Reminders     []reminderRow
+	Booking     booking.Booking
+	EventName   string
+	DateLabel   string
+	WhenLabel   string
+	TimeZone    string
+	IsConfirmed bool
+	IsPast      bool // confirmed and over: shown, never changed
+	MailOn      bool
+	ShowCancel  bool // the confirmation step, before anything is cancelled
+	PhoneURI    template.URL
+	Address     string
+	MapsURL     template.URL
+	MailLogs    []mailLogRow
+	HasCalEvent bool
+	CalEvents   []calEventRow
+	OpenSlots   []reschedGroup
+	Reminders   []reminderRow
 }
 
 // reminderRow is one reminder email on the booking page.
@@ -313,11 +319,11 @@ func (h *Handler) renderBookingDetail(w http.ResponseWriter, r *http.Request, id
 			d.Reminders = append(d.Reminders, row)
 		}
 	}
-	if ce, ok, err := h.svc.Store.CalendarEvent(r.Context(), b.ID, "google"); err == nil && ok {
-		d.HasCalEvent = true
-		d.CalCalendarID = ce.CalendarID
-		d.CalState = ce.State
-		d.CalError = ce.LastError
+	for _, p := range []struct{ provider, label string }{{"google", "Google Calendar"}, {"caldav", "CalDAV calendar"}} {
+		if ce, ok, err := h.svc.Store.CalendarEvent(r.Context(), b.ID, p.provider); err == nil && ok {
+			d.HasCalEvent = true
+			d.CalEvents = append(d.CalEvents, calEventRow{Label: p.label, CalendarID: ce.CalendarID, State: ce.State, Error: ce.LastError})
+		}
 	}
 
 	if d.IsConfirmed && !d.IsPast && et != nil && et.Enabled {

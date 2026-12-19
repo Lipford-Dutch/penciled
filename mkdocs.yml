@@ -90,6 +90,7 @@ nav:
       - Desktop app: DESKTOP.md
       - Running a service business: service-business.md
       - Google Calendar: google-calendar.md
+      - Apple iCloud and CalDAV: caldav.md
   - Reference:
       - Settings: config.md
       - API: api.md

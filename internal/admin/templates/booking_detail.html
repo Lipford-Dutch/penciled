@@ -75,7 +75,7 @@
 {{else if .ShowCancel}}
 <section class="cancel-confirm" id="cancel" aria-labelledby="cancel-heading">
   <h2 id="cancel-heading">Cancel this booking</h2>
-  <p>You are cancelling {{.EventName}} for {{.Booking.Name}} on {{.DateLabel}} ({{.WhenLabel}}). This releases the time.{{if .MailOn}} {{.Booking.Email}} gets an email.{{else}} Mail is off, so tell the customer yourself.{{end}}{{if .HasCalEvent}} The Google Calendar event is removed.{{end}}</p>
+  <p>You are cancelling {{.EventName}} for {{.Booking.Name}} on {{.DateLabel}} ({{.WhenLabel}}). This releases the time.{{if .MailOn}} {{.Booking.Email}} gets an email.{{else}} Mail is off, so tell the customer yourself.{{end}}{{if .HasCalEvent}} The calendar event is removed.{{end}}</p>
   <div class="cancel-confirm__actions">
     <form method="post" action="/admin/bookings/{{.Booking.ID}}/cancel">
       <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
@@ -123,10 +123,10 @@
 
 <section class="admin-card">
   <h2>Mail and calendar state</h2>
-  {{if .HasCalEvent}}
-  <p>Google Calendar (<span class="mono">{{.CalCalendarID}}</span>): <strong>{{.CalState}}</strong>{{if .CalError}} — {{.CalError}}{{end}}</p>
+  {{range .CalEvents}}
+  <p>{{.Label}} (<span class="mono">{{.CalendarID}}</span>): <strong>{{.State}}</strong>{{if .Error}} — {{.Error}}{{end}}</p>
   {{else}}
-  <p class="hint">No Google Calendar write-back recorded for this booking.</p>
+  <p class="hint">No calendar write-back recorded for this booking.</p>
   {{end}}
 
   {{if .MailLogs}}

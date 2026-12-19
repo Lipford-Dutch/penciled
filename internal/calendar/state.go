@@ -86,7 +86,7 @@ func ago(now, t time.Time) string {
 // PendingWrites lists bookings whose calendar event is still to be written
 // or removed.
 func PendingWrites(ctx context.Context, st *store.Store) ([]store.CalendarEvent, error) {
-	return st.CalendarEvents(ctx, providerGoogle, store.EventPending)
+	return st.CalendarEvents(ctx, "", store.EventPending)
 }
 
 // Busy is the booking.BusySource for calendar busy time cached by the
