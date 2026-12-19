@@ -108,6 +108,23 @@ func (c Caller) Can(op Op) bool {
 // TokenID is the id of the caller's token.
 func (c Caller) TokenID() int64 { return c.token.ID }
 
+// LocalCaller builds an in-process caller for local CLI transports such as
+// `penciled mcp` over stdio. It carries the given scopes and a distinct
+// non-token hash namespace so idempotency keys never collide with API tokens.
+func LocalCaller(name string, scopes []string) Caller {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		name = "local-stdio"
+	}
+	return Caller{token: store.APIToken{
+		ID:     -1,
+		Name:   name,
+		Hash:   "local:" + name,
+		Hint:   "local",
+		Scopes: slices.Clone(scopes),
+	}}
+}
+
 // Authenticate turns a raw pen_v1_ token into a Caller. A malformed,
 // unknown or revoked token is ErrUnauthorized; any other error is the
 // store's. The token's last-used time is written at most once a minute.

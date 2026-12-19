@@ -29,9 +29,10 @@ type Options struct {
 // the bearer token, routes, decodes bodies and maps results and errors to
 // JSON and problem+json. Every rule about what a token may do lives in ops.
 type Handler struct {
-	ops  *ops.Service
-	logf func(format string, args ...any)
-	mux  *http.ServeMux
+	ops     *ops.Service
+	dataDir string
+	logf    func(format string, args ...any)
+	mux     *http.ServeMux
 }
 
 // New builds the API handler backed by svc.
@@ -41,9 +42,10 @@ func New(svc *booking.Service, opts Options) *Handler {
 		logf = log.Printf
 	}
 	h := &Handler{
-		ops:  ops.New(svc, ops.Options{Now: opts.Now, Logf: logf}),
-		logf: logf,
-		mux:  http.NewServeMux(),
+		ops:     ops.New(svc, ops.Options{Now: opts.Now, Logf: logf}),
+		dataDir: svc.DataDir,
+		logf:    logf,
+		mux:     http.NewServeMux(),
 	}
 	h.routes()
 	return h
@@ -92,7 +94,7 @@ func callerFrom(r *http.Request) ops.Caller {
 }
 
 // ServeHTTP authenticates the bearer token, then routes. Nothing under
-// /api/v1, the OpenAPI document included, answers without a valid token.
+// /api/v1 or /api/skill.md, the OpenAPI document included, answers without a valid token.
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	c, ok := h.authenticate(w, r)
@@ -100,6 +102,10 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	r = r.WithContext(context.WithValue(r.Context(), ctxKey{}, c))
+	if r.URL.Path == "/api/skill.md" {
+		h.handleSkillMD(w, r)
+		return
+	}
 	if _, pattern := h.mux.Handler(r); pattern == "" {
 		h.noRoute(w, r)
 		return

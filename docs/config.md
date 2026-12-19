@@ -46,6 +46,7 @@ base_url = "https://book.example.com"
 | `server.max_upcoming_per_email` | no | `3` | Upcoming confirmed bookings one email address may hold. `0` is no limit. |
 | `server.max_reschedules_per_booking` | no | `5` | Times a visitor may move one booking. `0` is no limit. |
 | `server.base_url` | no | `http://<addr>` | The public origin of the booking pages: an absolute `http` or `https` URL with a host and optional port, and no credentials, path, trailing slash, query or fragment (for example `https://book.example.com` or `http://localhost:3003`). When `addr` has no host or `0.0.0.0`, the default uses `localhost`. |
+| `server.agent_discovery` | no | `true` | Serve public zero-PII agent discovery endpoints (`GET /llms.txt` and `GET /.well-known/penciled.json`). Set to `false` to return `404`. |
 
 The three limits guard the public booking page and can be changed in the admin
 under Settings. They do not apply to bookings made from the command line. The
@@ -85,6 +86,7 @@ rejected by `penciled check`, `penciled serve`, and the web admin. To upgrade:
 | `PENCILED_ADDR` | Listen address, over `server.addr`. The container image sets `0.0.0.0:3003`. |
 | `PENCILED_BASE_URL` | Public address, over `server.base_url`. |
 | `PENCILED_TRUSTED_PROXIES` | Comma-separated addresses or ranges, in addition to `server.trusted_proxies`. |
+| `PENCILED_AGENT_DISCOVERY` | `true` or `false` (`1`/`0`), over `server.agent_discovery`. Controls `/llms.txt` and `/.well-known/penciled.json`. |
 | `PENCILED_PORT` | Docker Compose only: the port published on this computer. Default `3003`. |
 | `PENCILED_SETUP_CODE` | While no owner password exists, `/admin/setup` asks for a setup code: this one if set, otherwise one `penciled serve` makes at each start and prints in its log. See [admin.md](admin.md). |
 | any name in `*_env` | A secret named by a `<name>_env` key (see [Secrets](#secrets)). |

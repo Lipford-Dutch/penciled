@@ -43,12 +43,16 @@ type Server struct {
 	MaxBookingsPerIP         int      // public bookings per IP per hour (default 5; 0 disables)
 	MaxUpcomingPerEmail      int      // upcoming confirmed bookings per email (default 3; 0 disables)
 	MaxReschedulesPerBooking int      // visitor reschedules per booking (default 5; 0 disables)
+	AgentDiscovery           bool     // serve public zero-PII /llms.txt and /.well-known/penciled.json (default true)
 
 	// What the file and the environment said, so that saving the config
 	// writes back the file's values and never the environment's.
 	fileAddr, fileBaseURL    string
 	envAddr, envBaseURL      string
 	derivedBase              string // BaseURL when it was derived from Addr
+	fileAgentDiscovery       *bool
+	envAgentDiscovery        bool
+	hasAgentDiscovery        bool
 	hasMaxBookingsPerIP      bool
 	hasMaxUpcomingPerEmail   bool
 	hasMaxReschedulesPerBook bool

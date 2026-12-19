@@ -172,7 +172,7 @@ func (h *Handler) loadTemplates() error {
 	shellPages := []string{
 		"dashboard.html", "password.html", "types.html", "type_form.html",
 		"business.html", "calendars.html", "mail.html",
-		"bookings.html", "booking_detail.html", "day.html",
+		"bookings.html", "booking_detail.html", "day.html", "tokens.html",
 	}
 	for _, p := range shellPages {
 		t, err := template.New("layout.html").Funcs(funcs).ParseFS(templateFS, "templates/layout.html", "templates/"+p)
@@ -226,6 +226,9 @@ func (h *Handler) registerRoutes() {
 	h.addRoute("POST", "/admin/bookings/{id}/cancel", false, h.handleBookingCancelPost)
 	h.addRoute("POST", "/admin/bookings/{id}/reschedule", false, h.handleBookingReschedulePost)
 	h.addRoute("GET", "/admin/day", false, h.handleDaySheetGet)
+	h.addRoute("GET", "/admin/tokens", false, h.handleTokensGet)
+	h.addRoute("POST", "/admin/tokens", false, h.handleTokensCreatePost)
+	h.addRoute("POST", "/admin/tokens/{id}/revoke", false, h.handleTokensRevokePost)
 }
 
 // SetupCode is the code /admin/setup asks for while no owner password

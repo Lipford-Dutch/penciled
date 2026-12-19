@@ -54,7 +54,14 @@ func writeServerTOML(b *strings.Builder, s Server) {
 	hasMaxIP := s.hasMaxBookingsPerIP || (s.MaxBookingsPerIP != 0 && s.MaxBookingsPerIP != DefaultMaxBookingsPerIP)
 	hasMaxEmail := s.hasMaxUpcomingPerEmail || (s.MaxUpcomingPerEmail != 0 && s.MaxUpcomingPerEmail != DefaultMaxUpcomingPerEmail)
 	hasMaxResched := s.hasMaxReschedulesPerBook || (s.MaxReschedulesPerBooking != 0 && s.MaxReschedulesPerBooking != DefaultMaxReschedulesPerBooking)
-	if !hasAddr && !hasBase && !hasProxies && !hasMaxIP && !hasMaxEmail && !hasMaxResched {
+	var writeDiscovery *bool
+	if s.envAgentDiscovery {
+		writeDiscovery = s.fileAgentDiscovery
+	} else if s.hasAgentDiscovery {
+		v := s.AgentDiscovery
+		writeDiscovery = &v
+	}
+	if !hasAddr && !hasBase && !hasProxies && !hasMaxIP && !hasMaxEmail && !hasMaxResched && writeDiscovery == nil {
 		return
 	}
 	b.WriteString("\n[server]\n")
@@ -75,6 +82,9 @@ func writeServerTOML(b *strings.Builder, s Server) {
 	}
 	if hasMaxResched {
 		fmt.Fprintf(b, "max_reschedules_per_booking = %d\n", s.MaxReschedulesPerBooking)
+	}
+	if writeDiscovery != nil {
+		fmt.Fprintf(b, "agent_discovery = %t\n", *writeDiscovery)
 	}
 }
 

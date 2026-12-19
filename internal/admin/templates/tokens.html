@@ -1,0 +1,110 @@
+{{define "content"}}
+<div class="page-heading">
+  <div>
+    <h1>API tokens</h1>
+    <p>Create scoped <span class="mono">pen_v1_</span> bearer tokens for AI agents, MCP clients and scripts. Times are shown in {{.TimeZone}}.</p>
+  </div>
+</div>
+
+{{if .CreatedToken}}
+<section class="admin-card" aria-labelledby="new-token-heading">
+  <h2 id="new-token-heading">Copy your new token now</h2>
+  <p class="hint"><strong>{{.CreatedName}}</strong> ({{.CreatedScopes}}). penciled stores only a SHA-256 hash and cannot show this token again.</p>
+  <code class="copy-box" data-created-token="true">{{.CreatedToken}}</code>
+  <p class="hint">Pass as <span class="mono">Authorization: Bearer &lt;token&gt;</span> to <span class="mono">{{.BaseURL}}/mcp</span>, <span class="mono">{{.BaseURL}}/api/v1/</span>, or fetch agent setup instructions at <span class="mono">{{.BaseURL}}/api/skill.md</span>.</p>
+</section>
+{{end}}
+
+<form class="form-stack" method="post" action="/admin/tokens">
+  <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+  <section class="admin-card">
+    <h2>Create a token</h2>
+    <div class="field">
+      <label for="token_name">Token name</label>
+      <input class="input" id="token_name" name="name" type="text" value="{{.Name}}" maxlength="100" placeholder="e.g. Claude Code on laptop" required>
+      <p class="hint">Use a distinct token per agent or script so you can see when each was last used and revoke one without affecting others.</p>
+    </div>
+    <fieldset class="field">
+      <legend>Scopes</legend>
+      <label class="checkbox-row">
+        <input type="checkbox" name="scope" value="read"{{if .ScopeRead}} checked{{end}}>
+        <span><strong>read</strong> — read event types, open slots, bookings and the day sheet</span>
+      </label>
+      <label class="checkbox-row">
+        <input type="checkbox" name="scope" value="book"{{if .ScopeBook}} checked{{end}}>
+        <span><strong>book</strong> — create, reschedule and cancel bookings</span>
+      </label>
+      <label class="checkbox-row">
+        <input type="checkbox" name="scope" value="admin"{{if .ScopeAdmin}} checked{{end}}>
+        <span><strong>admin</strong> — full API access (includes read and book)</span>
+      </label>
+    </fieldset>
+    <div class="actions">
+      <button class="button button--primary" type="submit">Create token</button>
+    </div>
+  </section>
+</form>
+
+<section class="admin-card">
+  <h2>Issued tokens</h2>
+  {{if not .Tokens}}
+  <p>No API tokens yet. Create one above or run <span class="mono">penciled tokens create --name &quot;agent&quot;</span>.</p>
+  {{else}}
+  <div class="table-wrap">
+    <table class="table table--stack">
+      <thead>
+        <tr>
+          <th scope="col">Name</th>
+          <th scope="col">Hint</th>
+          <th scope="col">Scopes</th>
+          <th scope="col">Created</th>
+          <th scope="col">Last used</th>
+          <th scope="col">Status</th>
+          <th scope="col">Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range .Tokens}}
+        <tr{{if not .Active}} class="is-cancelled"{{end}}>
+          <td data-label="Name">{{.Name}}</td>
+          <td data-label="Hint"><span class="mono">{{.Hint}}</span></td>
+          <td data-label="Scopes"><span class="mono">{{.Scopes}}</span></td>
+          <td data-label="Created">{{.CreatedAt}}</td>
+          <td data-label="Last used">{{if .LastUsed}}{{.LastUsed}}{{else}}<span class="muted">Never used</span>{{end}}</td>
+          <td data-label="Status">
+            {{if .Active}}
+            <span class="state-indicator state-indicator--active">Active</span>
+            {{else}}
+            <span class="state-indicator state-indicator--paused">Revoked</span>
+            {{end}}
+          </td>
+          <td data-label="Action">
+            {{if .Active}}
+            <form class="inline-form" method="post" action="/admin/tokens/{{.ID}}/revoke">
+              <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+              <button class="button button--quiet button--small" type="submit">Revoke</button>
+            </form>
+            {{else}}
+            <span class="muted">{{.RevokedAt}}</span>
+            {{end}}
+          </td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{end}}
+</section>
+
+<section class="admin-card">
+  <h2>Agent endpoints</h2>
+  <p class="hint">Agents authenticate with <span class="mono">Authorization: Bearer pen_v1_…</span> and never use browser cookies or see visitor cancel/reschedule secrets.</p>
+  <dl class="facts">
+    <div><dt>MCP (Streamable HTTP)</dt><dd class="mono">{{.BaseURL}}/mcp</dd></div>
+    <div><dt>MCP (local stdio)</dt><dd class="mono">penciled mcp</dd></div>
+    <div><dt>REST API</dt><dd class="mono">{{.BaseURL}}/api/v1/</dd></div>
+    <div><dt>Agent onboarding</dt><dd class="mono">{{.BaseURL}}/api/skill.md</dd></div>
+    <div><dt>Public discovery</dt><dd>{{if .AgentDiscovery}}<span class="mono">{{.BaseURL}}/llms.txt</span> &amp; <span class="mono">{{.BaseURL}}/.well-known/penciled.json</span>{{else}}Disabled (<span class="mono">agent_discovery = false</span>){{end}}</dd></div>
+  </dl>
+</section>
+{{end}}
