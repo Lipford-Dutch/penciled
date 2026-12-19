@@ -1,0 +1,78 @@
+{{define "content"}}
+<div class="page-heading">
+  <div>
+    <h1>Brand and embed</h1>
+    <a class="button button--small" href="/admin/business">Business settings</a>
+    <p>Your accent color, logo and the sites that may show your booking pages. Changes write to <span class="mono">config.toml</span>; the logo is kept in the data folder.</p>
+  </div>
+  <span class="file-path">{{iconSm "file-text"}}config.toml</span>
+</div>
+
+<form class="form-stack" method="post" action="/admin/brand" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+  <input type="hidden" name="file_hash" value="{{.FileHash}}">
+
+  <section class="admin-card">
+    <h2>Accent color</h2>
+    <div class="field">
+      <label for="accent">Accent color (hex)</label>
+      <input class="input input--color" id="accent" name="accent" type="text" value="{{.Accent}}" placeholder="#0c6b7d" maxlength="7" pattern="#?[0-9a-fA-F]{6}" aria-describedby="accent-hint">
+      <p class="hint" id="accent-hint">Fills the confirm button and the chosen day and time on your booking pages. Leave empty for penciled's teal. penciled checks it for contrast (WCAG AA): it must stand out from the page by 3:1, and it picks white or dark button text that reads at 4.5:1 or better.</p>
+    </div>
+    {{with .AccentPreview}}
+    <p class="hint" data-accent-preview>Buttons use {{.OnBrand}} text ({{.ButtonRatio}}); the color stands out from the page at {{.PageRatio}}.{{if .LinkAdjusted}} Links use the darker shade {{.LinkColor}} so they stay readable.{{end}} In dark mode the color is lightened to {{.DarkModeColor}}.</p>
+    {{end}}
+  </section>
+
+  <section class="admin-card">
+    <h2>Logo</h2>
+    {{if .HasLogo}}
+    <p><img class="admin-logo-preview" src="{{.LogoURL}}" alt="Current logo"></p>
+    {{end}}
+    <div class="field">
+      <label for="logo">{{if .HasLogo}}Replace logo{{else}}Upload a logo{{end}}</label>
+      <input class="input" id="logo" name="logo" type="file" accept="image/png,image/jpeg,image/webp" aria-describedby="logo-hint">
+      <p class="hint" id="logo-hint">PNG, JPEG or WebP, at most 256 KB. Shown above your booking pages. SVG is not accepted.</p>
+    </div>
+    {{if .HasLogo}}
+    <button class="button button--small button--quiet" type="submit" form="remove-logo">Remove logo</button>
+    {{end}}
+  </section>
+
+  <section class="admin-card">
+    <h2>Embed on your website</h2>
+    <div class="field">
+      <label for="allowed_origins">Sites that may show your booking pages</label>
+      <textarea class="input" id="allowed_origins" name="allowed_origins" rows="3" placeholder="https://www.example.com" aria-describedby="origins-hint">{{.AllowedOrigins}}</textarea>
+      <p class="hint" id="origins-hint">One site per line, as an origin only: scheme and host with an optional port, like https://www.example.com. Leave empty and no site can put your booking pages in a frame. The admin is never shown in a frame.</p>
+    </div>
+  </section>
+
+  <div class="actions">
+    <button class="button button--primary" type="submit" name="action" value="save">Save brand and embed settings</button>
+  </div>
+</form>
+{{if .HasLogo}}
+<form id="remove-logo" method="post" action="/admin/brand" hidden>
+  <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+  <input type="hidden" name="file_hash" value="{{.FileHash}}">
+  <input type="hidden" name="action" value="remove_logo">
+</form>
+{{end}}
+
+<section class="admin-card">
+  <h2>Embed code</h2>
+  {{if not .AllowedOrigins}}
+  <p class="hint">Add your website above first: until then browsers refuse to show the booking page in a frame.</p>
+  {{end}}
+  {{range $i, $s := .Snippets}}
+  <div class="field">
+    <label for="snippet_{{$i}}">{{.Name}}</label>
+    <textarea class="input mono" id="snippet_{{$i}}" rows="3" readonly>{{.Snippet}}</textarea>
+  </div>
+  {{else}}
+  <p class="hint">Turn on an event type to get its embed code.</p>
+  {{end}}
+  <p class="hint">Paste the code into your site's HTML. The page inside the frame has no header or footer. Prefill details with plain query values, like <span class="mono">&amp;name=Ann&amp;email=ann@example.com</span>; nothing is booked until the visitor confirms.</p>
+</section>
+{{end}}

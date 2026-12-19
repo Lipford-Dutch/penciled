@@ -9,7 +9,7 @@
   <ul class="event-list">
     {{range .Items}}
     <li>
-      <a class="event-row" href="/{{.Slug}}">
+      <a class="event-row" href="{{.Href}}">
         <div class="event-row__body">
           <span class="event-row__title">{{.Name}}</span>
           {{with .Description}}

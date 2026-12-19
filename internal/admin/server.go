@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"html/template"
 	"log"
+	"mime"
 	"net/http"
 	"net/url"
 	"os"
@@ -176,7 +177,7 @@ func (h *Handler) loadTemplates() error {
 	}
 	shellPages := []string{
 		"dashboard.html", "password.html", "types.html", "type_form.html",
-		"availability.html", "new_booking.html", "business.html", "calendars.html", "mail.html",
+		"availability.html", "new_booking.html", "business.html", "brand.html", "calendars.html", "mail.html",
 		"bookings.html", "booking_detail.html", "day.html", "tokens.html", "webhooks.html",
 	}
 	for _, p := range shellPages {
@@ -213,6 +214,8 @@ func (h *Handler) registerRoutes() {
 	h.addRoute("POST", "/admin/event-types/{slug}/toggle", false, h.handleTypeTogglePost)
 	h.addRoute("GET", "/admin/business", false, h.handleBusinessGet)
 	h.addRoute("POST", "/admin/business", false, h.handleBusinessPost)
+	h.addRoute("GET", "/admin/brand", false, h.handleBrandGet)
+	h.addRoute("POST", "/admin/brand", false, h.handleBrandPost)
 	h.addRoute("GET", "/admin/calendars", false, h.handleCalendarsGet)
 	h.addRoute("POST", "/admin/calendars/ics", false, h.handleICSAddPost)
 	h.addRoute("POST", "/admin/calendars/ics/remove", false, h.handleICSRemovePost)
@@ -335,7 +338,13 @@ func (h *Handler) dispatch(w http.ResponseWriter, r *http.Request) {
 
 	// Every authenticated POST must carry a valid session-bound CSRF token.
 	if r.Method == http.MethodPost {
-		if err := r.ParseForm(); err != nil {
+		// The logo upload is the one multipart form; the body is already
+		// capped at maxFormBody, so it is parsed in memory.
+		parse := r.ParseForm
+		if mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mt == "multipart/form-data" {
+			parse = func() error { return r.ParseMultipartForm(maxFormBody) }
+		}
+		if err := parse(); err != nil {
 			h.renderBadForm(w, err)
 			return
 		}

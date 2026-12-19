@@ -55,8 +55,9 @@ type pickerParams struct {
 	ActionParam   string // optional query param value for "action"
 	DayParam      string
 	MonthParam    string
-	SelectedStart string // UTC RFC 3339
-	Postal        string // the visitor's checked postal code, carried in links
+	SelectedStart string     // UTC RFC 3339
+	Postal        string     // the visitor's checked postal code, carried in links
+	Extra         url.Values // embed flag and prefilled details, carried in links
 	Zone          string
 	Loc           *time.Location
 	TimeFormat    string
@@ -234,6 +235,11 @@ func buildPicker(et *config.EventType, open []slots.Slot, p pickerParams) picker
 
 func pickerURL(p pickerParams, day, month, fragment string) string {
 	q := url.Values{}
+	for k, vs := range p.Extra {
+		for _, v := range vs {
+			q.Add(k, v)
+		}
+	}
 	if p.ActionParam != "" {
 		q.Set("action", p.ActionParam)
 	}

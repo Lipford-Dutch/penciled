@@ -81,6 +81,14 @@ The full description, with every field, is the OpenAPI 3.1 document at
 Times are RFC 3339 and come back in UTC. Bodies are JSON; an unknown field
 is an error, so a misspelt name is not silently dropped.
 
+An event type carries `minimum_notice_minutes` (the earliest a slot can be
+booked from now), `how_far_ahead_days` (the booking window) and
+`cancel_cutoff_minutes` (how long before the start a visitor can no longer
+cancel or reschedule from their own link; `0` means until it starts). The
+cutoff binds visitors only: a token's reschedule and cancel are the owner's,
+like the admin's, and still work inside it. The MCP `list_event_types` tool
+returns the same fields.
+
 ### Booking
 
 ```bash

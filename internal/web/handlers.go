@@ -14,9 +14,11 @@ const (
 	maxNameLen  = 200
 	maxEmailLen = 254
 	maxNoteLen  = 2000
+	maxPhoneLen = 40
 )
 
 type indexItem struct {
+	Href        string
 	Slug        string
 	Name        string
 	IsWindow    bool
@@ -26,12 +28,14 @@ type indexItem struct {
 }
 
 type indexData struct {
+	chrome
 	Title        string
 	BusinessName string
 	Items        []indexItem
 }
 
 type errorPageData struct {
+	chrome
 	Title        string
 	BusinessName string
 	Heading      string
@@ -56,6 +60,7 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		items = append(items, indexItem{
+			Href:        withEmbed("/"+et.Slug, isEmbed(r)),
 			Slug:        et.Slug,
 			Name:        et.Name,
 			IsWindow:    et.Kind == "window",
@@ -64,7 +69,7 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 			Description: et.Description,
 		})
 	}
-	s.render(w, http.StatusOK, "index.html", indexData{
+	s.render(w, r, http.StatusOK, "index.html", &indexData{
 		Title:        cfg.Business.Name,
 		BusinessName: cfg.Business.Name,
 		Items:        items,
@@ -100,7 +105,13 @@ func takenMessage(kind string) string {
 	return "That slot was just taken. Pick another one below."
 }
 
-func (s *Server) render(w http.ResponseWriter, status int, name string, data any) {
+// render writes a public page. Data that embeds chrome gets the owner's
+// brand and, when r asks for it, the chromeless embed view; r may be nil.
+func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, name string, data any) {
+	if cd, ok := data.(chromed); ok {
+		cfg, _ := config.LoadConfig(s.svc.DataDir)
+		cd.setChrome(s.chromeFor(r, cfg))
+	}
 	tmpl := s.assets.templates[name]
 	var buf bytes.Buffer
 	if err := tmpl.ExecuteTemplate(&buf, "layout.html", data); err != nil {
@@ -129,5 +140,5 @@ func (s *Server) renderError(w http.ResponseWriter, status int, biz, heading, me
 		data.Phone = cfg.Business.Phone
 		data.PhoneURI = template.URL(config.PhoneURI(cfg.Business.Phone)) // digits only
 	}
-	s.render(w, status, "error.html", data)
+	s.render(w, nil, status, "error.html", &data)
 }

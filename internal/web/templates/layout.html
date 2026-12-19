@@ -5,11 +5,21 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{.Title}}</title>
   <link rel="stylesheet" href="{{asset "penciled.css"}}">
+  {{with .BrandCSS}}<link rel="stylesheet" href="{{.}}">{{end}}
 </head>
-<body>
+<body{{if .Embed}} class="embed"{{end}}>
   <div class="page-public">
+    {{if and .LogoURL (not .Embed)}}
+    <header class="brand-bar">
+      <a class="brand-bar__home" href="/"><img class="brand-logo" src="{{.LogoURL}}" alt="{{.LogoAlt}}"></a>
+    </header>
+    {{else if .LogoURL}}
+    <header class="brand-bar">
+      <img class="brand-logo" src="{{.LogoURL}}" alt="{{.LogoAlt}}">
+    </header>
+    {{end}}
     {{block "content" .}}{{end}}
-    <footer class="powered">Scheduled with penciled</footer>
+    {{if not .Embed}}<footer class="powered">Scheduled with penciled</footer>{{end}}
   </div>
 </body>
 </html>

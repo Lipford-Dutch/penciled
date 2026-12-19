@@ -237,3 +237,22 @@
 .checklist__item--done .icon {
   color: var(--confirmed);
 }
+
+/* Brand and embed (/admin/brand) */
+
+.input--color {
+  max-width: 12ch;
+  font-family: var(--font-mono);
+}
+
+.admin-logo-preview {
+  display: block;
+  max-width: 240px;
+  max-height: 56px;
+  width: auto;
+  height: auto;
+  padding: var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background-color: var(--surface-canvas);
+}

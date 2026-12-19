@@ -6,6 +6,7 @@ import (
 	"errors"
 	"math"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -47,6 +48,7 @@ func webIdempotencyKey(key string) string {
 }
 
 type pickerPageData struct {
+	chrome
 	Title        string
 	BusinessName string
 	EventType    *config.EventType
@@ -60,6 +62,8 @@ type pickerPageData struct {
 	BannerError  string
 	ErrorLinks   []errorLink
 	Questions    []questionView
+	Carry        []hiddenField // embed flag and prefilled details kept by GET forms
+	CutoffNote   string        // when online changes close, "" without a cutoff
 
 	// A visit asks for the postal code first; the picker shows once it is
 	// in the service area.
@@ -101,7 +105,18 @@ func (s *Server) handleEventTypeGet(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 	postal := strings.TrimSpace(q.Get("postal"))
-	s.renderPicker(w, r, http.StatusOK, cfg, et, q.Get("tz"), q.Get("day"), q.Get("month"), postal, formValues{}, nil, "")
+	if len(postal) > maxPostalLen || hasControl(postal) {
+		postal = ""
+	}
+	// Plain prefill from the link (?name=&email=&phone=): it fills in the
+	// form and is never booked without the visitor confirming.
+	pf := readPrefill(q)
+	fv := formValues{Name: pf.Name, Email: pf.Email}
+	if et.NeedsAddress {
+		fv.Phone = pf.Phone
+	}
+	carry := pf.carry(isEmbed(r), et.NeedsAddress)
+	s.renderPicker(w, r, http.StatusOK, cfg, et, q.Get("tz"), q.Get("day"), q.Get("month"), postal, fv, nil, "", carry)
 }
 
 func (s *Server) handleEventTypePost(w http.ResponseWriter, r *http.Request) {
@@ -130,7 +145,7 @@ func (s *Server) handleEventTypePost(w http.ResponseWriter, r *http.Request) {
 	}
 	dayParam := strings.TrimSpace(r.FormValue("day"))
 	retry := func(status int, errs map[string]string, banner string) {
-		s.renderPicker(w, r, status, cfg, et, tz, dayParam, "", fv.PostalCode, fv, errs, banner)
+		s.renderPicker(w, r, status, cfg, et, tz, dayParam, "", fv.PostalCode, fv, errs, banner, prefill{}.carry(isEmbed(r), false))
 	}
 
 	// Honeypot field: real visitors never fill this hidden input.
@@ -215,7 +230,7 @@ func (s *Server) handleEventTypePost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	http.Redirect(w, r, "/b/"+b.RescheduleToken, http.StatusSeeOther)
+	http.Redirect(w, r, withEmbed("/b/"+b.RescheduleToken, isEmbed(r)), http.StatusSeeOther)
 }
 
 func (s *Server) renderPicker(
@@ -228,6 +243,7 @@ func (s *Server) renderPicker(
 	fv formValues,
 	fieldErrs map[string]string,
 	bannerErr string,
+	carry url.Values,
 ) {
 	if fv.IdempotencyKey == "" {
 		fv.IdempotencyKey = newIdempotencyKey()
@@ -250,6 +266,8 @@ func (s *Server) renderPicker(
 		ErrorLinks:   errorLinks(fieldErrs, et.Questions),
 		Questions:    questionViews(et.Questions, fv.Answers, fieldErrs),
 		Typed:        fv.Name+fv.Email+fv.Phone+fv.Street+fv.City+fv.Note != "" || typedAnswers(fv.Answers),
+		Carry:        hiddenFields(carry),
+		CutoffNote:   cutoffNote(et),
 		Day:          dayParam,
 		CheckedCode:  postal,
 		ShowPicker:   !et.NeedsAddress || postal != "",
@@ -286,6 +304,7 @@ func (s *Server) renderPicker(
 			MonthParam:    monthParam,
 			SelectedStart: fv.Start,
 			Postal:        postal,
+			Extra:         carry,
 			Zone:          tz,
 			Loc:           loc,
 			TimeFormat:    cfg.Business.TimeFormat,
@@ -304,7 +323,7 @@ func (s *Server) renderPicker(
 	if data.Form.PostalCode == "" {
 		data.Form.PostalCode = postal
 	}
-	s.render(w, status, "picker.html", data)
+	s.render(w, r, status, "picker.html", &data)
 }
 
 // typedAnswers reports whether any intake question has been answered (a

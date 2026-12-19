@@ -32,6 +32,8 @@ type Config struct {
 	Calendar  Calendar
 	Mail      *Mail // nil when [mail] is not configured
 	Service   ServiceArea
+	Brand     Brand
+	Embed     Embed
 }
 
 // Server holds the [server] table from config.toml. Both fields always hold
@@ -113,8 +115,9 @@ type EventType struct {
 	BufferBefore  time.Duration
 	BufferAfter   time.Duration
 	MinimumNotice time.Duration
-	HowFarAhead   int // whole days
-	DailyCap      int // 0 = no cap
+	HowFarAhead   int           // whole days
+	CancelCutoff  time.Duration // visitors cannot cancel or reschedule this close to the start; 0 = until it ends
+	DailyCap      int           // 0 = no cap
 	TimeZone      string
 	Location      *time.Location
 	Enabled       bool

@@ -89,7 +89,9 @@ than all of them. The decision on 2026-11-28 was to lead with it.
 | 13d | Drive time from a self-hosted routing engine; several crews | Later | | |
 | 14 | Several people: round-robin and collective availability | Later | | |
 | 15 | MCP server so an agent can read slots and book | Later | v1.1.0 | #40. Slice 1 done: `pen_v1_` scoped tokens (`penciled tokens`), REST `/api/v1` (types, slots, bookings, day sheet), OpenAPI 3.1, problem+json; see `docs/api.md`. MCP, discovery and opt-in outbound webhooks are available |
-| 16 | Embeddable widget for another site | Later | | |
+| 16 | Embeddable widget for another site | v1.2 | #43 | Opt-in iframe: `[embed] allowed_origins` (origin-only, like `base_url`) sends `frame-ancestors 'self' <origins>` on public booking pages only, `'none'` by default and always on the admin, API and MCP; `?embed=1` is the chromeless view; the admin gives a copy-ready `<iframe>`. Plain `?name=&email=&phone=&postal=` prefill (#41) |
+| 16a | Owner accent color and logo | v1.2 | #43 | `[brand] accent` checked for WCAG 2.2 AA (3:1 against the page, 4.5:1 button text picked white or dark); `[brand] logo` PNG, JPEG or WebP of at most 256 KB, checked by magic bytes on upload and on every serve, never SVG |
+| 16b | Cancellation cutoff per event type | v1.2 | #43 | `cancel_cutoff` locks self-service cancel and reschedule that close to the start with a contact-the-shop message; the owner's admin, CLI and API are not bound. Booking window stays `minimum_notice` and `how_far_ahead` |
 | 17 | Web admin for the owner: sign-in, event types, business and service-area settings, calendars, mail, bookings, day sheet, first-run setup | v1 | M7 | It writes the same files the CLI reads, so files stay the source of truth |
 | 17a | Several staff accounts and roles | Later | | |
 | 17b | Run the day | v1.1 | #43 | Create bookings from Bookings or the day sheet. Set days off and custom hours in Settings. All booking channels use the same availability rules. |
@@ -262,6 +264,8 @@ GET  /admin[/...]                   owner web admin (setup, sign-in, dashboard, 
                                     at /admin/day, bookings, event types, calendars, mail,
                                     business settings); no-store, noindex
 GET  /static/<hash>/…               embedded stylesheet, font and icons
+GET  /static/brand.css              the owner's accent as CSS custom properties ([brand] accent)
+GET  /static/logo                   the owner's logo ([brand] logo), re-checked by magic bytes
 ```
 
 Exit codes: 0 ok, 1 error, 2 usage, 3 not found, 4 slot no longer open.

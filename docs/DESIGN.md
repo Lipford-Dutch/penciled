@@ -101,6 +101,7 @@ WCAG AA contrast verified 2026-12-03 in both themes:
 | `brand-active` | `#074754` | `#47b7cc` | Primary button active/pressed |
 | `on-brand` | `#ffffff` | `#06262d` | Text on a brand fill |
 | `brand-tint` | `#e0f1f4` | `#133842` | Day with openings; slot hover |
+| `brand-text` | `brand` | `brand` | Links and focus rings; an owner's light accent sets a darker shade |
 | `confirmed` | `#2a6936` | `#6fcf87` | Confirmed booking |
 | `confirmed-tint` | `#e3f3e6` | `#183322` | Confirmed notice and indicator tint |
 | `attention` | `#855600` | `#e8b34a` | Outside service area, calendar to reconnect, few spots left |
@@ -499,8 +500,16 @@ binary. The component styles in the design system follow it. Load
 
 ## 10. Still open
 
-- Whether an owner can set their own accent color and logo for their booking
-  pages. If so, the accent must be checked for contrast when it is set.
+- Owner accent color and logo: resolved by `[brand]` in `config.toml` (see
+  [config.md](config.md#brand-optional)). The accent replaces `brand`,
+  `brand-hover`, `brand-active`, `on-brand` and `brand-tint` on the public
+  pages only, through `/static/brand.css`. It must stand out from the light
+  canvas by 3:1; `on-brand` is white or `#14181c`, whichever reads better, at
+  4.5:1 or more; hover and active move away from the text color. A new token,
+  `brand-text` (and `brand-text-hover`), is the brand as text, link and focus
+  color: penciled's own teal by default, and for an owner's accent the accent
+  darkened (dark mode: lightened) just enough to reach 4.5:1 on the canvas.
+  The logo sits centered above the page, at most 56px high and 240px wide.
 - 12-hour or 24-hour times: resolved by `[business] time_format = "12h" | "24h"`
   (default `"12h"`). Public pages, mail, the day sheet and the admin follow it.
 - Whether teal is the accent for good.

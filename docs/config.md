@@ -248,6 +248,69 @@ Postal codes are compared after upper-casing and removing spaces and hyphens,
 so `sw1a 1aa` matches `SW1A1AA`, and `32159-1234` matches the prefix `32159`.
 A code is letters and digits only, at most 12 after that.
 
+### `[brand]` (optional)
+
+Your accent color and logo on the public booking pages. The admin's
+**Settings → Brand and embed** page (`/admin/brand`) edits both.
+
+```toml
+[brand]
+accent = "#1f3a93"
+logo = "brand/logo.png"
+```
+
+| Key | Required | Default | Notes |
+|---|---|---|---|
+| `brand.accent` | no | penciled's teal | A `#rrggbb` color that fills the confirm button and the chosen day and time. It is checked against WCAG 2.2 AA: it must stand out from the light page background (`#f4f6f8`) by at least 3:1, and penciled picks white or dark button text, whichever reads better, which must reach 4.5:1. A color that fails is refused with the ratio it reached. Links and focus rings use the accent darkened just enough to read at 4.5:1; in dark mode the accent is lightened until it reads on the dark page. |
+| `brand.logo` | no | none | `"brand/logo.png"`, `"brand/logo.jpg"` or `"brand/logo.webp"`, relative to the data folder; no other value is accepted. The file must be a PNG, JPEG or WebP image of at most 256 KB (PNG and JPEG at most 4096 pixels a side), checked by its first bytes when it is uploaded and again every time it is served. SVG is never accepted. The logo is shown above every public page, with the business name as its text alternative. |
+
+The admin's upload stores the file under the right name and removes a logo
+of another type. To set a logo by hand, copy the image to one of those names
+and set `logo` to match.
+
+### `[embed]` (optional)
+
+The sites that may show your booking pages in an iframe. Without it (the
+default) every page sends `Content-Security-Policy: frame-ancestors 'none'`
+and no site can frame them.
+
+```toml
+[embed]
+allowed_origins = ["https://www.example.com"]
+```
+
+| Key | Required | Default | Notes |
+|---|---|---|---|
+| `embed.allowed_origins` | no | `[]` | Up to 20 origins, each an `http://` or `https://` scheme and host with an optional port and nothing else (the same rule as `server.base_url`), like `"https://www.example.com"`. Hosts are letters, digits, dots and dashes or an IP address; wildcards are not accepted. Origins are lowercased and a default port (`:443`, `:80`) is dropped. |
+
+With origins set, the public booking pages (`/`, `/<slug>`, `/b/<token>` and
+their error pages) send `frame-ancestors 'self'` followed by those origins.
+The admin, `/api`, `/mcp`, `/healthz`, `/llms.txt`, `/.well-known/` and
+static files always keep `frame-ancestors 'none'`.
+
+Add `?embed=1` to a booking link for the chromeless view meant for a frame:
+no logo link to the service list, no "All services" link and no footer. The
+flag is kept through picking a day, booking, and the booking's own page. The
+admin's Brand and embed page gives a ready-made `<iframe>` for each enabled
+event type:
+
+```html
+<iframe src="https://book.example.com/estimate-visit?embed=1" title="Book Estimate visit with Example Plumbing"
+  width="100%" height="900" style="border:0;max-width:100%" loading="lazy"></iframe>
+```
+
+### Prefilling the booking form
+
+A link to `/<slug>` may carry plain details to fill in the form:
+`name`, `email`, `phone` (visits only) and `postal` (visits: the postal code
+is checked straight away). For example
+`/estimate-visit?postal=32110&name=Ann%20Lee&email=ann@example.com`.
+Values are trimmed; one longer than its field (`name` 200, `email` 254,
+`phone` 40, `postal` 20 characters) or with a control character is ignored.
+They are only shown in the form, escaped like anything else a visitor types,
+and are kept in the day links of the picker. Nothing is booked until the
+visitor confirms.
+
 ### Secrets
 
 Settings that need a secret (a mail or CalDAV password, an OAuth client secret) never hold
@@ -327,6 +390,7 @@ The file name without `.toml` is the event type's slug and URL path. It must mat
 | `buffer_after` | no | `"0m"` | Buffer after a booking, in whole minutes (`>= 0`). |
 | `minimum_notice` | no | `"0m"` | Minimum lead time from now before a slot can be booked, in whole minutes (`>= 0`). |
 | `how_far_ahead` | yes | — | Booking horizon in whole days, written `"<N>d"` (for example `"21d"`). Must be `> 0`. |
+| `cancel_cutoff` | no | `"0m"` | How long before the start a visitor can no longer cancel or reschedule from their own link, in whole minutes, at most `"720h"` (30 days). Inside it the booking page tells them to contact you (with `business.phone` and `business.email` when set). The owner can still change the booking from the admin, the CLI and the API. `"0m"` keeps self-service open until the booking starts. |
 | `daily_cap` | no | `0` | Maximum bookings per local day (`0` = no cap). |
 | `time_zone` | no | `business.time_zone` | Optional IANA time zone override for this event type. |
 | `enabled` | no | `true` | Set to `false` to pause an event type without deleting its file. |

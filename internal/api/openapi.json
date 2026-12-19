@@ -788,6 +788,7 @@
           "buffer_after_minutes",
           "minimum_notice_minutes",
           "how_far_ahead_days",
+          "cancel_cutoff_minutes",
           "daily_cap",
           "time_zone",
           "enabled",
@@ -829,6 +830,10 @@
           },
           "how_far_ahead_days": {
             "type": "integer"
+          },
+          "cancel_cutoff_minutes": {
+            "type": "integer",
+            "description": "Visitors cannot cancel or reschedule from their own link this close to the start; 0 means until it starts. Owner tokens are not bound by it."
           },
           "daily_cap": {
             "type": "integer",

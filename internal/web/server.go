@@ -76,6 +76,8 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /healthz", s.handleHealthz)
 	s.mux.HandleFunc("GET /llms.txt", s.handleLLMsTxt)
 	s.mux.HandleFunc("GET /.well-known/penciled.json", s.handleWellKnown)
+	s.mux.HandleFunc("GET /static/brand.css", s.handleBrandCSS)
+	s.mux.HandleFunc("GET /static/logo", s.handleLogo)
 	s.mux.Handle("GET /static/", s.staticHandler())
 	s.mux.HandleFunc("GET /b/{token}", s.handleBookingGet)
 	s.mux.HandleFunc("GET /b/{token}/booking.ics", s.handleBookingICS)
@@ -107,6 +109,7 @@ func (s *Server) MountMCP(h http.Handler) {
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	start := time.Now()
 	setSecurityHeaders(w, r.URL.Path)
+	s.setFrameAncestors(w, r.URL.Path)
 	rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
 	if s.admin != nil && (r.URL.Path == "/admin" || strings.HasPrefix(r.URL.Path, "/admin/")) {
 		s.admin.ServeHTTP(rec, r)

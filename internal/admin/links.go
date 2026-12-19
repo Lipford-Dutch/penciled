@@ -57,6 +57,8 @@ func errorHref(msg string) string {
 		return "#business_" + field
 	case table == "mail" && strings.HasPrefix(field, "password"):
 		return "#password"
+	case table == "embed":
+		return "#allowed_origins"
 	}
 	return "#" + field
 }

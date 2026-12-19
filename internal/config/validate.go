@@ -14,6 +14,9 @@ import (
 // maxDescription is the longest event-type description, in characters.
 const maxDescription = 500
 
+// MaxCancelCutoff is the longest cancel_cutoff an event type may have.
+const MaxCancelCutoff = 30 * 24 * time.Hour
+
 type rawConfig struct {
 	Overrides []DateOverride `toml:"override"`
 	Business  rawBusiness    `toml:"business"`
@@ -21,6 +24,8 @@ type rawConfig struct {
 	Calendar  rawCalendar    `toml:"calendar"`
 	Mail      *rawMail       `toml:"mail"`
 	Service   rawServiceArea `toml:"service_area"`
+	Brand     rawBrand       `toml:"brand"`
+	Embed     rawEmbed       `toml:"embed"`
 }
 
 type rawServer struct {
@@ -51,6 +56,7 @@ type rawEventType struct {
 	BufferAfter   string        `toml:"buffer_after"`
 	MinimumNotice string        `toml:"minimum_notice"`
 	HowFarAhead   string        `toml:"how_far_ahead"`
+	CancelCutoff  string        `toml:"cancel_cutoff"`
 	DailyCap      int           `toml:"daily_cap"`
 	TimeZone      string        `toml:"time_zone"`
 	Enabled       *bool         `toml:"enabled"`
@@ -130,6 +136,10 @@ func parseConfigBytes(data []byte, rel string) (*Config, []FieldError) {
 	errs = append(errs, validateOverrides(rel, raw.Overrides)...)
 	area, areaErrs := parseServiceArea(rel, raw.Service)
 	errs = append(errs, areaErrs...)
+	brand, brandErrs := parseBrand(rel, raw.Brand)
+	errs = append(errs, brandErrs...)
+	embed, embedErrs := parseEmbed(rel, raw.Embed)
+	errs = append(errs, embedErrs...)
 	if len(errs) > 0 {
 		return nil, errs
 	}
@@ -147,6 +157,8 @@ func parseConfigBytes(data []byte, rel string) (*Config, []FieldError) {
 		Calendar: cal,
 		Mail:     mailCfg,
 		Service:  area,
+		Brand:    brand,
+		Embed:    embed,
 	}, nil
 }
 
@@ -213,6 +225,12 @@ func parseEventTypeBytes(data []byte, rel, slug, defaultTZ string, defaultLoc *t
 	horizonDays, msg := parseDays(raw.HowFarAhead)
 	if msg != "" {
 		errs = append(errs, FieldError{File: rel, Key: "how_far_ahead", Msg: msg})
+	}
+	cancelCutoff, msg := parseDurationMinutes(raw.CancelCutoff, false)
+	if msg != "" {
+		errs = append(errs, FieldError{File: rel, Key: "cancel_cutoff", Msg: msg})
+	} else if cancelCutoff > MaxCancelCutoff {
+		errs = append(errs, FieldError{File: rel, Key: "cancel_cutoff", Msg: "must be at most 720h (30 days)"})
 	}
 	travelBuf, msg := parseDurationMinutes(raw.TravelBuffer, false)
 	if msg != "" {
@@ -290,6 +308,7 @@ func parseEventTypeBytes(data []byte, rel, slug, defaultTZ string, defaultLoc *t
 		BufferAfter:   bufAfter,
 		MinimumNotice: minNotice,
 		HowFarAhead:   horizonDays,
+		CancelCutoff:  cancelCutoff,
 		DailyCap:      raw.DailyCap,
 		TimeZone:      tz,
 		Location:      loc,
