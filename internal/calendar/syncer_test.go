@@ -259,3 +259,24 @@ func TestReplacedFeedIsNeverSynced(t *testing.T) {
 		t.Errorf("state after resync = %+v", states[0])
 	}
 }
+
+func TestSyncFailureWebhook(t *testing.T) {
+	e := newEnv(t, icsTOML)
+	if _, err := e.st.CreateWebhook(ctx, "sink", "https://example.test", []string{"calendar.sync_failed"}, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.syncer().SyncOnce(ctx); err == nil {
+		t.Fatal("expected missing feed")
+	}
+	j, err := e.st.ClaimWebhook(ctx, now)
+	if err != nil || !strings.Contains(j.Body, `"data":{"status":"failed"}`) || strings.Contains(j.Body, "work") || strings.Contains(j.Body, "http") {
+		t.Fatal("missing or unsafe sync event", err)
+	}
+	e.writeFeed(t, "work.ics", busyAt9)
+	if err := e.syncer().SyncOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if j, err := e.st.ClaimWebhook(ctx, now); err != nil || j.ID != 0 {
+		t.Fatal("unexpected event", err)
+	}
+}

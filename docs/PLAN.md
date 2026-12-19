@@ -88,7 +88,7 @@ than all of them. The decision on 2026-11-28 was to lead with it.
 | 13c | Day sheet: the day's jobs in order with windows, phone numbers, addresses and notes, on a page and from the CLI | v1 | M6 | |
 | 13d | Drive time from a self-hosted routing engine; several crews | Later | | |
 | 14 | Several people: round-robin and collective availability | Later | | |
-| 15 | MCP server so an agent can read slots and book | Later | v1.1.0 | #40. Slice 1 done: `pen_v1_` scoped tokens (`penciled tokens`), REST `/api/v1` (types, slots, bookings, day sheet), OpenAPI 3.1, problem+json; see `docs/api.md`. MCP, webhooks and discovery to follow |
+| 15 | MCP server so an agent can read slots and book | Later | v1.1.0 | #40. Slice 1 done: `pen_v1_` scoped tokens (`penciled tokens`), REST `/api/v1` (types, slots, bookings, day sheet), OpenAPI 3.1, problem+json; see `docs/api.md`. MCP, discovery and opt-in outbound webhooks are available |
 | 16 | Embeddable widget for another site | Later | | |
 | 17 | Web admin for the owner: sign-in, event types, business and service-area settings, calendars, mail, bookings, day sheet, first-run setup | v1 | M7 | It writes the same files the CLI reads, so files stay the source of truth |
 | 17a | Several staff accounts and roles | Later | | |

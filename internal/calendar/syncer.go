@@ -93,6 +93,16 @@ func (s *Syncer) syncLogged(ctx context.Context) {
 // SyncOnce reads every source once. A source that fails keeps its last
 // busy time and records the error; the result joins every failure.
 func (s *Syncer) SyncOnce(ctx context.Context) error {
+	err := s.syncOnce(ctx)
+	if err != nil && ctx.Err() == nil {
+		if queueErr := s.Store.QueueSyncFailure(ctx, s.now()); queueErr != nil {
+			return errors.Join(err, queueErr)
+		}
+	}
+	return err
+}
+
+func (s *Syncer) syncOnce(ctx context.Context) error {
 	now := s.now()
 	cfg, err := config.LoadConfig(s.DataDir)
 	if err != nil {

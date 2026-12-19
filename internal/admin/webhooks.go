@@ -1,0 +1,100 @@
+package admin
+
+import (
+	"net/http"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/Lipford-Dutch/penciled/internal/store"
+	"github.com/Lipford-Dutch/penciled/internal/webhook"
+)
+
+type webhookRow struct {
+	store.Webhook
+	History []store.WebhookResult
+}
+
+func (h *Handler) handleWebhooks(w http.ResponseWriter, r *http.Request) {
+	d := struct {
+		shellData
+		Secret string
+		Events []string
+		Hooks  []webhookRow
+	}{shellData: h.newShell(r, "Webhooks", "webhooks"), Events: []string{"booking.created", "booking.rescheduled", "booking.canceled", "calendar.sync_failed"}}
+	ctx := r.Context()
+	st := h.svc.Store
+	status := http.StatusOK
+	if r.Method == "POST" {
+		name := strings.TrimSpace(r.PostFormValue("name"))
+		raw := strings.TrimSpace(r.PostFormValue("url"))
+		events := r.PostForm["event"]
+		if name == "" || len(name) > 100 || !webhook.ValidURL(raw) || len(events) == 0 || len(events) > len(d.Events) || slices.ContainsFunc(events, func(e string) bool { return !slices.Contains(d.Events, e) }) {
+			status = http.StatusUnprocessableEntity
+			d.Error = "Enter a name, a public HTTPS URL and at least one valid event."
+		} else {
+			secret, err := st.CreateWebhook(ctx, name, raw, events, h.now())
+			if err != nil {
+				h.webhookError(w)
+				return
+			}
+			d.Secret = secret
+		}
+	}
+	hooks, err := st.Webhooks(ctx)
+	if err != nil {
+		h.webhookError(w)
+		return
+	}
+	for _, hook := range hooks {
+		history, err := st.RecentDeliveries(ctx, hook.ID)
+		if err != nil {
+			h.webhookError(w)
+			return
+		}
+		// A receiver may put credentials in the path or query.
+		if u, err := url.Parse(hook.URL); err == nil {
+			hook.URL = u.Host
+		} else {
+			hook.URL = ""
+		}
+		hook.Events = strings.ReplaceAll(hook.Events, ",", ", ")
+		d.Hooks = append(d.Hooks, webhookRow{hook, history})
+	}
+	if r.URL.Query().Get("queued") == "1" {
+		d.Flash = "Test queued. Refresh to see the result."
+	}
+	h.render(w, status, "webhooks.html", d)
+}
+
+func (h *Handler) webhookError(w http.ResponseWriter) {
+	h.renderAuthError(w, 500, "Could not update webhooks", "Refresh the list and try again.")
+}
+
+func (h *Handler) handleWebhookAction(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		http.NotFound(w, r)
+		return
+	}
+	st := h.svc.Store
+	dest := "/admin/webhooks"
+	switch action := r.PostFormValue("action"); action {
+	case "enable", "disable":
+		err = st.SetWebhookEnabled(r.Context(), id, action == "enable", h.now())
+	case "delete":
+		err = st.DeleteWebhook(r.Context(), id)
+	case "test":
+		err = st.QueueWebhookTest(r.Context(), id, h.now())
+		dest += "?queued=1"
+	default:
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		h.webhookError(w)
+		return
+	}
+	http.Redirect(w, r, dest, http.StatusSeeOther)
+}

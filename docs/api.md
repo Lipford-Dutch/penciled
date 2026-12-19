@@ -161,3 +161,51 @@ The API is only as private as its tokens. Serve penciled over HTTPS (see
 [install.md](install.md)) so tokens and visitors' details are never sent in
 the clear, and keep tokens out of shared files and chat logs. Responses are
 sent with `Cache-Control: no-store`.
+
+## Outbound webhooks
+
+Open **Admin → Webhooks** at `/admin/webhooks` to add a receiver. Choose
+events, copy the endpoint’s `whsec_` signing secret on creation, then use
+**Send test** to queue a signed `webhook.test` with empty data. Refresh the
+page to inspect the ten most recent deliveries, attempt counts and HTTP
+results. Each receiver has its own key and retry schedule.
+
+Every POST contains a JSON object like this one.
+
+```json
+{
+  "id": "msg_QS4DJ2CFW4DSBNZBJ6IHECFTUI",
+  "type": "booking.created",
+  "timestamp": "2027-03-01T12:00:00Z",
+  "data": {
+    "booking_id": 42,
+    "event_type": "intro-call",
+    "start": "2027-03-12T14:00:00Z",
+    "end": "2027-03-12T14:30:00Z",
+    "reschedule_count": 0
+  }
+}
+```
+
+- `booking.created`, `booking.rescheduled` and `booking.canceled` carry the
+  booking snapshot shown above. Visitor details and management tokens stay
+  private. A reschedule carries the new times.
+- `calendar.sync_failed` fires once per failed sync run. Its data is
+  `{"status":"failed"}`. Source names, URLs, credentials and errors stay local.
+
+### Verify Standard Webhooks 1.0
+
+1. Read `webhook-id`, `webhook-timestamp` (Unix seconds at this attempt)
+   and `webhook-signature`. Reject timestamps outside a five-minute window.
+2. Remove `whsec_` from the secret and base64-decode the rest. Use those
+   bytes as the HMAC-SHA256 key. Sign the ID, a period, the timestamp,
+   another period and the exact request body bytes before JSON parsing.
+3. Compare `v1,` followed by the standard base64 digest to the signature
+   in constant time. After verification, deduplicate by ID per endpoint.
+
+Return a 2xx response within ten seconds. A timeout, transport error or
+other status schedules another attempt after 1, 2, 4, 8, 16, 32 and 64
+minutes, up to eight attempts. The ID and body stay the same across
+subscribers and retries. Deliveries may repeat or arrive out of order.
+Only `penciled serve` sends queued events, including those created by CLI
+commands. See [configuration](config.md#webhooks) for network and pause rules.

@@ -22,6 +22,7 @@
       <a href="/admin/calendars"{{if eq .Section "calendars"}} aria-current="page"{{end}}>Calendars</a>
       <a href="/admin/mail"{{if eq .Section "mail"}} aria-current="page"{{end}}>Mail</a>
       <a href="/admin/tokens"{{if eq .Section "tokens"}} aria-current="page"{{end}}>Tokens</a>
+      <a href="/admin/webhooks"{{if eq .Section "webhooks"}} aria-current="page"{{end}}>Webhooks</a>
       <a href="/admin/business"{{if eq .Section "settings"}} aria-current="page"{{end}}>Settings</a>
     </nav>
     <div class="admin-header__end">
@@ -33,7 +34,7 @@
   </header>
   <main class="admin-main">
     {{if .OutboundPaused}}
-    <div class="notice notice--attention" role="alert" data-outbound-paused="true">{{iconSm "circle-alert"}}<span><strong>Outbound delivery is paused.</strong> Google Calendar write-backs and outgoing emails are held in the database{{if .OutboundReason}} ({{.OutboundReason}}){{end}}. Verify this instance should send live updates, then run <code>penciled outbound resume</code>.</span></div>
+    <div class="notice notice--attention" role="alert" data-outbound-paused="true">{{iconSm "circle-alert"}}<span><strong>Outbound delivery is paused.</strong> Google Calendar write-backs, webhooks and outgoing emails are held in the database{{if .OutboundReason}} ({{.OutboundReason}}){{end}}. Verify this instance should send live updates, then run <code>penciled outbound resume</code>.</span></div>
     {{end}}
     {{if .Flash}}
     <div class="notice notice--confirmed" role="status">{{iconSm "circle-check"}}<span>{{.Flash}}</span></div>
