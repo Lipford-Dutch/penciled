@@ -17,6 +17,7 @@ const (
 
 // Who last moved or cancelled a booking.
 const (
+	ChangedByAdmin   = "admin"
 	ChangedByVisitor = "visitor"
 	ChangedByOwner   = "owner"
 )
@@ -41,7 +42,7 @@ type Booking struct {
 	RescheduleToken string
 	InviteUID       string // stable random iCalendar UID for emailed invites
 	RescheduleCount int    // number of times rescheduled
-	ChangedBy       string // who last moved or cancelled it: ChangedByVisitor, ChangedByOwner or ""
+	ChangedBy       string // admin on manual creation, then whoever last moved or cancelled it
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 

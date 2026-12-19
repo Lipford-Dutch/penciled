@@ -5,6 +5,7 @@
     <p>Times are shown in {{.TimeZone}}.</p>
   </div>
   <div class="actions">
+    <a class="button button--small button--primary" href="/admin/bookings/new">New booking</a>
     <a class="button {{if eq .Tab "upcoming"}}button--primary{{end}} button--small" href="/admin/bookings?tab=upcoming">Upcoming</a>
     <a class="button {{if eq .Tab "past"}}button--primary{{end}} button--small" href="/admin/bookings?tab=past">Past</a>
   </div>

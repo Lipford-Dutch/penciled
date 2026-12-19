@@ -18,6 +18,7 @@ import (
 
 // Request is what a visitor (or the owner, from the CLI) asks to book.
 type Request struct {
+	Admin    bool      // set only by the authenticated owner form
 	Type     string    // event-type slug
 	Start    time.Time // must equal an offered slot start exactly
 	Name     string
@@ -106,6 +107,9 @@ func (s *Service) Book(ctx context.Context, req Request, now time.Time) (Booking
 		b.EventType, b.Kind = et.Slug, et.Kind
 		b.Start, b.End = sl.Start, sl.End
 		b.Status = StatusConfirmed
+		if req.Admin {
+			b.ChangedBy = store.ChangedByAdmin
+		}
 		b.CreatedAt, b.UpdatedAt = now.UTC(), now.UTC()
 		b, err = tx.Insert(ctx, b)
 		if err != nil {

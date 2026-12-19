@@ -28,6 +28,35 @@ time_format = "12h"
 | `business.time_zone` | yes | Default IANA time zone (for example `America/New_York`, `Europe/London`, `UTC`). `"Local"` is rejected. |
 | `business.time_format` | no | `"12h"` (default, e.g. `1:30 PM`) or `"24h"` (e.g. `13:30`). Used on public pages, mail, the day sheet (`penciled day` text output and `/admin/day`) and the admin. Other CLI text output stays 24-hour, and `--json` output is unaffected. |
 
+### `[[override]]` (optional)
+
+Use one entry per date in `config.toml`. Each entry replaces the weekly
+schedule for **all event types** on that date in `business.time_zone`, even
+when a type has its own time zone.
+
+```toml
+[[override]]
+date = "2027-11-25"
+label = "Thanksgiving"
+closed = true
+
+[[override]]
+date = "2027-11-27"
+hours = ["09:00-12:00", "13:00-15:00"]
+```
+
+Quote dates as `YYYY-MM-DD`. The optional label is a single line of up to 80
+characters. Choose either `closed = true` or one or more non-overlapping
+`HH:MM-HH:MM` ranges. Each end must follow its start. Use `24:00` only as
+an end. Delete the entry to restore weekly hours.
+
+Custom hours can open a weekend. Exact slots start at each range's opening
+and advance by the event type's step. Arrival windows must fit entirely
+inside one range and still obey explicit weekday restrictions. A holiday
+also blocks weekly slots that would run into it from another time zone.
+Notice, horizon, buffers, daily caps, capacity, travel and calendar conflicts
+still apply. Existing bookings do not move.
+
 ### `[server]` (optional)
 
 Used by the web server (from M3) and for links in pages and mail.

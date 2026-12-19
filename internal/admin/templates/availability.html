@@ -1,0 +1,32 @@
+{{define "content"}}
+<div class="page-heading">
+  <div>
+    <h1>Days off and custom hours</h1>
+    <p>Replace weekly hours for all event types in {{.Zone}}. Existing bookings stay confirmed.</p>
+    <p class="hint">For custom hours, enter ranges like 09:00-12:00, 13:00-15:00. Closing a day clears its hours.</p>
+  </div>
+</div>
+<div class="form-stack">
+{{range .Rows}}
+<form class="admin-card form-stack" method="post" action="/admin/availability">
+  <h2>{{if .Date}}{{.Date}}{{else}}Add a date{{end}}</h2>
+  <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+  <input type="hidden" name="file_hash" value="{{$.FileHash}}">
+  <input type="hidden" name="original" value="{{.Date}}">
+  <div class="field-grid">
+    <label class="field">Date<input class="input" type="date" name="date" required value="{{.Date}}"></label>
+    <label class="field">Label (optional)<input class="input" name="label" maxlength="80" value="{{.Label}}"></label>
+    <label class="field">Availability<select class="input" name="mode">
+      <option value="closed" {{if .Closed}}selected{{end}}>Closed</option>
+      <option value="custom" {{if not .Closed}}selected{{end}}>Custom hours</option>
+    </select></label>
+    <label class="field">Custom hours<input class="input" name="hours" placeholder="09:00-12:00" value="{{range $i,$h := .Hours}}{{if $i}}, {{end}}{{$h}}{{end}}"></label>
+  </div>
+  <div class="actions">
+    <button class="button button--primary" type="submit">Save date</button>
+    {{if .Date}}<button class="button" name="action" value="remove" formnovalidate>Remove</button>{{end}}
+  </div>
+</form>
+{{end}}
+</div>
+{{end}}

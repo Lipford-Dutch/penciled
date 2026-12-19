@@ -92,6 +92,7 @@ than all of them. The decision on 2026-11-28 was to lead with it.
 | 16 | Embeddable widget for another site | Later | | |
 | 17 | Web admin for the owner: sign-in, event types, business and service-area settings, calendars, mail, bookings, day sheet, first-run setup | v1 | M7 | It writes the same files the CLI reads, so files stay the source of truth |
 | 17a | Several staff accounts and roles | Later | | |
+| 17b | Run the day | v1.1 | #43 | Create bookings from Bookings or the day sheet. Set days off and custom hours in Settings. All booking channels use the same availability rules. |
 | 18 | Payments at booking | Later | | Needs a paid processor, so not in v1 |
 | 19 | SMS reminders | Later | | Needs a paid gateway, so not in v1 |
 | 20 | A hosted or managed multi-tenant service | Later | | Not ruled out. In v1 one install serves one owner; the licence lets anyone offer hosting |

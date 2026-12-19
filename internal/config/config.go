@@ -26,11 +26,12 @@ func DataDir(flagVal string) string {
 
 // Config holds the parsed business configuration from config.toml.
 type Config struct {
-	Business Business
-	Server   Server
-	Calendar Calendar
-	Mail     *Mail // nil when [mail] is not configured
-	Service  ServiceArea
+	Overrides []DateOverride
+	Business  Business
+	Server    Server
+	Calendar  Calendar
+	Mail      *Mail // nil when [mail] is not configured
+	Service   ServiceArea
 }
 
 // Server holds the [server] table from config.toml. Both fields always hold

@@ -1,0 +1,47 @@
+{{define "content"}}
+<div class="page-heading"><div>
+  <h1>New booking</h1>
+  <p>Times are in {{.Zone}}. Normal minimum notice applies.</p>
+</div></div>
+{{if .Types}}
+<div class="form-stack">
+<form class="admin-card form-stack" method="post" action="/admin/bookings">
+  <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+  <div class="field-grid">
+    <label class="field">Event type<select class="input" name="type" required>
+      <option value="">Choose a type</option>
+      {{range .Types}}<option value="{{.Slug}}" {{if and $.Selected (eq .Slug $.Selected.Slug)}}selected{{end}}>{{.Name}}{{if .NeedsAddress}} (visit){{end}}</option>{{end}}
+    </select></label>
+    <label class="field">Date<input class="input" type="date" name="date" value="{{.Date}}" required></label>
+    <label class="field">Postal code (visits only)<input class="input" name="postal_code" value="{{.Postal}}"></label>
+  </div>
+  <div class="actions"><button class="button" name="action" value="search">Find times</button></div>
+</form>
+{{if .Slots}}
+<form class="admin-card form-stack" method="post" action="/admin/bookings">
+  <h2>{{.Selected.Name}} · {{.Date}}</h2>
+  <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+  <input type="hidden" name="key" value="{{.Key}}">
+  <input type="hidden" name="type" value="{{.Selected.Slug}}">
+  <input type="hidden" name="date" value="{{.Date}}">
+  <div class="field-grid">
+    <label class="field">Available times<select class="input" name="start" required>
+      <option value="">Choose a time</option>
+      {{range .Slots}}<option value="{{.Value}}" {{if eq .Value ($.Form.Get "start")}}selected{{end}}>{{.Label}}</option>{{end}}
+    </select></label>
+    <label class="field">Customer name<input class="input" name="name" value="{{.Form.Get "name"}}" required></label>
+    <label class="field">Email<input class="input" type="email" name="email" value="{{.Form.Get "email"}}" required></label>
+    {{if .Selected.NeedsAddress}}
+    <label class="field">Phone<input class="input" type="tel" name="phone" value="{{.Form.Get "phone"}}" required></label>
+    <label class="field">Street<input class="input" name="street" value="{{.Form.Get "street"}}" required></label>
+    <label class="field">City<input class="input" name="city" value="{{.Form.Get "city"}}" required></label>
+    <label class="field">Postal code<input class="input" name="postal_code" value="{{.Postal}}" readonly></label>
+    {{end}}
+  </div>
+  <label class="field">Notes (optional)<textarea class="input" name="note">{{.Form.Get "note"}}</textarea></label>
+  <div class="actions"><button class="button button--primary" type="submit">Create booking</button></div>
+</form>
+{{else if .Searched}}<p>No available times for this date. Try another day.</p>{{end}}
+</div>
+{{else}}<p>Enable an event type to create a booking.</p>{{end}}
+{{end}}

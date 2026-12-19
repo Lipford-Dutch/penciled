@@ -33,6 +33,8 @@ type WindowRule struct {
 
 // Rules holds the scheduling rules for one event type.
 type Rules struct {
+	BusinessZone  *time.Location
+	Overrides     map[string][]TimeRange // business date, empty for a day off
 	Kind          Kind
 	Location      *time.Location
 	Length        time.Duration
@@ -128,6 +130,11 @@ func Open(rules Rules, busy []Interval, booked []Booked, now, from, to time.Time
 	startDay := time.Date(fromLoc.Year(), fromLoc.Month(), fromLoc.Day()-1, 0, 0, 0, 0, time.UTC)
 	endDay := time.Date(toLoc.Year(), toLoc.Month(), toLoc.Day()+1, 0, 0, 0, 0, time.UTC)
 
+	// Business and event dates can differ by two days across the date line.
+	if len(rules.Overrides) > 0 && rules.BusinessZone != rules.Location {
+		startDay = startDay.AddDate(0, 0, -1)
+		endDay = endDay.AddDate(0, 0, 1)
+	}
 	var out []Slot
 	switch rules.Kind {
 	case KindExact:
@@ -170,15 +177,17 @@ func openExact(
 
 	var out []Slot
 	for day := startDay; !day.After(endDay); day = day.AddDate(0, 0, 1) {
-		y, m, d := day.Year(), day.Month(), day.Day()
-		if rules.DailyCap > 0 && bookedPerDay[localDate{y, m, d}] >= rules.DailyCap {
-			continue
-		}
-		wd := day.Weekday()
-		for _, r := range rules.Hours[wd] {
-			rStart := resolveLocalCeiling(y, m, d, r.Start, rules.Location)
-			rEnd := resolveLocalCeiling(y, m, d, r.End, rules.Location)
-			for cand := rStart; !cand.Add(rules.Length).After(rEnd); cand = cand.Add(step) {
+		for _, span := range rules.workingHours(day) {
+			for cand := span.Start; !cand.Add(rules.Length).After(span.End); cand = cand.Add(step) {
+				if !span.custom && rules.overridden(cand, cand.Add(rules.Length)) {
+					continue
+				}
+				if rules.DailyCap > 0 {
+					local := cand.In(rules.Location)
+					if bookedPerDay[localDate{local.Year(), local.Month(), local.Day()}] >= rules.DailyCap {
+						continue
+					}
+				}
 				if cand.Before(fromUTC) || !cand.Before(toUTC) {
 					continue
 				}
@@ -224,12 +233,12 @@ func openWindow(
 		}
 		wd := day.Weekday()
 		for _, w := range rules.Windows {
-			if !windowActiveOnDay(w, wd, rules.Hours) {
-				continue
-			}
 			wStart, ok1 := resolveLocalExact(y, m, d, w.Start, rules.Location)
 			wEnd, ok2 := resolveLocalExact(y, m, d, w.End, rules.Location)
 			if !ok1 || !ok2 || !wEnd.After(wStart) {
+				continue
+			}
+			if !rules.windowAllowed(w, wd, wStart, wEnd) {
 				continue
 			}
 			if wStart.Before(fromUTC) || !wStart.Before(toUTC) {

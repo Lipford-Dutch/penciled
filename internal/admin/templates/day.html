@@ -5,6 +5,7 @@
     <p class="day-sheet-bar__summary">{{.Summary}} · Times are shown in {{.TimeZone}}.</p>
   </div>
   <nav class="day-sheet-bar__nav" aria-label="Choose day">
+    <a class="button button--small button--primary" href="/admin/bookings/new?date={{.DateISO}}">New booking</a>
     <a class="button button--small" href="{{.PrevHref}}">{{iconSm "chevron-left"}} Prev</a>
     <a class="button button--small" href="{{.TodayHref}}">Today</a>
     <a class="button button--small" href="{{.NextHref}}">Next {{iconSm "chevron-right"}}</a>

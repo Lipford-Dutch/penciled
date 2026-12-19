@@ -25,6 +25,18 @@ func FormatConfig(cfg *Config) []byte {
 		fmt.Fprintf(&b, "time_format = %s\n", tomlString(cfg.Business.TimeFormat))
 	}
 
+	for _, o := range cfg.Overrides {
+		fmt.Fprintf(&b, "\n[[override]]\ndate = %s\n", tomlString(o.Date))
+		if o.Label != "" {
+			fmt.Fprintf(&b, "label = %s\n", tomlString(o.Label))
+		}
+		if o.Closed {
+			b.WriteString("closed = true\n")
+		}
+		if len(o.Hours) > 0 {
+			fmt.Fprintf(&b, "hours = %s\n", tomlStringSlice(o.Hours))
+		}
+	}
 	writeServerTOML(&b, cfg.Server)
 	writeCalendarTOML(&b, cfg.Calendar)
 	writeMailTOML(&b, cfg.Mail)

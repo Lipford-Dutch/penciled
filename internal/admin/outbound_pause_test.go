@@ -60,7 +60,7 @@ func TestAdminOutboundPausedBannerAndMailTestGuard(t *testing.T) {
 	}
 
 	// Banner MUST appear across admin pages with clear operator instructions.
-	for _, path := range []string{"/admin", "/admin/bookings", "/admin/mail", "/admin/calendars", "/admin/business"} {
+	for _, path := range []string{"/admin", "/admin/bookings", "/admin/bookings/new", "/admin/availability", "/admin/mail", "/admin/calendars", "/admin/business"} {
 		rec := env.get(path)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("GET %s while paused: %d", path, rec.Code)
