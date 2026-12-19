@@ -55,6 +55,10 @@ see when each was last used and revoke one without breaking the others.
   in the CLI: owner limits on visitors (bookings per email, reschedule cap)
   do not apply.
 
+A booking created in the web admin has `changed_by: admin` until someone
+moves or cancels it. The field then identifies who made that change.
+Slot queries and booking requests honor [days off and custom hours](config.md#override-optional).
+
 ## Endpoints
 
 The full description, with every field, is the OpenAPI 3.1 document at

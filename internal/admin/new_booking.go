@@ -1,0 +1,106 @@
+package admin
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/Lipford-Dutch/penciled/internal/booking"
+	"github.com/Lipford-Dutch/penciled/internal/config"
+)
+
+type newBookingData struct {
+	shellData
+	Types                   []*config.EventType
+	Selected                *config.EventType
+	Date, Zone, Postal, Key string
+	Slots                   []reschedOption
+	Form                    url.Values
+	Searched                bool
+}
+
+func (h *Handler) handleNewBooking(w http.ResponseWriter, r *http.Request) {
+	cfg, types, err := config.Load(h.svc.DataDir)
+	if err != nil {
+		h.renderAuthError(w, http.StatusInternalServerError, "Could not load settings", err.Error())
+		return
+	}
+	biz := cfg.Business
+	now := h.now()
+	d := newBookingData{
+		shellData: h.newShell(r, "New booking", "bookings"), Zone: biz.TimeZone,
+		Date: r.FormValue("date"), Postal: strings.TrimSpace(r.FormValue("postal_code")), Form: r.PostForm,
+	}
+	if d.Date == "" {
+		d.Date = now.In(biz.Location).Format(time.DateOnly)
+	}
+	for _, et := range types {
+		if et.Enabled {
+			d.Types = append(d.Types, et)
+			if et.Slug == r.FormValue("type") {
+				d.Selected = et
+			}
+		}
+	}
+	render := func(status int, msg string) { d.Error = msg; h.render(w, status, "new_booking.html", d) }
+	if d.Selected == nil {
+		if r.FormValue("type") != "" || r.Method == http.MethodPost {
+			render(http.StatusBadRequest, "Choose an enabled event type.")
+			return
+		}
+		render(http.StatusOK, "")
+		return
+	}
+	day, err := time.ParseInLocation(time.DateOnly, d.Date, biz.Location)
+	if err != nil {
+		render(http.StatusBadRequest, "Choose a valid date.")
+		return
+	}
+	if d.Selected.NeedsAddress && d.Postal == "" {
+		render(http.StatusBadRequest, "Enter the customer's postal code to find visit times.")
+		return
+	}
+	status := http.StatusOK
+	if r.Method == http.MethodPost && r.PostForm.Get("action") != "search" {
+		f := r.PostForm.Get
+		start, err := time.Parse(time.RFC3339, f("start"))
+		if err != nil || start.In(biz.Location).Format(time.DateOnly) != d.Date || len(f("key")) != 32 {
+			render(http.StatusBadRequest, "Reload and choose a time on the selected date.")
+			return
+		}
+		b, err := h.svc.Book(r.Context(), booking.Request{
+			Admin: true, Type: d.Selected.Slug, Start: start, TimeZone: biz.TimeZone,
+			Name: f("name"), Email: f("email"), Note: f("note"), Phone: f("phone"),
+			Street: f("street"), City: f("city"), PostalCode: d.Postal,
+			IdempotencyKey: "admin:" + f("key"),
+		}, now)
+		if err == nil {
+			http.Redirect(w, r, fmt.Sprintf("/admin/bookings/%d?flash=created", b.ID), http.StatusSeeOther)
+			return
+		}
+		status, d.Error = http.StatusBadRequest, err.Error()
+		if errors.Is(err, booking.ErrSlotTaken) {
+			status, d.Error = http.StatusConflict, "That time is no longer available. Choose another time."
+		}
+	}
+	d.Key, err = randomToken(24)
+	if err != nil {
+		render(http.StatusInternalServerError, "Could not prepare the booking form.")
+		return
+	}
+	open, err := h.svc.OpenFor(r.Context(), d.Selected.Slug, d.Postal, day, day.AddDate(0, 0, 1), now)
+	if err != nil {
+		render(http.StatusBadRequest, err.Error())
+		return
+	}
+	d.Searched = true
+	for _, sl := range open {
+		start, end := sl.Start.In(biz.Location), sl.End.In(biz.Location)
+		label := config.FormatClock(start, biz.TimeFormat) + " " + start.Format("MST") + " – " + config.FormatClock(end, biz.TimeFormat) + " " + end.Format("MST")
+		d.Slots = append(d.Slots, reschedOption{Value: sl.Start.Format(time.RFC3339), Label: label})
+	}
+	render(status, d.Error)
+}

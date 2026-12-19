@@ -65,6 +65,7 @@ func (s *Service) open(ctx context.Context, cfg *config.Config, et *config.Event
 // candidate is in zone ("" when unknown).
 func rulesFor(cfg *config.Config, et *config.EventType, zone string) slots.Rules {
 	r := et.SlotRules()
+	r.BusinessZone, r.Overrides = cfg.Business.Location, cfg.OverrideHours()
 	if et.NeedsAddress {
 		r.Travel = &slots.Travel{Zone: zone, Buffer: et.TravelBuffer, Table: cfg.Service.TravelTime}
 	}

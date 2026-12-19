@@ -987,9 +987,10 @@
             "type": "string",
             "enum": [
               "visitor",
-              "owner"
+              "owner",
+              "admin"
             ],
-            "description": "Who last moved or cancelled it"
+            "description": "Admin on manual creation, then whoever last moved or cancelled it"
           },
           "created_at": {
             "type": "string",

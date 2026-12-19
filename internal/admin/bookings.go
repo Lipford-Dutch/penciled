@@ -247,6 +247,8 @@ func (h *Handler) renderBookingDetail(w http.ResponseWriter, r *http.Request, id
 		d.Error = errMsg
 	} else {
 		switch r.URL.Query().Get("flash") {
+		case "created":
+			d.Flash = "Booking created."
 		case "cancelled":
 			d.Flash = "Booking cancelled."
 		case "rescheduled":

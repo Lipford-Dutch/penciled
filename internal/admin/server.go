@@ -171,7 +171,7 @@ func (h *Handler) loadTemplates() error {
 	}
 	shellPages := []string{
 		"dashboard.html", "password.html", "types.html", "type_form.html",
-		"business.html", "calendars.html", "mail.html",
+		"availability.html", "new_booking.html", "business.html", "calendars.html", "mail.html",
 		"bookings.html", "booking_detail.html", "day.html", "tokens.html", "webhooks.html",
 	}
 	for _, p := range shellPages {
@@ -221,6 +221,10 @@ func (h *Handler) registerRoutes() {
 	h.addRoute("GET", "/admin/mail", false, h.handleMailGet)
 	h.addRoute("POST", "/admin/mail", false, h.handleMailPost)
 	h.addRoute("POST", "/admin/mail/test", false, h.handleMailTestPost)
+	h.addRoute("GET", "/admin/availability", false, h.handleAvailability)
+	h.addRoute("POST", "/admin/availability", false, h.handleAvailability)
+	h.addRoute("GET", "/admin/bookings/new", false, h.handleNewBooking)
+	h.addRoute("POST", "/admin/bookings", false, h.handleNewBooking)
 	h.addRoute("GET", "/admin/bookings", false, h.handleBookingsList)
 	h.addRoute("GET", "/admin/bookings/{id}", false, h.handleBookingDetailGet)
 	h.addRoute("POST", "/admin/bookings/{id}/cancel", false, h.handleBookingCancelPost)

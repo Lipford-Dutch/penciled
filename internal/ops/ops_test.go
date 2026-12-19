@@ -469,3 +469,41 @@ func TestParseScopes(t *testing.T) {
 		t.Error("HasScope")
 	}
 }
+
+func TestDateOverridesListAndBook(t *testing.T) {
+	e := newEnv(t, "data")
+	c, _ := e.caller(ScopeRead, ScopeBook)
+	f, err := os.OpenFile(filepath.Join(e.svc.DataDir, "config.toml"), os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.WriteString(`
+[[override]]
+date="2027-03-12"
+hours=["10:00-10:30","15:00-15:30"]
+[[override]]
+date="2027-03-13"
+hours=["10:00-10:30"]
+[[override]]
+date="2027-03-15"
+closed=true
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.ops.ListSlots(t.Context(), c, SlotsQuery{EventType: "intro-call", From: "2027-03-12", To: "2027-03-15"})
+	if err != nil || len(got.Slots) != 3 || got.Slots[0].Start.Format(time.RFC3339) != at10 || got.Slots[2].Start.Day() != 13 {
+		t.Fatalf("slots: %v %v", got.Slots, err)
+	}
+	in := NewBooking{EventType: "intro-call", Name: "Ann", Email: "ann@example.com", Start: at9, IdempotencyKey: "weekday"}
+	if _, err := e.ops.CreateBooking(t.Context(), c, in); !errors.Is(err, booking.ErrSlotTaken) {
+		t.Fatalf("replaced hours: %v", err)
+	}
+	in.Start = "2027-03-13T15:00:00Z"
+	if _, err := e.ops.CreateBooking(t.Context(), c, in); err != nil {
+		t.Fatal(err)
+	}
+}

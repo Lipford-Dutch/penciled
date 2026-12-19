@@ -124,3 +124,33 @@ Every settings page in the web admin reads from and writes directly to
   out-of-area message, zones and travel-time table, booking limits (per
   internet address, per email address and reschedules per booking), and the
   owner password.
+
+## Book for a customer
+
+Choose **New booking** on Bookings or the day sheet. The day sheet carries
+over the date you are viewing. Select an event type and date, enter the
+postal code for a visit, then choose **Find times**. Times use the business
+time zone. The usual minimum notice applies.
+
+Pick a time, enter the customer's name and email, and add a note if needed.
+Visits also require a phone number, street and city. To change a postal code,
+find times again so the service area and travel time can be checked.
+
+**Create booking** rechecks availability before confirming. If someone else
+took the last place, choose another time. A repeated submission of the same
+form creates only one booking. Confirmation mail, Google Calendar updates
+and booking webhooks follow the same delivery settings and restore pause
+as online bookings.
+
+## Change availability for one day
+
+Open **Settings → Days off and custom hours**. Under **Add a date**, choose
+a date and optionally name it. Leave **Closed** selected for a day off or
+choose **Custom hours** and enter ranges such as `09:00-12:00, 13:00-15:00`.
+Choose **Save date**. Edit a saved date in place, or use **Remove** to
+return to weekly hours.
+
+The change applies across all event types in the business time zone.
+Review the day sheet for existing appointments. Closing a date leaves them
+confirmed. See [the configuration guide](config.md#override-optional) for
+arrival windows and other scheduling rules.

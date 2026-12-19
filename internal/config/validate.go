@@ -15,11 +15,12 @@ import (
 const maxDescription = 500
 
 type rawConfig struct {
-	Business rawBusiness    `toml:"business"`
-	Server   rawServer      `toml:"server"`
-	Calendar rawCalendar    `toml:"calendar"`
-	Mail     *rawMail       `toml:"mail"`
-	Service  rawServiceArea `toml:"service_area"`
+	Overrides []DateOverride `toml:"override"`
+	Business  rawBusiness    `toml:"business"`
+	Server    rawServer      `toml:"server"`
+	Calendar  rawCalendar    `toml:"calendar"`
+	Mail      *rawMail       `toml:"mail"`
+	Service   rawServiceArea `toml:"service_area"`
 }
 
 type rawServer struct {
@@ -124,12 +125,14 @@ func parseConfigBytes(data []byte, rel string) (*Config, []FieldError) {
 	errs = append(errs, calErrs...)
 	mailCfg, mailErrs := parseMail(rel, raw.Mail)
 	errs = append(errs, mailErrs...)
+	errs = append(errs, validateOverrides(rel, raw.Overrides)...)
 	area, areaErrs := parseServiceArea(rel, raw.Service)
 	errs = append(errs, areaErrs...)
 	if len(errs) > 0 {
 		return nil, errs
 	}
 	return &Config{
+		Overrides: raw.Overrides,
 		Business: Business{
 			Name:       name,
 			Phone:      bizPhone,
