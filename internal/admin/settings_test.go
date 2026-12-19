@@ -224,3 +224,81 @@ func TestBusinessSettingsAnd12hClockFormat(t *testing.T) {
 		t.Fatalf("expected 12h clock labels on public page, got:\n%s", pub.Body.String())
 	}
 }
+
+func TestBusinessBaseURLOriginOnly(t *testing.T) {
+	env := newTestEnv(t, true)
+	csrf := env.signIn(t, "owner-secret-pass-123")
+	cfgPath := filepath.Join(env.dir, "config.toml")
+
+	rejectCases := []struct {
+		name, baseURL, wantErr string
+		envBase                string
+	}{
+		{"path", "https://example.com/book", "origin without a path", ""},
+		{"path with port", "https://example.com:8443/book", "origin without a path", ""},
+		{"escaped slash", "https://example.com/%2f", "origin without a path", ""},
+		{"escaped nested path", "https://example.com/a%2Fb", "origin without a path", ""},
+		{"trailing slash", "https://example.com/", "must not end with a slash", ""},
+		{"query", "https://example.com?x=1", "must not have a query or fragment", ""},
+		{"path while env set", "https://example.com/book", "origin without a path", "https://env.example.com"},
+	}
+	for _, tc := range rejectCases {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.envBase != "" {
+				t.Setenv(config.EnvBaseURL, tc.envBase)
+			}
+			before, err := os.ReadFile(cfgPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			rec := env.get("/admin/business")
+			if rec.Code != http.StatusOK {
+				t.Fatalf("GET /admin/business: %d", rec.Code)
+			}
+			fh := extractFileHash(t, rec.Body.String())
+			post := env.postForm("/admin/business", url.Values{
+				"csrf_token":    {csrf},
+				"file_hash":     {fh},
+				"business_name": {"Peak Plumbing"},
+				"time_zone":     {"America/New_York"},
+				"time_format":   {"12h"},
+				"base_url":      {tc.baseURL},
+			})
+			if post.Code != http.StatusBadRequest {
+				t.Fatalf("POST base_url=%q: status = %d, want 400", tc.baseURL, post.Code)
+			}
+			if !strings.Contains(post.Body.String(), tc.wantErr) {
+				t.Fatalf("POST base_url=%q: body missing %q", tc.baseURL, tc.wantErr)
+			}
+			after, err := os.ReadFile(cfgPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(before, after) {
+				t.Fatalf("POST base_url=%q modified config.toml", tc.baseURL)
+			}
+		})
+	}
+
+	// Valid origin with explicit port succeeds and persists.
+	rec := env.get("/admin/business")
+	fh := extractFileHash(t, rec.Body.String())
+	post := env.postForm("/admin/business", url.Values{
+		"csrf_token":    {csrf},
+		"file_hash":     {fh},
+		"business_name": {"Peak Plumbing"},
+		"time_zone":     {"America/New_York"},
+		"time_format":   {"12h"},
+		"base_url":      {"https://book.example.com:8443"},
+	})
+	if post.Code != http.StatusSeeOther {
+		t.Fatalf("POST valid origin base_url: %d\n%s", post.Code, post.Body.String())
+	}
+	cfg, err := config.LoadConfig(env.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Server.BaseURL != "https://book.example.com:8443" {
+		t.Fatalf("BaseURL = %q, want https://book.example.com:8443", cfg.Server.BaseURL)
+	}
+}

@@ -9,19 +9,23 @@ shop who would otherwise pay for Calendly.
 `scripts/accept.sh` on Linux and macOS.
 
 ## Status
-v1 feature-complete, release review under way (2026-12-05). Skeptic round 1
-(Linux, main at 205a5f9), round 2 (macOS, PR #34) and the real-Google run
-(#16) are done and fixed on `fix/skeptic-round-1`. Owed before a tag: the
-Google fixes (#31, #32) re-run against a real account, and first-run setup
-tried once in Docker. M0 to M8 done. The pre-release P0 issues #38 (bugs)
-and #39 (phone numbers, port 3003, phone admin, accessibility) are done.
-M8 (#9, packaging and install docs): `scripts/build-release.sh`
-and `.github/workflows/release.yml` (draft release on a `v*` tag, dry run by
-hand), `Dockerfile` (distroless, non-root, `/data`), `compose.yaml`,
-`deploy/penciled.service`, `docs/install.md`, `THIRD_PARTY_NOTICES.md`
-(`scripts/notices.sh`), `penciled healthcheck`, `PENCILED_ADDR` and
-`PENCILED_BASE_URL`, a starter config on first `serve`, `time/tzdata`
-embedded. M7: `internal/admin`
+M0 to M8 (#1 to #9), skeptic rounds 1 and 2 (PR #34), pre-release P0 sweeps
+(#38 bugs, #39 phone numbers / port 3003 / phone admin / accessibility), and
+API slice 1 (#40, PR #46) are merged on `main`. Pre-v1 tags (`v0.1.0`,
+`v0.2.0`) have been published; remaining v1 readiness checks are re-running
+#16 against a real Google account and verifying first-run Docker setup.
+M8 (#9, packaging and install docs): `scripts/build-release.sh`,
+`.github/workflows/release.yml` (on a pushed `v*` tag, runs acceptance on
+Linux/macOS and publishes CLI archives + `checksums.txt` to a published GitHub
+release, creating it if needed; `workflow_dispatch` is a dry run uploading
+workflow artifacts), `.github/workflows/release-desktop.yml` (on a pushed `v*`
+tag or `workflow_dispatch` with `release_tag`, builds signed/notarized macOS
+DMG, signed Windows NSIS installer, and Linux deb/AppImage and uploads them to
+the published GitHub release), `Dockerfile` (distroless, non-root, `/data`),
+`compose.yaml`, `deploy/penciled.service`, `docs/install.md`,
+`THIRD_PARTY_NOTICES.md` (`scripts/notices.sh`), `penciled healthcheck`,
+`PENCILED_ADDR` and `PENCILED_BASE_URL`, a starter config on first `serve`,
+`time/tzdata` embedded. M7: `internal/admin`
 mounted at `/admin`, `internal/config` atomic write path with stale-hash
 conflict detection, PBKDF2-SHA256 owner password (`secrets/admin-password`,
 `penciled admin password`), sessions (`0007_admin.sql`), CSRF
@@ -39,7 +43,7 @@ Issues #1 to #9 are M0 to M8.
 bash scripts/accept.sh            # the acceptance: tests (-race), gofmt, vet, staticcheck, build, goldens, live checks
 go test ./...                     # unit tests only
 CGO_ENABLED=0 go build -ldflags "-X main.version=v0.0.0" -o penciled ./cmd/penciled
-go install honnef.co/go/tools/cmd/staticcheck@2026.2.2   # the version CI pins
+go install honnef.co/go/tools/cmd/staticcheck@v0.8.2   # the version CI pins
 ./penciled init ./data            # create starter config.toml and event types
 ./penciled check                  # validate config and event types
 ./penciled types --json           # list event types

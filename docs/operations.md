@@ -18,7 +18,8 @@ works. The cause goes to the log, never to the visitor.
 
 ## `GET /healthz`
 
-Always JSON. The HTTP status says whether bookings can be taken:
+Always JSON with a single `status` field. The HTTP status says whether bookings
+can be taken:
 
 | `status` | HTTP | Meaning |
 |---|---|---|
@@ -26,34 +27,27 @@ Always JSON. The HTTP status says whether bookings can be taken:
 | `degraded` | 200 | Bookings work, but something needs attention: a calendar failed its last read and older busy time is in use, or calendar writes are waiting to be retried. |
 | `unavailable` | 503 | Nothing can be booked: a calendar has never been read successfully. |
 
-With no checks registered (no calendars configured) the body is exactly
-`{"status":"ok"}`. Otherwise `checks` holds one entry per check:
+Public `/healthz` intentionally returns **aggregate status only**:
 
 ```json
-{
-  "status": "degraded",
-  "checks": {
-    "calendar ics:work": {
-      "ok": false,
-      "status": "degraded",
-      "detail": "failing: feed answered 503 Service Unavailable; using busy time from 2h ago"
-    },
-    "calendar google:primary": {"ok": true, "status": "ok", "detail": "ok, synced 4m ago"},
-    "calendar write-back": {"ok": true, "status": "ok"}
-  }
-}
+{"status":"ok"}
 ```
 
-- `calendar <source>`: one per source in `config.toml` when `serve` started
-  (`ics:<name>`, `google:<calendar id>`). Its `status` is `ok`, `degraded`
-  (failing, older data in use) or `unavailable` (never synced). `detail` is
-  the same sentence `penciled check` prints.
-- `calendar write-back`: present when `[calendar.google]` is set; `degraded`
-  while bookings wait to be written to or removed from Google.
+```json
+{"status":"degraded"}
+```
 
-`ok` is `true` exactly when that check's `status` is `ok`. The top-level
-`status` is the worst of the checks. Sources added to `config.toml` get a check
-after a restart; a removed source reports `ok` with "no longer in config.toml".
+```json
+{"status":"unavailable"}
+```
+
+Because `/healthz` is unauthenticated, it never includes per-source names,
+calendar IDs, owner addresses, or raw error messages. The top-level `status` is
+the worst across all active checks (every configured calendar source and, when
+`[calendar.google]` is set, the calendar write-back queue).
+
+For per-calendar status, sync ages, write-back queues, and error details, run
+CLI diagnostics (`penciled check` or `penciled sync`) or sign in to `/admin`.
 
 ## `penciled healthcheck`
 

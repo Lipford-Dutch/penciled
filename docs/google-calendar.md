@@ -186,7 +186,10 @@ reads your calendars again every `refresh` (15 minutes unless you change it).
 
 - **"Google sign-in has expired; run `penciled connect google`"**: Google
   stopped accepting the saved sign-in. `penciled sync`, `penciled check` and
-  `/healthz` all say so, and penciled keeps the busy time it last read. Common causes: the app is still in
+  `/admin` report this message, while public `/healthz` returns only an
+  aggregate status (`degraded` if a prior sync succeeded, or `unavailable` if
+  it never synced) so unauthenticated callers never see calendar IDs or error
+  details. penciled keeps the busy time it last read. Common causes: the app is still in
   *Testing* status (see Option B, step 6), you removed penciled's access in
   your Google account, or you changed your password. Run
   `penciled connect google` again.

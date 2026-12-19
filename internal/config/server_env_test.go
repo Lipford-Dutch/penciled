@@ -49,10 +49,42 @@ func TestServerEnvInvalid(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 	t.Setenv(EnvAddr, "")
-	t.Setenv(EnvBaseURL, "https://example.com/")
-	_, err = LoadConfig(writeConfig(t, ""))
-	if err == nil || !strings.Contains(err.Error(), "environment: PENCILED_BASE_URL: must not end with a slash") {
-		t.Fatalf("err = %v", err)
+
+	badBases := []struct {
+		val, want string
+	}{
+		{"https://example.com/", "environment: PENCILED_BASE_URL: must not end with a slash"},
+		{"https://example.com/book", "environment: PENCILED_BASE_URL: must be an origin without a path"},
+		{"https://example.com:8443/book", "environment: PENCILED_BASE_URL: must be an origin without a path"},
+		{"https://example.com/%2f", "environment: PENCILED_BASE_URL: must be an origin without a path"},
+		{"https://example.com/book%2fsub", "environment: PENCILED_BASE_URL: must be an origin without a path"},
+		{"https://user:pass@example.com", "environment: PENCILED_BASE_URL: must be an absolute"},
+		{"https://example.com#frag", "environment: PENCILED_BASE_URL: must not have a query or fragment"},
+	}
+	for _, tt := range badBases {
+		t.Run(tt.val, func(t *testing.T) {
+			t.Setenv(EnvBaseURL, tt.val)
+			_, err := LoadConfig(writeConfig(t, ""))
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("PENCILED_BASE_URL=%q: err = %v, want %q", tt.val, err, tt.want)
+			}
+		})
+	}
+}
+
+func TestSaveConfigRejectsInvalidBaseURLWithEnvSet(t *testing.T) {
+	t.Setenv(EnvBaseURL, "https://env.example.com")
+	dir := writeConfig(t, "")
+	cfg, err := LoadConfig(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Server.BaseURL = "https://example.com/book"
+	if err := ValidateConfig(dir, cfg); err == nil || !strings.Contains(err.Error(), "server.base_url: must be an origin without a path") {
+		t.Fatalf("ValidateConfig err = %v, want origin-without-path error", err)
+	}
+	if _, err := SaveConfig(dir, cfg, ""); err == nil || !strings.Contains(err.Error(), "server.base_url: must be an origin without a path") {
+		t.Fatalf("SaveConfig err = %v, want origin-without-path error", err)
 	}
 }
 
