@@ -108,7 +108,7 @@ Every settings page in the web admin reads from and writes directly to
   any booking to see its phone number, address, note, answers to the booking
   questions, mail log, reminder emails (scheduled, sent, skipped or not sent
   because the booking was cancelled or moved) and calendar write-back state, or to reschedule or cancel on the customer's behalf (sending
-  email and updating Google Calendar). Cancelling asks you to confirm first. A
+  email and updating Google and CalDAV calendars). Cancelling asks you to confirm first. A
   booking that has passed can only be read.
 - **Event types (`/admin/event-types`):** create, edit, pause and resume exact
   and arrival-window event types, their descriptions, weekly hours, windows, daily caps, travel
@@ -116,7 +116,12 @@ Every settings page in the web admin reads from and writes directly to
 - **Calendars (`/admin/calendars`):** add or remove ICS feeds, enter Google
   OAuth credentials, connect or disconnect Google Calendar through the web
   redirect flow (`/admin/calendars/google/callback`), choose busy and write
-  calendars, and trigger a sync.
+  calendars, add, edit or remove Apple iCloud and other CalDAV calendars, and
+  trigger a sync. A CalDAV calendar is signed in to before it is saved; enter
+  the server's address (`https://caldav.icloud.com/`) and penciled lists the
+  account's calendars to pick from. Its password (for iCloud, an app-specific
+  password) is stored in `secrets/caldav_<name>_password` and never shown
+  again; leave it blank when editing to keep it. See [caldav.md](caldav.md).
 - **Mail (`/admin/mail`):** configure SMTP settings and send a test message.
 - **Settings (`/admin/business`):** business name, optional business phone and
   email (shown to visitors when booking is paused or a page cannot be shown),

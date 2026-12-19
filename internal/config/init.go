@@ -16,14 +16,23 @@ time_zone = "America/New_York"
 # addr = "127.0.0.1:3003"
 # base_url = "https://book.example.com"
 
-# Calendars: busy time is read from these, and bookings written to Google.
-# See docs/config.md and docs/google-calendar.md.
+# Calendars: busy time is read from these, and bookings written to Google
+# or a CalDAV calendar (Apple iCloud, Fastmail, Nextcloud ...).
+# See docs/config.md, docs/google-calendar.md and docs/caldav.md.
 # [calendar]
 # refresh = "15m"
 #
 # [[calendar.ics]]
 # name = "work"
 # url = "https://example.com/work.ics"
+#
+# [[calendar.caldav]]
+# name = "icloud"
+# url = "https://caldav.icloud.com/"
+# username = "you@icloud.com"
+# password_file = "secrets/caldav_icloud_password"
+# busy = true
+# write = false
 #
 # [calendar.google]
 # client_id = "1234-abc.apps.googleusercontent.com"

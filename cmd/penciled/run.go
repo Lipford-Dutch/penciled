@@ -39,6 +39,8 @@ commands:
                               move a booking to another open slot
   connect google [--disconnect] [--no-browser]
                               one-time browser sign-in; stores the refresh token
+  caldav test [<name>]        sign in to each [[calendar.caldav]] calendar; list the
+                              calendars of an account when the address is not one
   sync                        read busy time from every calendar once; retry calendar writes
   mail test [<address>]       send a test message over SMTP
   day [<date>] [--json]       the day sheet: jobs in order with windows, addresses
@@ -128,6 +130,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return cmdSync(gf, rest, stdout, stderr)
 	case cmd == "connect":
 		return cmdConnect(gf, rest, stdout, stderr)
+	case cmd == "caldav":
+		return cmdCalDAV(gf, rest, stdout, stderr)
 	case cmd == "mail":
 		return cmdMail(gf, rest, stdout, stderr)
 	case cmd == "day":

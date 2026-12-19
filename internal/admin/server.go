@@ -41,6 +41,9 @@ type Options struct {
 	// TriggerSync wakes the background calendar sync loop after calendar
 	// settings change or Google OAuth completes.
 	TriggerSync func()
+	// CalDAVHTTP is the HTTP client for CalDAV calendars; nil means the
+	// default (local addresses only with PENCILED_ALLOW_LOCAL_FEEDS=1).
+	CalDAVHTTP *http.Client
 	// SetupCode is the code first-run setup asks for; nil means the
 	// PENCILED_SETUP_CODE environment variable. Whenever it gives "", a code
 	// made at start (see Handler.SetupCode) is asked for instead: setup is
@@ -63,6 +66,7 @@ type Handler struct {
 	assets      Assets
 	googleEP    calendar.Endpoints
 	triggerSync func()
+	caldavHTTP  *http.Client
 	setupCode   func() string
 	limiter     *rateLimiter
 	authSem     chan struct{} // bounds concurrent PBKDF2 checks
@@ -115,6 +119,7 @@ func New(svc *booking.Service, opts Options) (*Handler, error) {
 		assets:      opts.Assets,
 		googleEP:    opts.GoogleEndpoints,
 		triggerSync: opts.TriggerSync,
+		caldavHTTP:  opts.CalDAVHTTP,
 		setupCode:   setupCode,
 		limiter:     newRateLimiter(),
 		authSem:     make(chan struct{}, 4),
@@ -217,6 +222,8 @@ func (h *Handler) registerRoutes() {
 	h.addRoute("POST", "/admin/calendars/google/calendars", false, h.handleGoogleCalendarsPost)
 	h.addRoute("POST", "/admin/calendars/google/disconnect", false, h.handleGoogleDisconnectPost)
 	h.addRoute("POST", "/admin/calendars/google/remove", false, h.handleGoogleRemovePost)
+	h.addRoute("POST", "/admin/calendars/caldav", false, h.handleCalDAVSavePost)
+	h.addRoute("POST", "/admin/calendars/caldav/remove", false, h.handleCalDAVRemovePost)
 	h.addRoute("POST", "/admin/calendars/sync", false, h.handleCalendarsSyncPost)
 	h.addRoute("GET", "/admin/mail", false, h.handleMailGet)
 	h.addRoute("POST", "/admin/mail", false, h.handleMailPost)

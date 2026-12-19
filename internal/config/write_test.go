@@ -152,6 +152,10 @@ func TestRoundTripFullConfig(t *testing.T) {
 			ICS: []config.ICSFeed{
 				{Name: "work", URL: "https://cal.example/work.ics"},
 			},
+			CalDAV: []config.CalDAV{
+				{Name: "icloud", URL: "https://caldav.icloud.com/123/calendars/home/", Username: "me@icloud.com", PasswordFile: "secrets/caldav_icloud_password", Busy: true, Write: true},
+				{Name: "fastmail", URL: "https://caldav.fastmail.com/dav/calendars/user/me@fastmail.com/work/", Username: "me@fastmail.com", PasswordEnv: "FM_PASS", Busy: true},
+			},
 			Google: &config.Google{
 				ClientID:         "cid-123",
 				ClientSecretFile: "secrets/google_client_secret",

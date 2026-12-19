@@ -102,7 +102,7 @@ func writeServerTOML(b *strings.Builder, s Server) {
 
 func writeCalendarTOML(b *strings.Builder, c Calendar) {
 	hasRefresh := c.Refresh != 0 && c.Refresh != DefaultRefresh
-	if !hasRefresh && len(c.ICS) == 0 && c.Google == nil {
+	if !hasRefresh && len(c.ICS) == 0 && len(c.CalDAV) == 0 && c.Google == nil {
 		return
 	}
 	if hasRefresh {
@@ -113,6 +113,20 @@ func writeCalendarTOML(b *strings.Builder, c Calendar) {
 		b.WriteString("\n[[calendar.ics]]\n")
 		fmt.Fprintf(b, "name = %s\n", tomlString(f.Name))
 		fmt.Fprintf(b, "url = %s\n", tomlString(f.URL))
+	}
+	for _, d := range c.CalDAV {
+		b.WriteString("\n[[calendar.caldav]]\n")
+		fmt.Fprintf(b, "name = %s\n", tomlString(d.Name))
+		fmt.Fprintf(b, "url = %s\n", tomlString(d.URL))
+		fmt.Fprintf(b, "username = %s\n", tomlString(d.Username))
+		if d.PasswordFile != "" {
+			fmt.Fprintf(b, "password_file = %s\n", tomlString(d.PasswordFile))
+		}
+		if d.PasswordEnv != "" {
+			fmt.Fprintf(b, "password_env = %s\n", tomlString(d.PasswordEnv))
+		}
+		fmt.Fprintf(b, "busy = %t\n", d.Busy)
+		fmt.Fprintf(b, "write = %t\n", d.Write)
 	}
 	if g := c.Google; g != nil {
 		b.WriteString("\n[calendar.google]\n")

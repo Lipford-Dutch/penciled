@@ -1,7 +1,7 @@
 # penciled
 
 Self-hosted scheduling and booking: one Go binary that serves booking pages,
-reads free time from the owner's calendars (Google Calendar and ICS feeds) and writes confirmed appointments
+reads free time from the owner's calendars (Google Calendar, CalDAV such as iCloud, and ICS feeds) and writes confirmed appointments
 back. It leads with service businesses (arrival windows, service areas, travel
 time between jobs) and also does plain meeting links. For one person or a small
 shop who would otherwise pay for Calendly.
@@ -57,6 +57,7 @@ go install honnef.co/go/tools/cmd/staticcheck@v0.8.2   # the version CI pins
 ./penciled cancel 1
 ./penciled serve --addr 127.0.0.1:3003
 ./penciled connect google         # one-time browser sign-in (see docs/google-calendar.md)
+./penciled caldav test [name]     # sign in to [[calendar.caldav]] calendars; list an account's calendars
 ./penciled sync                   # read every calendar once; retry calendar writes
 ./penciled mail test              # send a test message over SMTP (defaults to owner_to)
 ./penciled day 2027-03-12 --json  # the day sheet
@@ -80,12 +81,14 @@ docker build -t penciled . && docker run --rm penciled version
 - `docs/admin.md` — owner's guide to the web admin, setup, sessions and secrets.
 - `docs/service-business.md` — owner's walk-through of visits, service area, travel and the day sheet.
 - `docs/google-calendar.md` — owner's guide to the Google OAuth client and sign-in, with sources.
+- `docs/caldav.md` — owner's guide to Apple iCloud and other CalDAV calendars (app-specific passwords).
 - `docs/DESIGN.md` — visual design system, layouts, tokens, and component patterns (`docs/design/` holds the staged CSS, fonts, icons, and logos).
 - `docs/RESEARCH.md` — background, with a list of what was and was not checked.
 
 ## Conventions & Gotchas
 - Nothing in the build or at runtime may need a paid service. Calendars are
-  Google Calendar (the owner's own free OAuth client) and ICS feeds; mail is
+  Google Calendar (the owner's own free OAuth client), CalDAV (iCloud with an
+  app-specific password, Fastmail, Nextcloud ...) and ICS feeds; mail is
   the owner's own SMTP mailbox.
 - The web admin and the CLI edit the same config and event-type files. Settings
   live nowhere else, so a setup can be made in the browser, by hand or by an agent.
@@ -113,8 +116,9 @@ docker build -t penciled . && docker run --rm penciled version
   `x-penciled-scope`, and a tool in `internal/mcp`; tests fail when they differ.
 - Google shows an event description as HTML: escape anything a visitor typed
   before it goes there (`internal/calendar/writer.go`).
-- Tests never contact Google or a real feed: `internal/testutil/fakeics` and
-  `internal/testutil/fakegoogle` are the fakes (a handler for `httptest`, a
+- Tests never contact Google, a CalDAV server or a real feed:
+  `internal/testutil/fakeics`, `internal/testutil/fakegoogle` and
+  `internal/testutil/fakecaldav` are the fakes (a handler for `httptest`, a
   tiny server under `server/` for scripts).
 - Stands alone: it must install and run without any other project.
 - All slot arithmetic is done in UTC with IANA zone names at the edges; never

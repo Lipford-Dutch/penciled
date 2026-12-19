@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"html"
+	"net/http"
 	"strings"
 	"sync"
 	"time"
@@ -17,14 +18,18 @@ import (
 const providerGoogle = "google"
 
 // Writer is the booking.Notifier that writes bookings to the Google
-// calendar named by [calendar.google] write. Each change marks the booking's
-// event pending inside the booking SQLite transaction, then applies it
-// serialized per BookingID; a failure is recorded, never undoes the booking,
-// and is retried by the background worker and Syncer.
+// calendar named by [calendar.google] write and to the [[calendar.caldav]]
+// calendar with write = true. Each change marks the booking's event row of
+// each provider pending inside the booking SQLite transaction, then applies
+// it serialized per BookingID; a failure is recorded, never undoes the
+// booking, and is retried by the background worker and Syncer (CalDAV rows
+// with a bounded backoff).
 type Writer struct {
-	DataDir   string
-	Store     *store.Store
-	Endpoints Endpoints
+	DataDir    string
+	Store      *store.Store
+	Endpoints  Endpoints
+	CalDAVHTTP *http.Client     // nil means the default CalDAV client
+	Now        func() time.Time // nil means time.Now; used for retry backoff
 
 	locksMu sync.Mutex
 	locks   map[int64]*sync.Mutex
@@ -35,9 +40,31 @@ var (
 	_ booking.TxNotifier = (*Writer)(nil)
 )
 
+// CalDAV write retries wait retryBase after the first failure, doubling up
+// to retryMax.
+const (
+	retryBase = 30 * time.Second
+	retryMax  = 15 * time.Minute
+)
+
+func retryDelay(attempts int) time.Duration {
+	d := retryBase
+	for i := 1; i < attempts && d < retryMax; i++ {
+		d *= 2
+	}
+	return min(d, retryMax)
+}
+
 // NewWriter returns the write-back notifier for a data folder.
 func NewWriter(dataDir string, st *store.Store, ep Endpoints) *Writer {
 	return &Writer{DataDir: dataDir, Store: st, Endpoints: ep}
+}
+
+func (w *Writer) now() time.Time {
+	if w.Now != nil {
+		return w.Now().UTC()
+	}
+	return time.Now().UTC()
 }
 
 func (w *Writer) bookingLock(id int64) *sync.Mutex {
@@ -54,40 +81,77 @@ func (w *Writer) bookingLock(id int64) *sync.Mutex {
 	return m
 }
 
-// OnBookedTx persists the pending Google write-back row inside the booking tx.
+// OnBookedTx persists the pending write-back rows inside the booking tx.
 func (w *Writer) OnBookedTx(ctx context.Context, tx *store.Tx, b booking.Booking) error {
 	return w.enqueueTx(ctx, tx, b)
 }
 
-// OnCancelledTx marks the Google write-back row pending inside the cancel tx.
+// OnCancelledTx marks the write-back rows pending inside the cancel tx.
 func (w *Writer) OnCancelledTx(ctx context.Context, tx *store.Tx, b booking.Booking) error {
 	return w.enqueueTx(ctx, tx, b)
 }
 
-// OnRescheduledTx marks the Google write-back row pending inside the reschedule tx.
+// OnRescheduledTx marks the write-back rows pending inside the reschedule tx.
 func (w *Writer) OnRescheduledTx(ctx context.Context, tx *store.Tx, _, b booking.Booking) error {
 	return w.enqueueTx(ctx, tx, b)
 }
 
+var writeProviders = []string{providerGoogle, providerCalDAV}
+
+// target is the calendar a provider writes new bookings to; ok is false when
+// that provider's write-back is off.
+func target(cfg *config.Config, provider string) (string, bool) {
+	if cfg == nil {
+		return "", false
+	}
+	switch provider {
+	case providerGoogle:
+		if g := cfg.Calendar.Google; g != nil && g.Write != "" {
+			return g.Write, true
+		}
+	case providerCalDAV:
+		if d := cfg.Calendar.CalDAVWriter(); d != nil {
+			return d.Name, true
+		}
+	}
+	return "", false
+}
+
+// pendingRows marks the event row of each provider pending, creating it when
+// that provider's write-back is on, and returns the rows. A booking change
+// resets the retry backoff.
+func (w *Writer) pendingRows(ctx context.Context, b booking.Booking, get func(context.Context, int64, string) (store.CalendarEvent, bool, error), put func(context.Context, store.CalendarEvent) error) ([]store.CalendarEvent, error) {
+	var cfg *config.Config
+	loaded := false
+	var out []store.CalendarEvent
+	for _, p := range writeProviders {
+		ev, ok, err := get(ctx, b.ID, p)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			if !loaded {
+				cfg, _ = config.LoadConfig(w.DataDir)
+				loaded = true
+			}
+			cal, on := target(cfg, p)
+			if !on {
+				continue // write-back is off
+			}
+			ev = store.CalendarEvent{BookingID: b.ID, Provider: p, CalendarID: cal, EventID: eventID(b)}
+		}
+		ev.State, ev.Attempts, ev.NextTry = store.EventPending, 0, time.Time{}
+		if err := put(ctx, ev); err != nil {
+			return nil, err
+		}
+		out = append(out, ev)
+	}
+	return out, nil
+}
+
 func (w *Writer) enqueueTx(ctx context.Context, tx *store.Tx, b booking.Booking) error {
-	ev, ok, err := tx.CalendarEvent(ctx, b.ID, providerGoogle)
-	if err != nil {
-		return err
-	}
-	if !ok {
-		cfg, err := config.LoadConfig(w.DataDir)
-		if err != nil || cfg.Calendar.Google == nil || cfg.Calendar.Google.Write == "" {
-			return nil // write-back is off
-		}
-		ev = store.CalendarEvent{
-			BookingID:  b.ID,
-			Provider:   providerGoogle,
-			CalendarID: cfg.Calendar.Google.Write,
-			EventID:    eventID(b),
-		}
-	}
-	ev.State = store.EventPending
-	return tx.PutCalendarEvent(ctx, ev)
+	_, err := w.pendingRows(ctx, b, tx.CalendarEvent, tx.PutCalendarEvent)
+	return err
 }
 
 // Booked writes the new booking's event.
@@ -101,9 +165,10 @@ func (w *Writer) Rescheduled(ctx context.Context, _, b booking.Booking) error {
 	return w.changed(ctx, b)
 }
 
-// eventID is the Google event id penciled chooses for a booking: only the
+// eventID is the event id penciled chooses for a booking: only the
 // characters Google allows (a-v, 0-9), and the creation time keeps it unique
-// if the database is ever deleted and ids start again.
+// if the database is ever deleted and ids start again. It is also the UID
+// and resource name of a CalDAV event.
 func eventID(b booking.Booking) string {
 	return fmt.Sprintf("penciled%dt%d", b.ID, b.CreatedAt.Unix())
 }
@@ -113,30 +178,25 @@ func (w *Writer) changed(ctx context.Context, b booking.Booking) error {
 	if err != nil {
 		return err
 	}
-	ev, ok, err := w.Store.CalendarEvent(ctx, b.ID, providerGoogle)
+	rows, err := w.pendingRows(ctx, b, w.Store.CalendarEvent, w.Store.PutCalendarEvent)
 	if err != nil {
 		return err
-	}
-	g := cfg.Calendar.Google
-	if !ok {
-		if g == nil || g.Write == "" {
-			return nil // write-back is off
-		}
-		ev = store.CalendarEvent{BookingID: b.ID, Provider: providerGoogle, CalendarID: g.Write, EventID: eventID(b)}
-		ev.State = store.EventPending
-		if err := w.Store.PutCalendarEvent(ctx, ev); err != nil {
-			return err
-		}
 	}
 	if paused, err := w.Store.IsOutboundPaused(ctx); err != nil {
 		return err
 	} else if paused {
 		return nil
 	}
-	return w.apply(ctx, cfg, ev)
+	var errs []error
+	for _, ev := range rows {
+		errs = append(errs, w.apply(ctx, cfg, ev))
+	}
+	return errors.Join(errs...)
 }
 
-// Retry applies every pending event and returns how many are still pending.
+// Retry applies every pending event that is due and returns how many are
+// still pending after failing. A CalDAV row that failed waits out its
+// backoff first.
 func (w *Writer) Retry(ctx context.Context) (int, error) {
 	if paused, err := w.Store.IsOutboundPaused(ctx); err != nil {
 		return 0, err
@@ -147,14 +207,18 @@ func (w *Writer) Retry(ctx context.Context) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	pending, err := w.Store.CalendarEvents(ctx, providerGoogle, store.EventPending)
+	pending, err := w.Store.CalendarEvents(ctx, "", store.EventPending)
 	if err != nil {
 		return 0, err
 	}
+	now := w.now()
 	var errs []error
 	for _, ev := range pending {
+		if ev.Provider == providerCalDAV && ev.NextTry.After(now) {
+			continue
+		}
 		if err := w.apply(ctx, cfg, ev); err != nil {
-			errs = append(errs, fmt.Errorf("booking %d: %w", ev.BookingID, err))
+			errs = append(errs, fmt.Errorf("booking %d (%s): %w", ev.BookingID, ev.Provider, err))
 		}
 	}
 	return len(errs), errors.Join(errs...)
@@ -177,6 +241,10 @@ func (w *Writer) apply(ctx context.Context, cfg *config.Config, ev store.Calenda
 	updatedAt, err := w.push(ctx, cfg, ev)
 	if err != nil {
 		ev.State, ev.LastError = store.EventPending, err.Error()
+		if ev.Provider == providerCalDAV {
+			ev.Attempts++
+			ev.NextTry = w.now().Add(retryDelay(ev.Attempts))
+		}
 		_ = w.Store.PutCalendarEvent(ctx, ev)
 		return err
 	}
@@ -187,12 +255,32 @@ func (w *Writer) apply(ctx context.Context, cfg *config.Config, ev store.Calenda
 }
 
 func (w *Writer) push(ctx context.Context, cfg *config.Config, ev store.CalendarEvent) (time.Time, error) {
-	if cfg.Calendar.Google == nil {
-		return time.Time{}, errors.New("[calendar.google] is not configured")
+	switch ev.Provider {
+	case providerGoogle:
+		if cfg.Calendar.Google == nil {
+			return time.Time{}, errors.New("[calendar.google] is not configured")
+		}
+	case providerCalDAV:
+		if cfg.Calendar.CalDAVByName(ev.CalendarID) == nil {
+			return time.Time{}, fmt.Errorf("[[calendar.caldav]] %q is not configured", ev.CalendarID)
+		}
+	default:
+		return time.Time{}, fmt.Errorf("unknown calendar provider %q", ev.Provider)
 	}
 	b, err := w.Store.ByID(ctx, ev.BookingID)
 	if err != nil {
 		return time.Time{}, err
+	}
+	if ev.Provider == providerCalDAV {
+		c, err := OpenCalDAV(w.DataDir, cfg.Calendar.CalDAVByName(ev.CalendarID), w.CalDAVHTTP)
+		if err != nil {
+			return b.UpdatedAt, err
+		}
+		if b.Status != store.StatusConfirmed {
+			return b.UpdatedAt, c.remove(ctx, ev.EventID)
+		}
+		summary, desc := w.eventText(b, cfg.Business.TimeFormat, func(s string) string { return s })
+		return b.UpdatedAt, c.put(ctx, ev.EventID, caldavEvent(b, ev.EventID, summary, desc, b.Address(), w.now()))
 	}
 	g, err := OpenGoogle(w.DataDir, cfg.Calendar.Google, w.Endpoints)
 	if err != nil {
@@ -204,22 +292,38 @@ func (w *Writer) push(ctx context.Context, cfg *config.Config, ev store.Calendar
 	return b.UpdatedAt, g.upsert(ctx, ev.CalendarID, w.event(b, ev.EventID, cfg.Business.TimeFormat))
 }
 
-// event is the calendar event for a confirmed booking. A window booking
-// spans its arrival window, and says so, in the owner's clock format.
+// event is the Google Calendar event for a confirmed booking.
 //
 // Google Calendar shows a description as HTML, so everything the visitor
 // typed is escaped: unescaped, "<ann@example.com>" is read as a tag and
 // vanishes, and a note could put a link of the visitor's choosing on the
 // owner's calendar. The title and location are plain text there.
 func (w *Writer) event(b store.Booking, id, timeFormat string) gEvent {
+	summary, desc := w.eventText(b, timeFormat, html.EscapeString)
+	loc := time.UTC
+	if _, et, err := config.LoadType(w.DataDir, b.EventType); err == nil {
+		loc = et.Location
+	}
+	return gEvent{
+		ID: id, Status: "confirmed", Summary: summary, Description: desc, Location: b.Address(),
+		Start:              gTime{DateTime: b.Start.UTC().Format(time.RFC3339), TimeZone: loc.String()},
+		End:                gTime{DateTime: b.End.UTC().Format(time.RFC3339), TimeZone: loc.String()},
+		ExtendedProperties: privateProps(b.ID),
+	}
+}
+
+// eventText is the title and description of a confirmed booking's event. A
+// window booking spans its arrival window, and says so, in the owner's
+// clock format. esc escapes what the visitor typed for the description.
+func (w *Writer) eventText(b store.Booking, timeFormat string, esc func(string) string) (string, string) {
 	name, length, loc := b.EventType, time.Duration(0), time.UTC
 	if _, et, err := config.LoadType(w.DataDir, b.EventType); err == nil {
 		name, length, loc = et.Name, et.Length, et.Location
 	}
 	lines := []string{"Booked through penciled (booking " + fmt.Sprint(b.ID) + ").",
-		html.EscapeString("With: " + b.Name + " <" + b.Email + ">")}
+		esc("With: " + b.Name + " <" + b.Email + ">")}
 	if b.Phone != "" {
-		lines = append(lines, html.EscapeString("Phone: "+b.Phone))
+		lines = append(lines, esc("Phone: "+b.Phone))
 	}
 	summary := name + ": " + b.Name
 	if b.Kind == "window" {
@@ -232,14 +336,9 @@ func (w *Writer) event(b store.Booking, id, timeFormat string) gEvent {
 		lines = append(lines, line)
 	}
 	if b.Note != "" {
-		lines = append(lines, html.EscapeString("Note: "+b.Note))
+		lines = append(lines, esc("Note: "+b.Note))
 	}
-	return gEvent{
-		ID: id, Status: "confirmed", Summary: summary, Description: strings.Join(lines, "\n"), Location: b.Address(),
-		Start:              gTime{DateTime: b.Start.UTC().Format(time.RFC3339), TimeZone: loc.String()},
-		End:                gTime{DateTime: b.End.UTC().Format(time.RFC3339), TimeZone: loc.String()},
-		ExtendedProperties: privateProps(b.ID),
-	}
+	return summary, strings.Join(lines, "\n")
 }
 
 // minutes writes a whole-minute duration as "1h", "45m" or "1h30m".

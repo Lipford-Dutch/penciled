@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -17,6 +19,10 @@ import (
 
 // googleEndpoints are the Google addresses used; tests point them at a fake.
 var googleEndpoints = calendar.GoogleEndpoints
+
+// caldavHTTP is the CalDAV HTTP client; nil means the default (tests may
+// replace it).
+var caldavHTTP *http.Client
 
 // openBrowser tries to open u in the desktop browser; failure is fine, the
 // address is printed too. Tests replace it.
@@ -49,7 +55,7 @@ func cmdSync(gf globalFlags, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, err)
 		return exitError
 	}
-	if len(cfg.Calendar.Sources()) == 0 && cfg.Calendar.Google == nil {
+	if !cfg.Calendar.Configured() {
 		fmt.Fprintln(stdout, "no calendars configured")
 		return exitOK
 	}
@@ -64,7 +70,7 @@ func cmdSync(gf globalFlags, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "penciled: sync: %v\n", err)
 		return exitError
 	}
-	s := &calendar.Syncer{DataDir: dir, Store: st, Endpoints: googleEndpoints, Now: func() time.Time { return now }}
+	s := &calendar.Syncer{DataDir: dir, Store: st, Endpoints: googleEndpoints, CalDAV: caldavHTTP, Now: func() time.Time { return now }}
 	syncErr := s.SyncOnce(ctx)
 	if _, err := reportCalendars(ctx, cfg, st, now, stdout); err != nil {
 		fmt.Fprintf(stderr, "penciled: sync: %v\n", err)
@@ -107,10 +113,16 @@ func reportCalendars(ctx context.Context, cfg *config.Config, st *store.Store, n
 // database only when calendars are configured.
 func checkCalendars(dir string, cfg *config.Config, now time.Time, stdout io.Writer) (bool, error) {
 	g := cfg.Calendar.Google
-	if len(cfg.Calendar.Sources()) == 0 && g == nil {
+	if !cfg.Calendar.Configured() {
 		return true, nil
 	}
 	healthy := true
+	for _, d := range cfg.Calendar.CalDAV {
+		if _, err := d.Password(dir); err != nil {
+			fmt.Fprintf(stdout, "calendar caldav:%s: calendar.caldav.%v\n", d.Name, err)
+			healthy = false
+		}
+	}
 	if g != nil {
 		switch _, err := g.ClientSecret(dir); {
 		case err != nil:
@@ -191,4 +203,74 @@ func cmdConnect(gf globalFlags, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "penciled: connect: signed in, but listing calendars failed: %v\n", err)
 	}
 	return exitOK
+}
+
+const caldavUsage = "usage: penciled caldav test [<name>]"
+
+// cmdCalDAV is `penciled caldav test`: a PROPFIND on each configured CalDAV
+// calendar (or the one named). When an address is not a calendar it lists
+// the calendars of that account, to copy one into config.toml.
+func cmdCalDAV(gf globalFlags, args []string, stdout, stderr io.Writer) int {
+	fs := newFlagSet("caldav", &gf, stderr)
+	pos, err := parseInterspersed(fs, args)
+	if err != nil {
+		return exitUsage
+	}
+	if len(pos) < 1 || len(pos) > 2 || pos[0] != "test" {
+		fmt.Fprintln(stderr, caldavUsage)
+		return exitUsage
+	}
+	dir := config.DataDir(gf.dataDir)
+	cfg, err := config.LoadConfig(dir)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return exitError
+	}
+	srcs := cfg.Calendar.CalDAV
+	if len(pos) == 2 {
+		d := cfg.Calendar.CalDAVByName(pos[1])
+		if d == nil {
+			fmt.Fprintf(stderr, "penciled: caldav: no [[calendar.caldav]] named %q\n", pos[1])
+			return exitError
+		}
+		srcs = []config.CalDAV{*d}
+	}
+	if len(srcs) == 0 {
+		fmt.Fprintln(stdout, "no CalDAV calendars configured")
+		return exitOK
+	}
+	ctx := context.Background()
+	code := exitOK
+	for i := range srcs {
+		d := &srcs[i]
+		c, err := calendar.OpenCalDAV(dir, d, caldavHTTP)
+		if err != nil {
+			fmt.Fprintf(stdout, "caldav %s: %v\n", d.Name, err)
+			code = exitError
+			continue
+		}
+		name, err := c.Check(ctx)
+		switch {
+		case err == nil:
+			if name == "" {
+				name = "(no name)"
+			}
+			fmt.Fprintf(stdout, "caldav %s: ok, calendar %q\n", d.Name, name)
+		case errors.Is(err, calendar.ErrNotCalendar):
+			code = exitError
+			cals, derr := c.Discover(ctx)
+			if derr != nil {
+				fmt.Fprintf(stdout, "caldav %s: %v; finding the account's calendars failed: %v\n", d.Name, err, derr)
+				continue
+			}
+			fmt.Fprintf(stdout, "caldav %s: not a calendar; put one of these addresses in url:\n", d.Name)
+			for _, cal := range cals {
+				fmt.Fprintf(stdout, "  %s  %s\n", cal.URL, cal.Name)
+			}
+		default:
+			fmt.Fprintf(stdout, "caldav %s: %v\n", d.Name, err)
+			code = exitError
+		}
+	}
+	return code
 }

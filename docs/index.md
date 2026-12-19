@@ -32,10 +32,10 @@ links work too.
 
 - **Connect your calendar**
 
-    Read busy time from Google Calendar or any calendar feed, and have
-    bookings written back to Google.
+    Read busy time from Google Calendar, Apple iCloud and other CalDAV
+    calendars, or any calendar feed, and have bookings written back.
 
-    [Google Calendar](google-calendar.md)
+    [Google Calendar](google-calendar.md) · [Apple iCloud and CalDAV](caldav.md)
 
 - **Set it up by files**
 

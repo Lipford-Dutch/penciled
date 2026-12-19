@@ -57,6 +57,9 @@ type calendarsPageData struct {
 	GoogleListErr     string
 	StaleConflict     bool
 	CurrentOnDisk     string
+	CalDAV            []caldavRow
+	CalDAVForm        caldavForm
+	CalDAVFound       []calendar.CalDAVCalendar
 }
 
 func (h *Handler) googleEndpoints() calendar.Endpoints {
@@ -91,6 +94,15 @@ func (h *Handler) handleCalendarsGet(w http.ResponseWriter, r *http.Request) {
 		d.Flash = "Google Calendar selection saved to config.toml."
 	case "synced":
 		d.Flash = "Calendars synced."
+	case "caldav_saved":
+		d.Flash = "CalDAV calendar signed in and saved to config.toml."
+	case "caldav_removed":
+		d.Flash = "CalDAV calendar removed from config.toml."
+	}
+	if name := r.URL.Query().Get("edit_caldav"); name != "" {
+		if src := cfg.Calendar.CalDAVByName(name); src != nil {
+			d.CalDAVForm = caldavForm{Name: src.Name, URL: src.URL, Username: src.Username, Busy: src.Busy, Write: src.Write, Editing: true}
+		}
 	}
 	switch r.URL.Query().Get("err") {
 	case "missing_creds":
@@ -162,6 +174,14 @@ func (h *Handler) buildCalendarsData(r *http.Request, cfg *config.Config, hash s
 			host = u.Host
 		}
 		d.ICSFeeds = append(d.ICSFeeds, icsRow{Name: f.Name, Host: host})
+	}
+	d.CalDAVForm = caldavForm{Busy: true}
+	for _, c := range cfg.Calendar.CalDAV {
+		host := ""
+		if u, err := url.Parse(c.URL); err == nil {
+			host = u.Host
+		}
+		d.CalDAV = append(d.CalDAV, caldavRow{Name: c.Name, Host: host, Username: c.Username, Busy: c.Busy, Write: c.Write, FromEnv: c.PasswordEnv})
 	}
 
 	if g := cfg.Calendar.Google; g != nil {
@@ -436,6 +456,7 @@ func (h *Handler) handleCalendarsSyncPost(w http.ResponseWriter, r *http.Request
 		DataDir:   h.svc.DataDir,
 		Store:     h.svc.Store,
 		Endpoints: h.googleEndpoints(),
+		CalDAV:    h.caldavHTTP,
 		Now:       h.now,
 		Logf:      h.logf,
 	}

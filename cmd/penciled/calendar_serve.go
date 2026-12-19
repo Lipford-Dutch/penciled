@@ -22,7 +22,7 @@ const deliveryDrainTimeout = 5 * time.Second
 
 // calendarsConfigured reports whether there is anything to sync.
 func calendarsConfigured(cfg *config.Config) bool {
-	return len(cfg.Calendar.Sources()) > 0 || cfg.Calendar.Google != nil
+	return cfg.Calendar.Configured()
 }
 
 // startCalendars always starts the background sync loop so calendars added
@@ -65,7 +65,7 @@ func startDeliveryWorker(svc *booking.Service, nowFn func() time.Time, logf func
 		if _, err := mn.ProcessReminders(ctx, 20); err != nil && ctx.Err() == nil {
 			logf("penciled: reminder mail: %v", err)
 		}
-		if cfg, err := config.LoadConfig(svc.DataDir); err == nil && cfg.Calendar.Google != nil {
+		if cfg, err := config.LoadConfig(svc.DataDir); err == nil && (cfg.Calendar.Google != nil || cfg.Calendar.WritesBack()) {
 			if _, err := cw.Retry(ctx); err != nil && ctx.Err() == nil {
 				logf("penciled: calendar write-back: %v", err)
 			}
@@ -154,7 +154,7 @@ func registerCalendarChecks(srv *web.Server, svc *booking.Service, nowFn func() 
 				}
 			}
 		}
-		if cfg.Calendar.Google != nil {
+		if cfg.Calendar.Google != nil || cfg.Calendar.WritesBack() {
 			pending, err := calendar.PendingWrites(context.Background(), svc.Store)
 			if err != nil || len(pending) > 0 {
 				level = web.HealthDegraded

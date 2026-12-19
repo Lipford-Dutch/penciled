@@ -2,7 +2,7 @@
 <div class="page-heading">
   <div>
     <h1>Calendars</h1>
-    <p>Busy time is read from your calendars so penciled never double-books you. Bookings can also be written to a Google calendar.</p>
+    <p>Busy time is read from your calendars so penciled never double-books you. Bookings can also be written to a Google or CalDAV calendar.</p>
   </div>
   <div class="actions">
     <span class="file-path">{{iconSm "file-text"}}config.toml</span>
@@ -138,6 +138,88 @@
     </div>
   </form>
   {{end}}
+</section>
+
+<section class="admin-card" id="caldav">
+  <div class="admin-card__head">
+    <div>
+      <h2>Apple iCloud and CalDAV calendars</h2>
+      <p class="hint">Works with iCloud, Fastmail, Nextcloud, Radicale, Baikal and other CalDAV servers. Each calendar can be read for busy time, take your confirmed bookings, or both. Only one CalDAV calendar takes bookings.</p>
+    </div>
+  </div>
+
+  {{if .CalDAV}}
+  <div class="form-stack">
+    {{range .CalDAV}}
+    <div class="connection">
+      <div>
+        <div class="connection__name mono">caldav:{{.Name}}</div>
+        <div class="connection__meta">{{.Username}} at {{.Host}} · {{if .Busy}}read for busy time{{end}}{{if and .Busy .Write}} and {{end}}{{if .Write}}takes confirmed bookings{{end}} · password {{if .FromEnv}}from environment variable {{.FromEnv}}{{else}}stored, never shown{{end}}</div>
+      </div>
+      <div class="connection__end">
+        <a class="button button--quiet button--small" href="/admin/calendars?edit_caldav={{.Name}}#caldav">Edit</a>
+        <form class="inline-form" method="post" action="/admin/calendars/caldav/remove">
+          <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+          <input type="hidden" name="file_hash" value="{{$.FileHash}}">
+          <input type="hidden" name="caldav_name" value="{{.Name}}">
+          <button class="button button--quiet button--small" type="submit">Remove</button>
+        </form>
+      </div>
+    </div>
+    {{end}}
+  </div>
+  {{else}}
+  <p class="hint">No CalDAV calendars configured yet.</p>
+  {{end}}
+
+  {{if .CalDAVFound}}
+  <div class="notice notice--attention" role="status">{{iconSm "circle-alert"}}<span>Calendars on this account. Copy one address into Calendar address and save again:</span></div>
+  <ul class="form-stack">
+    {{range .CalDAVFound}}
+    <li><strong>{{.Name}}</strong> <span class="mono">{{.URL}}</span></li>
+    {{end}}
+  </ul>
+  {{end}}
+
+  <form class="form-stack" method="post" action="/admin/calendars/caldav">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <input type="hidden" name="file_hash" value="{{.FileHash}}">
+    <div class="field-grid">
+      <div class="field">
+        <label for="caldav_name">Short name for this calendar</label>
+        <input class="input" id="caldav_name" name="caldav_name" type="text" placeholder="icloud" value="{{.CalDAVForm.Name}}"{{if .CalDAVForm.Editing}} readonly{{end}} required>
+        <p class="hint">Lowercase letters, numbers and dashes. Saving with a name already listed changes that calendar.</p>
+      </div>
+      <div class="field">
+        <label for="caldav_url">Calendar address</label>
+        <input class="input" id="caldav_url" name="caldav_url" type="url" placeholder="https://caldav.icloud.com/" value="{{.CalDAVForm.URL}}" required>
+        <p class="hint">The address of one calendar. Enter your server's address (for iCloud, <span class="mono">https://caldav.icloud.com/</span>) to list your calendars and pick one.</p>
+      </div>
+      <div class="field">
+        <label for="caldav_username">Username</label>
+        <input class="input" id="caldav_username" name="caldav_username" type="text" placeholder="you@icloud.com" value="{{.CalDAVForm.Username}}" autocomplete="off" required>
+        <p class="hint">For iCloud, your Apple Account email.</p>
+      </div>
+      <div class="field">
+        <label for="caldav_password">Password</label>
+        <input class="input" id="caldav_password" name="caldav_password" type="password" value="" autocomplete="off"{{if not .CalDAVForm.Editing}} required{{end}}>
+        <p class="hint">For iCloud, an <strong>app-specific password</strong>, not your Apple Account password: make one at <span class="mono">account.apple.com</span> under Sign-In and Security, App-Specific Passwords. Stored in <span class="mono">secrets/</span> and never shown again.{{if .CalDAVForm.Editing}} Leave blank to keep the stored one.{{end}}</p>
+      </div>
+    </div>
+    <div class="field">
+      <label class="checkbox-row">
+        <input type="checkbox" name="caldav_busy" value="1"{{if .CalDAVForm.Busy}} checked{{end}}>
+        <span>Count events on this calendar as busy</span>
+      </label>
+      <label class="checkbox-row">
+        <input type="checkbox" name="caldav_write" value="1"{{if .CalDAVForm.Write}} checked{{end}}>
+        <span>Write confirmed bookings to this calendar (moved when rescheduled, deleted when cancelled)</span>
+      </label>
+    </div>
+    <div class="actions">
+      <button class="button button--primary button--small" type="submit">{{if .CalDAVForm.Editing}}Save CalDAV calendar{{else}}{{iconSm "plus"}} Add CalDAV calendar{{end}}</button>
+    </div>
+  </form>
 </section>
 
 <section class="admin-card">

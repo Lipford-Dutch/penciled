@@ -44,7 +44,8 @@ Public `/healthz` intentionally returns **aggregate status only**:
 Because `/healthz` is unauthenticated, it never includes per-source names,
 calendar IDs, owner addresses, or raw error messages. The top-level `status` is
 the worst across all active checks (every configured calendar source and, when
-`[calendar.google]` is set, the calendar write-back queue).
+`[calendar.google]` is set or a `[[calendar.caldav]]` calendar has
+`write = true`, the calendar write-back queue).
 
 For per-calendar status, sync ages, write-back queues, and error details, run
 CLI diagnostics (`penciled check` or `penciled sync`) or sign in to `/admin`.

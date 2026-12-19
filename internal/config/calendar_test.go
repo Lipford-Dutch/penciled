@@ -88,11 +88,48 @@ func TestCalendarErrors(t *testing.T) {
 		{"[calendar.google]\nclient_id = \"i\"\nclient_secret_env = \"X\"\nclient_secret_file = \"f\"\n", "set exactly one"},
 		{"[calendar.google]\nclient_id = \"i\"\nclient_secret_env = \"X\"\nbusy = [\"a\", \"a\"]\n", "calendar.google.busy"},
 		{"[calendar.google]\nclient_id = \"i\"\nclient_secret_env = \"X\"\ntoken = \"t\"\n", "calendar.google.token: unknown key"},
+		{davTOML("a", "http://caldav.example.com/", ""), "calendar.caldav[0].url: must be an https URL"},
+		{davTOML("a", "https://u:p@caldav.example.com/", ""), "calendar.caldav[0].url"},
+		{davTOML("a", "webcal://caldav.example.com/", ""), "calendar.caldav[0].url"},
+		{davTOML("A", "https://caldav.example.com/", ""), "calendar.caldav[0].name"},
+		{davTOML("a", "https://x.example/", "write = true\n") + davTOML("b", "https://y.example/", "write = true\n"), "calendar.caldav[1].write: only one"},
+		{davTOML("a", "https://x.example/", "") + davTOML("a", "https://y.example/", ""), "calendar.caldav[1].name: \"a\" is used twice"},
+		{davTOML("a", "https://x.example/", "busy = false\n"), "calendar.caldav[0].busy"},
+		{"[[calendar.caldav]]\nname = \"a\"\nurl = \"https://x.example/\"\nusername = \"u\"\n", "calendar.caldav[0].password_file: set exactly one"},
+		{"[[calendar.caldav]]\nname = \"a\"\nurl = \"https://x.example/\"\npassword_env = \"P\"\n", "calendar.caldav[0].username: must not be empty"},
+		{"[[calendar.caldav]]\nname = \"a\"\nurl = \"https://x.example/\"\nusername = \"u\"\npassword = \"p\"\n", "unknown key"},
 	}
 	for _, tt := range tests {
 		_, err := loadCalendar(t, tt.body)
 		if err == nil || !strings.Contains(err.Error(), tt.want) {
 			t.Errorf("%q: err = %v, want %q", tt.body, err, tt.want)
 		}
+	}
+}
+
+func davTOML(name, url, extra string) string {
+	return "[[calendar.caldav]]\nname = \"" + name + "\"\nurl = \"" + url + "\"\nusername = \"u\"\npassword_file = \"secrets/p\"\n" + extra
+}
+
+func TestCalDAVConfig(t *testing.T) {
+	c, err := loadCalendar(t, davTOML("icloud", "https://caldav.icloud.com/123/calendars/home", "")+
+		davTOML("lan", "http://192.168.1.10:5232/user/cal/", "busy = false\nwrite = true\n")+
+		davTOML("local", "http://localhost:5232/cal/", ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cal := c.Calendar
+	if got := cal.Sources(); !reflect.DeepEqual(got, []string{"caldav:icloud", "caldav:local"}) {
+		t.Errorf("Sources = %v (a write-only calendar is no busy source)", got)
+	}
+	if cal.CalDAV[0].URL != "https://caldav.icloud.com/123/calendars/home/" || !cal.CalDAV[0].Busy || cal.CalDAV[0].Write {
+		t.Errorf("icloud = %+v (trailing slash, busy by default, no write)", cal.CalDAV[0])
+	}
+	if w := cal.CalDAVWriter(); w == nil || w.Name != "lan" || !cal.WritesBack() || !cal.Configured() {
+		t.Errorf("writer = %+v", w)
+	}
+	o := cal.Origins()
+	if !strings.HasPrefix(o["caldav:icloud"], "sha256:") || strings.Contains(o["caldav:icloud"], "icloud") {
+		t.Errorf("origin = %q", o["caldav:icloud"])
 	}
 }

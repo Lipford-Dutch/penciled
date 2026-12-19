@@ -27,6 +27,7 @@ type Syncer struct {
 	Store     *store.Store
 	Endpoints Endpoints
 	Feeds     *http.Client         // ICS feeds; nil means NewFeedClient(30s)
+	CalDAV    *http.Client         // CalDAV calendars; nil means NewCalDAVHTTPClient(30s)
 	Now       func() time.Time     // nil means time.Now
 	Logf      func(string, ...any) // nil means log.Printf
 	After     func(time.Duration) <-chan time.Time
@@ -109,7 +110,7 @@ func (s *Syncer) syncOnce(ctx context.Context) error {
 		return err
 	}
 	sources := cfg.Calendar.Sources()
-	if len(sources) == 0 && cfg.Calendar.Google == nil {
+	if !cfg.Calendar.Configured() {
 		return nil
 	}
 	recordAllError := func(err error) error {
@@ -162,6 +163,22 @@ func (s *Syncer) syncOnce(ctx context.Context) error {
 			return ivs, orig, err
 		}))
 	}
+	for i := range cfg.Calendar.CalDAV {
+		d := &cfg.Calendar.CalDAV[i]
+		if !d.Busy {
+			continue
+		}
+		name := "caldav:" + d.Name
+		orig := origins[name]
+		errs = append(errs, s.syncSource(ctx, name, now, to, orig, func() ([]slots.Interval, string, error) {
+			c, err := OpenCalDAV(s.DataDir, d, s.CalDAV)
+			if err != nil {
+				return nil, orig, err
+			}
+			ivs, err := c.busy(ctx, loc, from, to, ownUID(own))
+			return ivs, orig, err
+		}))
+	}
 	if g := cfg.Calendar.Google; g != nil {
 		client, gerr := OpenGoogle(s.DataDir, g, s.Endpoints)
 		for _, id := range g.Busy {
@@ -187,7 +204,10 @@ func (s *Syncer) syncOnce(ctx context.Context) error {
 				return ivs, realID, err
 			}))
 		}
-		if n, err := NewWriter(s.DataDir, s.Store, s.Endpoints).Retry(ctx); err != nil {
+	}
+	if cfg.Calendar.Google != nil || cfg.Calendar.WritesBack() {
+		w := &Writer{DataDir: s.DataDir, Store: s.Store, Endpoints: s.Endpoints, CalDAVHTTP: s.CalDAV, Now: s.Now}
+		if n, err := w.Retry(ctx); err != nil {
 			errs = append(errs, fmt.Errorf("calendar write-back: %d booking(s) waiting: %w", n, err))
 		}
 	}
@@ -229,10 +249,10 @@ func syncWindow(now time.Time, types []*config.EventType) (time.Time, time.Time)
 }
 
 // ownEventIDs lists the calendar event ids and emailed invite UIDs penciled
-// chose for its bookings, so neither Google write-back nor accepted .ics
-// invites read back as external busy time.
+// chose for its bookings, so neither Google or CalDAV write-back nor
+// accepted .ics invites read back as external busy time.
 func (s *Syncer) ownEventIDs(ctx context.Context) (map[string]bool, error) {
-	events, err := s.Store.CalendarEvents(ctx, providerGoogle, "")
+	events, err := s.Store.CalendarEvents(ctx, "", "")
 	if err != nil {
 		return nil, err
 	}

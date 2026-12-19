@@ -122,9 +122,10 @@ rejected by `penciled check`, `penciled serve`, and the web admin. To upgrade:
 
 ### `[calendar]` (optional)
 
-Busy time is read from ICS feeds and Google Calendar and cached in the
-database. A slot that overlaps busy time is not offered. Bookings can be
-written to a Google calendar.
+Busy time is read from ICS feeds, CalDAV calendars (Apple iCloud, Fastmail,
+Nextcloud ...) and Google Calendar and cached in the database. A slot that
+overlaps busy time is not offered. Bookings can be written to a Google
+calendar and to one CalDAV calendar.
 
 ```toml
 [calendar]
@@ -138,6 +139,14 @@ url = "https://calendar.example.com/private/abc123/basic.ics"
 name = "hey"
 url = "webcal://app.hey.com/calendar/feed/xyz.ics"
 
+[[calendar.caldav]]
+name = "icloud"
+url = "https://p42-caldav.icloud.com/1234567890/calendars/home/"
+username = "you@icloud.com"
+password_file = "secrets/caldav_icloud_password"
+busy = true
+write = false
+
 [calendar.google]
 client_id = "1234-abc.apps.googleusercontent.com"
 client_secret_file = "secrets/google_client_secret"
@@ -150,6 +159,12 @@ write = "primary"
 | `calendar.refresh` | no | `"15m"` | How often `serve` reads every calendar again. A Go duration of at least `"1m"`. |
 | `calendar.ics[].name` | yes | — | A short unique name for the feed, matching `[a-z0-9][a-z0-9-]*`. The source is shown as `ics:<name>`. |
 | `calendar.ics[].url` | yes | — | The feed address: `http`, `https`, or `webcal` (read as `https`). A private feed address is a secret: penciled never repeats it in errors. |
+| `calendar.caldav[].name` | yes | — | A short unique name, matching `[a-z0-9][a-z0-9-]*`. The source is shown as `caldav:<name>`. |
+| `calendar.caldav[].url` | yes | — | The address of one calendar collection. `https`, or `http` only for `localhost` or a loopback or private IP address. A trailing `/` is added. See [caldav.md](caldav.md) for finding it. |
+| `calendar.caldav[].username` | yes | — | The sign-in name; for iCloud, your Apple Account email. |
+| `calendar.caldav[].password_file` / `password_env` | one | — | The password (for iCloud an app-specific password), as a [secret reference](#secrets). |
+| `calendar.caldav[].busy` | no | `true` | Read the calendar's events as busy time. |
+| `calendar.caldav[].write` | no | `false` | Write confirmed bookings to this calendar. At most one CalDAV calendar may set it. A calendar must set `busy`, `write` or both. |
 | `calendar.google.client_id` | yes | — | The client ID of your own OAuth client. See [google-calendar.md](google-calendar.md). |
 | `calendar.google.client_secret_file` / `client_secret_env` | one | — | The client secret, as a [secret reference](#secrets). |
 | `calendar.google.busy` | no | `["primary"]` | Ids of the calendars whose events are busy time. `[]` reads none. Each is shown as `google:<id>`. |
@@ -167,14 +182,17 @@ How busy time is read:
 - Events marked cancelled (`STATUS:CANCELLED`, Google `cancelled`), free
   (`TRANSP:TRANSPARENT`, Google *Free*) or declined by you (Google) are not busy.
 - penciled's own booking events are never busy time, whether read through the
-  Google API or through the calendar's ICS address. Otherwise a window that
+  Google API, over CalDAV, or through the calendar's ICS address. Otherwise a window that
   takes two jobs would close after its first booking.
 - A feed is read with a 30 second timeout, at most 5 redirects and at most
-  10 MB.
+  10 MB. A CalDAV calendar is read with one `REPORT` (`calendar-query` for
+  events in the window), a 30 second timeout, at most 5 redirects that stay on
+  `https` and at most 20 MB.
 - A feed is known by its name and its address together. Change a feed's
   `url`, or remove a feed and add another under the same name, and it counts
   as never read until the new address has been read once: what the old
-  address said is dropped.
+  address said is dropped. The same holds for a CalDAV calendar's `url` and
+  `username`.
 
 When a calendar can't be read, penciled keeps the busy time it last read and
 records the error. **It never opens times because a calendar failed.** A
@@ -232,7 +250,7 @@ A code is letters and digits only, at most 12 after that.
 
 ### Secrets
 
-Settings that need a secret (a mail password, an OAuth client secret) never hold
+Settings that need a secret (a mail or CalDAV password, an OAuth client secret) never hold
 the value itself. They take a key pair, and exactly one of the two must be set:
 
 | Key | Meaning |
@@ -435,7 +453,7 @@ Bookings are not settings: they live in `<data>/penciled.db` (SQLite, with
 `penciled.db-wal` and `penciled.db-shm` beside it while in use). It is created on
 first use; deleting it removes every booking and the next command starts empty.
 The database also caches calendar busy time, records which calendar event
-belongs to which booking, keeps a visit's address with the zone its postal
+belongs to which booking (and the retry state of a calendar write that failed), keeps a visit's address with the zone its postal
 code was in when it was booked (moving the booking keeps both), the answers to
 an event type's questions, and the queue of reminder emails. After deleting it, run `penciled sync` before
 bookings are taken again.

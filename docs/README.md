@@ -13,6 +13,7 @@ For owners:
 | [DESKTOP.md](DESKTOP.md) | The desktop app: local workspace, remote server profiles, and security model |
 | [service-business.md](service-business.md) | Visits, arrival windows, service areas, travel time and the day sheet |
 | [google-calendar.md](google-calendar.md) | Creating your own Google sign-in key and connecting your calendar |
+| [caldav.md](caldav.md) | Connecting Apple iCloud, Fastmail, Nextcloud and other CalDAV calendars |
 | [config.md](config.md) | Every setting in `config.toml` and `types/<slug>.toml`, environment variables and secrets |
 | [api.md](api.md) | The owner's REST API at `/api/v1`: `pen_v1_` tokens and scopes, endpoints, errors |
 | [operations.md](operations.md) | What `serve` does with calendars, `/healthz` and `penciled healthcheck` |
