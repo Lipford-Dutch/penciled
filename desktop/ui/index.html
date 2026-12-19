@@ -3,225 +3,584 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light dark" />
   <title>Penciled</title>
   <style>
+    /* Values from docs/DESIGN.md §4; light by default, dark with the system. */
     :root {
-      --surface-canvas: #0f1113;
-      --surface-raised: #171a1d;
-      --surface-subtle: #1e2226;
-      --line: #2b3137;
-      --ink: #edf0f2;
-      --ink-muted: #9ba4ae;
-      --brand: #5cc8dc;
-      --brand-tint: #133842;
-      --danger: #f97066;
-      --danger-tint: #3b1d1a;
+      --surface-canvas: #f4f6f8;
+      --surface-raised: #ffffff;
+      --surface-subtle: #edf0f3;
+      --line: #d8dde3;
+      --line-strong: #7d8690;
+      --ink: #14181c;
+      --ink-muted: #525b66;
+      --brand: #0c6b7d;
+      --brand-hover: #095867;
+      --on-brand: #ffffff;
+      --brand-tint: #e0f1f4;
+      --danger: #b42318;
+      --danger-tint: #fde6e4;
+      --focus: #0c6b7d;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --surface-canvas: #0f1113;
+        --surface-raised: #171a1d;
+        --surface-subtle: #1e2226;
+        --line: #2b3137;
+        --line-strong: #6c757f;
+        --ink: #edf0f2;
+        --ink-muted: #9ba4ae;
+        --brand: #5cc8dc;
+        --brand-hover: #7ad4e4;
+        --on-brand: #06262d;
+        --brand-tint: #133842;
+        --danger: #f97066;
+        --danger-tint: #3b1d1a;
+        --focus: #5cc8dc;
+      }
     }
 
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
 
-    html,
-    body {
+    html, body {
       height: 100%;
-      width: 100%;
-      background-color: var(--surface-canvas);
+      background: var(--surface-canvas);
       color: var(--ink);
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, "Helvetica Neue", Arial, sans-serif;
+      font-size: 15px;
+      line-height: 22px;
       -webkit-font-smoothing: antialiased;
+    }
+    body {
       display: flex;
       align-items: center;
       justify-content: center;
+      padding: 32px;
       user-select: none;
+      overflow: auto;
     }
 
-    .sheet {
+    .panel {
       width: 100%;
       max-width: 420px;
-      margin: 24px;
-      padding: 36px 32px;
-      background-color: var(--surface-raised);
+      padding: 32px;
+      background: var(--surface-raised);
       border: 1px solid var(--line);
-      border-radius: 12px;
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      text-align: center;
-      gap: 20px;
+      border-radius: 10px;
+      box-shadow: 0 1px 2px rgba(20, 24, 28, 0.04), 0 8px 24px rgba(20, 24, 28, 0.05);
     }
-
-    .logo {
-      display: flex;
-      align-items: center;
-      justify-content: center;
+    @media (prefers-color-scheme: dark) {
+      .panel {
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+      }
     }
+    .panel.wide { max-width: 560px; }
 
-    .logo svg {
-      height: 36px;
-      width: auto;
-    }
-
-    .status-row {
+    .head {
       display: flex;
       align-items: center;
-      gap: 10px;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+    .head svg { display: block; height: 32px; width: auto; }
+    .mark-frame { stroke: var(--brand); }
+    .mark-check { stroke: var(--ink); }
+    .wordmark { fill: var(--ink); }
+    .hidden { display: none !important; }
+
+    h1 {
+      font-size: 18px;
+      line-height: 24px;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+      margin-bottom: 4px;
+    }
+    .meta {
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 500;
       color: var(--ink-muted);
-      font-size: 14px;
-      line-height: 1.5;
     }
+    .lede { color: var(--ink-muted); margin-bottom: 20px; }
 
+    .target {
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 500;
+      color: var(--ink-muted);
+      margin-bottom: 8px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      user-select: text;
+    }
+    .status-row { display: flex; align-items: center; gap: 10px; margin-bottom: 24px; }
     .spinner {
       width: 16px;
       height: 16px;
-      border-radius: 50%;
+      flex: 0 0 auto;
       border: 2px solid var(--brand-tint);
       border-top-color: var(--brand);
-      animation: spin 0.85s linear infinite;
-      flex-shrink: 0;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
     }
-
-    @keyframes spin {
-      to {
-        transform: rotate(360deg);
-      }
-    }
-
-    .progress-track {
-      width: 100%;
-      height: 3px;
-      border-radius: 999px;
-      background-color: var(--surface-subtle);
-      overflow: hidden;
-    }
-
-    .progress-bar {
-      width: 38%;
-      height: 100%;
-      border-radius: 999px;
-      background-color: var(--brand);
-      animation: slide 1.4s ease-in-out infinite;
-    }
-
-    @keyframes slide {
-      0% {
-        transform: translateX(-100%);
-      }
-      50% {
-        transform: translateX(130%);
-      }
-      100% {
-        transform: translateX(280%);
-      }
-    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
 
     .error-box {
-      display: none;
-      width: 100%;
-      padding: 14px 16px;
+      margin: 12px 0 24px;
+      padding: 12px 14px;
+      border: 1px solid var(--danger);
       border-radius: 8px;
-      background-color: var(--danger-tint);
-      border: 1px solid rgba(249, 112, 102, 0.35);
+      background: var(--danger-tint);
       color: var(--ink);
-      text-align: left;
+      word-break: break-word;
       user-select: text;
     }
 
-    .error-box.visible {
-      display: block;
-    }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
-    .error-title {
-      color: var(--danger);
+    button {
+      font: inherit;
       font-size: 14px;
+      line-height: 20px;
       font-weight: 600;
-      margin-bottom: 6px;
-    }
-
-    .error-detail {
-      font-size: 13px;
-      line-height: 1.45;
+      padding: 7px 14px;
+      border-radius: 8px;
+      border: 1.5px solid var(--line-strong);
+      background: var(--surface-raised);
       color: var(--ink);
-      word-break: break-word;
+      cursor: pointer;
+    }
+    button:hover:not(:disabled) { background: var(--surface-subtle); }
+    button:focus-visible, input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+    button:disabled { opacity: 0.55; cursor: default; }
+    button.primary { background: var(--brand); border-color: var(--brand); color: var(--on-brand); }
+    button.primary:hover:not(:disabled) { background: var(--brand-hover); border-color: var(--brand-hover); }
+    button.quiet { border-color: transparent; background: transparent; color: var(--ink-muted); }
+    button.quiet:hover:not(:disabled) { background: var(--surface-subtle); color: var(--ink); }
+    button.danger { color: var(--danger); }
+    button.small { font-size: 12px; line-height: 16px; padding: 5px 10px; }
+
+    .hint { margin-top: 20px; }
+    kbd {
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11px;
+      padding: 1px 5px;
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      background: var(--surface-subtle);
     }
 
-    .error-hint {
-      margin-top: 10px;
+    .profiles { list-style: none; border-top: 1px solid var(--line); margin-bottom: 16px; }
+    .profile {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 0;
+      border-bottom: 1px solid var(--line);
+    }
+    .profile-meta { min-width: 0; flex: 1; }
+    .profile-name-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .profile-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .profile-origin {
       font-size: 12px;
+      line-height: 16px;
       color: var(--ink-muted);
-      line-height: 1.4;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      user-select: text;
     }
+    .tag {
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 500;
+      padding: 1px 7px;
+      border-radius: 4px;
+      background: var(--surface-subtle);
+      color: var(--ink-muted);
+    }
+    .tag.active { background: var(--brand-tint); color: var(--brand); }
+    .profile-actions { display: flex; gap: 6px; flex: 0 0 auto; }
 
-    .hidden {
-      display: none !important;
+    form { padding: 16px; margin-bottom: 16px; background: var(--surface-subtle); border-radius: 8px; }
+    .form-title { font-weight: 600; margin-bottom: 12px; }
+    .field { margin-bottom: 12px; }
+    label { display: block; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--ink-muted); margin-bottom: 4px; }
+    input {
+      width: 100%;
+      font: inherit;
+      padding: 7px 10px;
+      border: 1.5px solid var(--line-strong);
+      border-radius: 8px;
+      background: var(--surface-raised);
+      color: var(--ink);
+      user-select: text;
     }
+    .form-error { color: var(--danger); margin-bottom: 12px; }
+    .footnote { margin-top: 8px; }
   </style>
 </head>
 <body>
-  <main class="sheet">
-    <div class="logo">
+  <main id="panel" class="panel">
+    <div class="head">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 155 32" width="155" height="32" role="img" aria-label="penciled">
         <g>
           <mask id="pm5" maskUnits="userSpaceOnUse" x="0" y="0" width="32" height="32">
             <rect width="32" height="32" fill="#fff"/>
             <path d="M11.5 17.5L15.5 21.5L27.5 6.5" fill="none" stroke="#000" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
           </mask>
-          <g mask="url(#pm5)" fill="none" stroke="#5cc8dc" stroke-width="3.5" stroke-linecap="round">
+          <g class="mark-frame" mask="url(#pm5)" fill="none" stroke-width="3.5" stroke-linecap="round">
             <rect x="4.75" y="7.75" width="20.5" height="20.5" rx="5.5"/>
             <path d="M10.5 4.5V10M17 4.5V10"/>
           </g>
-          <path d="M11.5 17.5L15.5 21.5L27.5 6.5" fill="none" stroke="#eceeed" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+          <path class="mark-check" d="M11.5 17.5L15.5 21.5L27.5 6.5" fill="none" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
         </g>
-        <path fill="#eceeed" d="M41.71 30.3V11.22H44.89L45.5 13.28Q45.96 12.48 46.67 11.95Q47.39 11.41 48.24 11.14Q49.1 10.86 49.97 10.86Q51.76 10.86 53.19 11.78Q54.62 12.69 55.44 14.38Q56.27 16.07 56.27 18.43Q56.27 20.78 55.44 22.47Q54.62 24.16 53.19 25.05Q51.76 25.95 49.97 25.95Q49.1 25.95 48.24 25.66Q47.39 25.38 46.67 24.83Q45.96 24.28 45.5 23.5V30.3ZM48.81 22.94Q50.27 22.94 51.27 21.78Q52.27 20.62 52.27 18.43Q52.27 16.26 51.27 15.07Q50.27 13.87 48.81 13.87Q47.34 13.87 46.34 14.95Q45.34 16.02 45.34 18.37Q45.34 20.68 46.34 21.81Q47.34 22.94 48.81 22.94Z M65.5 25.95Q63.2 25.95 61.49 25.01Q59.77 24.07 58.82 22.36Q57.88 20.65 57.88 18.36Q57.88 16.07 58.9 14.39Q59.91 12.71 61.61 11.79Q63.31 10.86 65.37 10.86Q67.12 10.86 68.5 11.52Q69.89 12.17 70.83 13.33Q71.78 14.5 72.22 16.06Q72.66 17.62 72.52 19.41H61.65Q61.8 20.4 62.18 21.07Q62.56 21.73 63.09 22.15Q63.62 22.56 64.22 22.74Q64.83 22.92 65.42 22.92Q66.5 22.92 67.27 22.59Q68.04 22.26 68.47 21.74L71.62 22.84Q70.59 24.36 68.97 25.16Q67.35 25.95 65.5 25.95ZM61.64 16.97H68.91Q68.87 16.02 68.41 15.3Q67.95 14.58 67.2 14.17Q66.44 13.77 65.45 13.77Q64.59 13.77 63.79 14.08Q62.98 14.38 62.42 15.08Q61.86 15.77 61.64 16.97Z M74.77 25.6V11.22H77.98L78.56 13.21Q78.91 12.62 79.53 12.09Q80.15 11.56 81.04 11.21Q81.92 10.86 83.06 10.86Q84.88 10.86 85.94 11.56Q86.99 12.26 87.43 13.57Q87.88 14.88 87.88 16.73V25.6H84.09V17.72Q84.09 16.68 83.94 15.8Q83.8 14.93 83.28 14.4Q82.76 13.87 81.58 13.87Q80.07 13.87 79.32 14.93Q78.56 16 78.56 18.08V25.6Z M97.43 25.95Q95.15 25.95 93.55 24.99Q91.96 24.02 91.11 22.31Q90.27 20.6 90.27 18.37Q90.27 16.14 91.18 14.44Q92.08 12.75 93.72 11.81Q95.35 10.86 97.51 10.86Q98.78 10.86 99.95 11.24Q101.12 11.62 102.1 12.42Q103.07 13.21 103.67 14.47L100.44 15.64Q100.06 14.73 99.31 14.31Q98.56 13.89 97.64 13.89Q96.76 13.89 95.96 14.33Q95.17 14.78 94.68 15.76Q94.19 16.75 94.19 18.38Q94.19 20.02 94.69 21.02Q95.2 22.02 95.98 22.47Q96.76 22.92 97.64 22.92Q98.65 22.92 99.36 22.51Q100.08 22.09 100.48 21.4L103.65 22.55Q102.99 23.74 101.98 24.49Q100.97 25.25 99.8 25.6Q98.63 25.95 97.43 25.95Z M106.82 25.6V14.12H104.54V11.22H110.63V25.6ZM108.51 8.73Q107.54 8.73 106.85 8.03Q106.15 7.34 106.15 6.38Q106.15 5.38 106.85 4.7Q107.54 4.02 108.5 4.02Q109.5 4.02 110.18 4.7Q110.86 5.38 110.86 6.37Q110.86 7.34 110.18 8.03Q109.49 8.73 108.51 8.73Z M118.23 25.6Q116.6 25.6 115.64 25.3Q114.69 25 114.29 24.16Q113.88 23.32 113.88 21.74V5.07H117.67V20.85Q117.67 21.84 118.04 22.15Q118.4 22.46 119.5 22.46H120.66V25.6Z M129.59 25.95Q127.29 25.95 125.58 25.01Q123.86 24.07 122.91 22.36Q121.97 20.65 121.97 18.36Q121.97 16.07 122.99 14.39Q124 12.71 125.7 11.79Q127.4 10.86 129.46 10.86Q131.21 10.86 132.59 11.52Q133.98 12.17 134.92 13.33Q135.87 14.5 136.31 16.06Q136.75 17.62 136.61 19.41H125.74Q125.89 20.4 126.27 21.07Q126.65 21.73 127.18 22.15Q127.71 22.56 128.31 22.74Q128.92 22.92 129.51 22.92Q130.59 22.92 131.36 22.59Q132.13 22.26 132.56 21.74L135.71 22.84Q134.68 24.36 133.06 25.16Q131.44 25.95 129.59 25.95ZM125.73 16.97H133Q132.96 16.02 132.5 15.3Q132.04 14.58 131.29 14.17Q130.53 13.77 129.54 13.77Q128.68 13.77 127.88 14.08Q127.07 14.38 126.51 15.08Q125.95 15.77 125.73 16.97Z M144.33 25.95Q142.55 25.95 141.12 25.03Q139.69 24.12 138.86 22.41Q138.03 20.7 138.03 18.35Q138.03 15.99 138.86 14.32Q139.69 12.65 141.12 11.76Q142.55 10.86 144.33 10.86Q145.68 10.86 146.9 11.49Q148.12 12.11 148.8 13.28V5.07H152.59V20.04Q152.59 21 152.69 22.46Q152.78 23.91 153.09 25.6H149.48L148.9 23.66Q148.04 24.82 146.85 25.39Q145.66 25.95 144.33 25.95ZM145.51 22.94Q146.5 22.94 147.27 22.45Q148.04 21.97 148.5 20.96Q148.96 19.96 148.96 18.41Q148.96 16.08 147.96 14.98Q146.96 13.87 145.51 13.87Q144.03 13.87 143.03 15.03Q142.04 16.18 142.04 18.35Q142.04 20.52 143.03 21.73Q144.03 22.94 145.51 22.94Z"/>
+        <path class="wordmark" d="M41.71 30.3V11.22H44.89L45.5 13.28Q45.96 12.48 46.67 11.95Q47.39 11.41 48.24 11.14Q49.1 10.86 49.97 10.86Q51.76 10.86 53.19 11.78Q54.62 12.69 55.44 14.38Q56.27 16.07 56.27 18.43Q56.27 20.78 55.44 22.47Q54.62 24.16 53.19 25.05Q51.76 25.95 49.97 25.95Q49.1 25.95 48.24 25.66Q47.39 25.38 46.67 24.83Q45.96 24.28 45.5 23.5V30.3ZM48.81 22.94Q50.27 22.94 51.27 21.78Q52.27 20.62 52.27 18.43Q52.27 16.26 51.27 15.07Q50.27 13.87 48.81 13.87Q47.34 13.87 46.34 14.95Q45.34 16.02 45.34 18.37Q45.34 20.68 46.34 21.81Q47.34 22.94 48.81 22.94Z M65.5 25.95Q63.2 25.95 61.49 25.01Q59.77 24.07 58.82 22.36Q57.88 20.65 57.88 18.36Q57.88 16.07 58.9 14.39Q59.91 12.71 61.61 11.79Q63.31 10.86 65.37 10.86Q67.12 10.86 68.5 11.52Q69.89 12.17 70.83 13.33Q71.78 14.5 72.22 16.06Q72.66 17.62 72.52 19.41H61.65Q61.8 20.4 62.18 21.07Q62.56 21.73 63.09 22.15Q63.62 22.56 64.22 22.74Q64.83 22.92 65.42 22.92Q66.5 22.92 67.27 22.59Q68.04 22.26 68.47 21.74L71.62 22.84Q70.59 24.36 68.97 25.16Q67.35 25.95 65.5 25.95ZM61.64 16.97H68.91Q68.87 16.02 68.41 15.3Q67.95 14.58 67.2 14.17Q66.44 13.77 65.45 13.77Q64.59 13.77 63.79 14.08Q62.98 14.38 62.42 15.08Q61.86 15.77 61.64 16.97Z M74.77 25.6V11.22H77.98L78.56 13.21Q78.91 12.62 79.53 12.09Q80.15 11.56 81.04 11.21Q81.92 10.86 83.06 10.86Q84.88 10.86 85.94 11.56Q86.99 12.26 87.43 13.57Q87.88 14.88 87.88 16.73V25.6H84.09V17.72Q84.09 16.68 83.94 15.8Q83.8 14.93 83.28 14.4Q82.76 13.87 81.58 13.87Q80.07 13.87 79.32 14.93Q78.56 16 78.56 18.08V25.6Z M97.43 25.95Q95.15 25.95 93.55 24.99Q91.96 24.02 91.11 22.31Q90.27 20.6 90.27 18.37Q90.27 16.14 91.18 14.44Q92.08 12.75 93.72 11.81Q95.35 10.86 97.51 10.86Q98.78 10.86 99.95 11.24Q101.12 11.62 102.1 12.42Q103.07 13.21 103.67 14.47L100.44 15.64Q100.06 14.73 99.31 14.31Q98.56 13.89 97.64 13.89Q96.76 13.89 95.96 14.33Q95.17 14.78 94.68 15.76Q94.19 16.75 94.19 18.38Q94.19 20.02 94.69 21.02Q95.2 22.02 95.98 22.47Q96.76 22.92 97.64 22.92Q98.65 22.92 99.36 22.51Q100.08 22.09 100.48 21.4L103.65 22.55Q102.99 23.74 101.98 24.49Q100.97 25.25 99.8 25.6Q98.63 25.95 97.43 25.95Z M106.82 25.6V14.12H104.54V11.22H110.63V25.6ZM108.51 8.73Q107.54 8.73 106.85 8.03Q106.15 7.34 106.15 6.38Q106.15 5.38 106.85 4.7Q107.54 4.02 108.5 4.02Q109.5 4.02 110.18 4.7Q110.86 5.38 110.86 6.37Q110.86 7.34 110.18 8.03Q109.49 8.73 108.51 8.73Z M118.23 25.6Q116.6 25.6 115.64 25.3Q114.69 25 114.29 24.16Q113.88 23.32 113.88 21.74V5.07H117.67V20.85Q117.67 21.84 118.04 22.15Q118.4 22.46 119.5 22.46H120.66V25.6Z M129.59 25.95Q127.29 25.95 125.58 25.01Q123.86 24.07 122.91 22.36Q121.97 20.65 121.97 18.36Q121.97 16.07 122.99 14.39Q124 12.71 125.7 11.79Q127.4 10.86 129.46 10.86Q131.21 10.86 132.59 11.52Q133.98 12.17 134.92 13.33Q135.87 14.5 136.31 16.06Q136.75 17.62 136.61 19.41H125.74Q125.89 20.4 126.27 21.07Q126.65 21.73 127.18 22.15Q127.71 22.56 128.31 22.74Q128.92 22.92 129.51 22.92Q130.59 22.92 131.36 22.59Q132.13 22.26 132.56 21.74L135.71 22.84Q134.68 24.36 133.06 25.16Q131.44 25.95 129.59 25.95ZM125.73 16.97H133Q132.96 16.02 132.5 15.3Q132.04 14.58 131.29 14.17Q130.53 13.77 129.54 13.77Q128.68 13.77 127.88 14.08Q127.07 14.38 126.51 15.08Q125.95 15.77 125.73 16.97Z M144.33 25.95Q142.55 25.95 141.12 25.03Q139.69 24.12 138.86 22.41Q138.03 20.7 138.03 18.35Q138.03 15.99 138.86 14.32Q139.69 12.65 141.12 11.76Q142.55 10.86 144.33 10.86Q145.68 10.86 146.9 11.49Q148.12 12.11 148.8 13.28V5.07H152.59V20.04Q152.59 21 152.69 22.46Q152.78 23.91 153.09 25.6H149.48L148.9 23.66Q148.04 24.82 146.85 25.39Q145.66 25.95 144.33 25.95ZM145.51 22.94Q146.5 22.94 147.27 22.45Q148.04 21.97 148.5 20.96Q148.96 19.96 148.96 18.41Q148.96 16.08 147.96 14.98Q146.96 13.87 145.51 13.87Q144.03 13.87 143.03 15.03Q142.04 16.18 142.04 18.35Q142.04 20.52 143.03 21.73Q144.03 22.94 145.51 22.94Z"/>
       </svg>
+      <button id="btn-return" class="quiet small hidden" type="button">Back to workspace</button>
     </div>
 
-    <div id="status-row" class="status-row">
-      <span class="spinner" aria-hidden="true"></span>
-      <span id="status-text">Starting local Penciled server…</span>
-    </div>
+    <!-- Starting or connecting -->
+    <section id="view-connecting" aria-live="polite">
+      <p id="connecting-target" class="target">Local workspace</p>
+      <div class="status-row">
+        <div class="spinner" aria-hidden="true"></div>
+        <span id="status">Starting local Penciled server…</span>
+      </div>
+      <div class="actions">
+        <button id="btn-switcher-from-connecting" class="quiet" type="button">Switch server…</button>
+      </div>
+      <p class="hint meta">Press <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>S</kbd> (<kbd>Cmd</kbd> on a Mac) to switch servers at any time.</p>
+    </section>
 
-    <div id="progress-track" class="progress-track" aria-hidden="true">
-      <div class="progress-bar"></div>
-    </div>
+    <!-- Could not start or reach the server -->
+    <section id="view-error" class="hidden">
+      <p id="error-target" class="target">Local workspace</p>
+      <h1 id="error-heading">Could not start Penciled</h1>
+      <div id="error" class="error-box" role="alert"></div>
+      <div class="actions">
+        <button id="btn-retry" class="primary" type="button">Retry</button>
+        <button id="btn-switcher-from-error" type="button">Switch server…</button>
+        <button id="btn-use-local" class="hidden" type="button">Use local workspace</button>
+      </div>
+    </section>
 
-    <section id="error-box" class="error-box" role="alert">
-      <div class="error-title">Unable to start Penciled</div>
-      <div id="error-detail" class="error-detail"></div>
-      <div class="error-hint">Close and reopen Penciled to try again. Check penciled.log in your app data folder for details.</div>
+    <!-- Switcher -->
+    <section id="view-switcher" class="hidden">
+      <h1>Servers</h1>
+      <p class="lede">Use the local workspace on this computer, or connect to a self-hosted Penciled server.</p>
+
+      <ul id="profiles" class="profiles"></ul>
+
+      <div id="add-row" class="actions">
+        <button id="btn-add" type="button">Add a server</button>
+      </div>
+
+      <form id="remote-form" class="hidden" novalidate>
+        <p id="form-title" class="form-title">Add a server</p>
+        <div class="field">
+          <label for="input-url">Server address</label>
+          <input id="input-url" type="url" placeholder="https://penciled.example.org" autocomplete="off" autocapitalize="off" spellcheck="false" required />
+        </div>
+        <div class="field">
+          <label for="input-name">Name (optional)</label>
+          <input id="input-name" type="text" placeholder="Shop bookings" autocomplete="off" />
+        </div>
+        <p id="form-error" class="form-error hidden" role="alert"></p>
+        <div class="actions">
+          <button id="btn-form-submit" class="primary" type="submit">Save and connect</button>
+          <button id="btn-form-save" type="button">Save</button>
+          <button id="btn-form-cancel" class="quiet" type="button">Cancel</button>
+        </div>
+      </form>
+
+      <p class="footnote meta">
+        Enter the address only, starting with https:// (http:// works for localhost and 127.0.0.1). The app never stores passwords: sign in on the server's own page.
+      </p>
     </section>
   </main>
 
   <script>
-    const statusRow = document.getElementById("status-row");
-    const statusText = document.getElementById("status-text");
-    const progressTrack = document.getElementById("progress-track");
-    const errorBox = document.getElementById("error-box");
-    const errorDetail = document.getElementById("error-detail");
+    (function () {
+      var tauri = window.__TAURI__;
+      var invoke = tauri && tauri.core && typeof tauri.core.invoke === "function" ? tauri.core.invoke : null;
 
-    window.__penciledSetStatus = function (message) {
-      statusText.textContent = String(message || "Starting local Penciled server…");
-    };
+      var state = null;
+      var currentView = "connecting";
+      var editingId = null;
 
-    window.__penciledSetError = function (message) {
-      statusRow.classList.add("hidden");
-      progressTrack.classList.add("hidden");
-      errorDetail.textContent = String(message || "The local server failed to respond.");
-      errorBox.classList.add("visible");
-    };
+      function $(id) { return document.getElementById(id); }
+      var panel = $("panel");
+      var views = { connecting: $("view-connecting"), error: $("view-error"), switcher: $("view-switcher") };
+      var statusEl = $("status");
+      var btnReturn = $("btn-return");
+      var btnUseLocal = $("btn-use-local");
+      var profilesEl = $("profiles");
+      var addRow = $("add-row");
+      var form = $("remote-form");
+      var formTitle = $("form-title");
+      var inputName = $("input-name");
+      var inputUrl = $("input-url");
+      var formError = $("form-error");
+      var btnSubmit = $("btn-form-submit");
+      var btnSave = $("btn-form-save");
 
-    if (window.__TAURI__ && window.__TAURI__.event && window.__TAURI__.event.listen) {
-      window.__TAURI__.event.listen("penciled-status", (event) => {
-        window.__penciledSetStatus(event.payload);
+      function describe(profile) {
+        if (!profile) return "Local workspace";
+        return profile.mode === "remote" && profile.url ? profile.name + " · " + profile.url : profile.name;
+      }
+
+      function setView(view) {
+        currentView = view;
+        Object.keys(views).forEach(function (key) {
+          views[key].classList.toggle("hidden", key !== view);
+        });
+        panel.classList.toggle("wide", view === "switcher");
+        var canReturn = Boolean(view === "switcher" && state && state.active_origin);
+        btnReturn.classList.toggle("hidden", !canReturn);
+        if (canReturn) btnReturn.textContent = "Back to " + state.active_profile.name;
+      }
+
+      function renderConnecting() {
+        if (!state) return;
+        $("connecting-target").textContent = describe(state.active_profile);
+        if (state.status_message) statusEl.textContent = state.status_message;
+      }
+
+      function renderError(msg) {
+        var profile = state && state.active_profile;
+        var remote = Boolean(profile && profile.mode === "remote");
+        $("error-target").textContent = describe(profile);
+        $("error-heading").textContent = remote ? "Could not reach the server" : "Could not start Penciled";
+        $("error").textContent = msg || "Something went wrong. Retry, or switch servers.";
+        btnUseLocal.classList.toggle("hidden", !remote);
+        setView("error");
+      }
+
+      function button(label, className, onClick) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.className = className;
+        b.textContent = label;
+        b.addEventListener("click", onClick);
+        return b;
+      }
+
+      function renderProfiles() {
+        profilesEl.textContent = "";
+        if (!state || !Array.isArray(state.profiles)) return;
+        state.profiles.forEach(function (profile) {
+          var active = profile.id === state.active_profile_id;
+          var li = document.createElement("li");
+          li.className = "profile";
+
+          var meta = document.createElement("div");
+          meta.className = "profile-meta";
+          var row = document.createElement("div");
+          row.className = "profile-name-row";
+          var name = document.createElement("span");
+          name.className = "profile-name";
+          name.textContent = profile.name;
+          row.appendChild(name);
+          if (active) {
+            var tag = document.createElement("span");
+            tag.className = "tag active";
+            tag.textContent = "In use";
+            row.appendChild(tag);
+          }
+          meta.appendChild(row);
+          var origin = document.createElement("div");
+          origin.className = "profile-origin";
+          origin.textContent = profile.mode === "local"
+            ? (state.local_running ? "On this computer · running" : "On this computer")
+            : profile.url || "";
+          meta.appendChild(origin);
+
+          var actions = document.createElement("div");
+          actions.className = "profile-actions";
+          actions.appendChild(button(active ? "Open" : "Connect", active ? "small" : "primary small", function () {
+            connect(profile.id);
+          }));
+          if (profile.mode === "remote") {
+            actions.appendChild(button("Edit", "small", function () { openForm(profile); }));
+            actions.appendChild(button("Remove", "danger small", function () { remove(profile.id); }));
+          }
+
+          li.appendChild(meta);
+          li.appendChild(actions);
+          profilesEl.appendChild(li);
+        });
+      }
+
+      function showFormError(msg) {
+        formError.textContent = msg ? String(msg) : "";
+        formError.classList.toggle("hidden", !msg);
+      }
+
+      function openForm(profile) {
+        editingId = profile ? profile.id : null;
+        formTitle.textContent = profile ? "Edit server" : "Add a server";
+        btnSubmit.textContent = profile ? "Save changes" : "Save and connect";
+        btnSave.classList.toggle("hidden", Boolean(profile));
+        inputUrl.value = profile ? profile.url || "" : "";
+        inputName.value = profile ? profile.name || "" : "";
+        showFormError("");
+        addRow.classList.add("hidden");
+        form.classList.remove("hidden");
+        inputUrl.focus();
+      }
+
+      function closeForm() {
+        editingId = null;
+        showFormError("");
+        form.classList.add("hidden");
+        addRow.classList.remove("hidden");
+      }
+
+      function openSwitcher() {
+        renderProfiles();
+        setView("switcher");
+      }
+
+      async function refresh() {
+        if (!invoke) return;
+        state = await invoke("get_desktop_state");
+        renderConnecting();
+        renderProfiles();
+      }
+
+      async function connect(id) {
+        if (!invoke) return;
+        closeForm();
+        setView("connecting");
+        try {
+          state = await invoke("connect_profile", { id: id });
+          renderConnecting();
+          renderProfiles();
+        } catch (err) {
+          renderError(String(err));
+        }
+      }
+
+      async function retry() {
+        if (!invoke) return;
+        setView("connecting");
+        try {
+          state = await invoke("retry_active");
+          renderConnecting();
+        } catch (err) {
+          renderError(String(err));
+        }
+      }
+
+      async function save(andConnect) {
+        if (!invoke) return;
+        showFormError("");
+        var name = inputName.value.trim();
+        var url = inputUrl.value.trim();
+        try {
+          if (editingId) {
+            state = await invoke("update_remote_profile", { id: editingId, name: name, url: url });
+            closeForm();
+            renderProfiles();
+            setView("switcher");
+            return;
+          }
+          var before = new Set((state ? state.profiles : []).map(function (p) { return p.id; }));
+          state = await invoke("add_remote_profile", { name: name, url: url });
+          closeForm();
+          renderProfiles();
+          if (andConnect) {
+            var created = state.profiles.find(function (p) { return !before.has(p.id); });
+            if (created) await connect(created.id);
+          }
+        } catch (err) {
+          showFormError(err);
+        }
+      }
+
+      async function remove(id) {
+        if (!invoke) return;
+        try {
+          state = await invoke("remove_remote_profile", { id: id });
+          if (editingId === id) closeForm();
+          renderProfiles();
+          setView("switcher");
+        } catch (err) {
+          showFormError(err);
+        }
+      }
+
+      async function returnToActive() {
+        if (!invoke) return;
+        try {
+          await invoke("return_to_active");
+        } catch (err) {
+          renderError(String(err));
+        }
+      }
+
+      // Called from Rust while starting or switching.
+      window.__setStatus = function (msg) {
+        if (state) { state.status_message = msg; state.last_error = null; }
+        statusEl.textContent = msg;
+        if (state) $("connecting-target").textContent = describe(state.active_profile);
+        if (currentView !== "switcher") setView("connecting");
+      };
+      window.__showError = function (msg) {
+        if (state) state.last_error = msg;
+        if (currentView !== "switcher") renderError(msg);
+      };
+
+      $("btn-switcher-from-connecting").addEventListener("click", openSwitcher);
+      $("btn-switcher-from-error").addEventListener("click", openSwitcher);
+      $("btn-retry").addEventListener("click", retry);
+      btnUseLocal.addEventListener("click", function () { connect("local"); });
+      btnReturn.addEventListener("click", returnToActive);
+      $("btn-add").addEventListener("click", function () { openForm(null); });
+      $("btn-form-cancel").addEventListener("click", closeForm);
+      btnSave.addEventListener("click", function () { save(false); });
+      form.addEventListener("submit", function (e) {
+        e.preventDefault();
+        save(!editingId);
       });
-      window.__TAURI__.event.listen("penciled-error", (event) => {
-        window.__penciledSetError(event.payload);
+
+      document.addEventListener("keydown", function (e) {
+        if (e.key !== "Escape") return;
+        if (!form.classList.contains("hidden")) {
+          closeForm();
+        } else if (currentView === "switcher" && state && state.active_origin) {
+          returnToActive();
+        }
       });
-    }
+
+      (async function init() {
+        if (!invoke) {
+          renderError("This page needs the Penciled desktop app.");
+          return;
+        }
+        var view = new URLSearchParams(window.location.search).get("view");
+        try {
+          await refresh();
+        } catch (err) {
+          renderError(String(err));
+          return;
+        }
+        if (view === "switcher") {
+          openSwitcher();
+        } else if (state && state.last_error) {
+          renderError(state.last_error);
+        } else {
+          setView("connecting");
+        }
+      })();
+    })();
   </script>
 </body>
 </html>

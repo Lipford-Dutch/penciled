@@ -10,6 +10,7 @@ For owners:
 |---|---|
 | [install.md](install.md) | Install (download or Docker), first-run setup, event types, service area, calendars, mail, putting it on the internet, backup and restore, updating; then the same by files and commands |
 | [admin.md](admin.md) | The web admin: setup, signing in, passwords, sessions, what each page does |
+| [DESKTOP.md](DESKTOP.md) | The desktop app: local workspace, remote server profiles, and security model |
 | [service-business.md](service-business.md) | Visits, arrival windows, service areas, travel time and the day sheet |
 | [google-calendar.md](google-calendar.md) | Creating your own Google sign-in key and connecting your calendar |
 | [config.md](config.md) | Every setting in `config.toml` and `types/<slug>.toml`, environment variables and secrets |
