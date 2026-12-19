@@ -1,8 +1,6 @@
 package api
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,16 +12,11 @@ import (
 
 	"github.com/Lipford-Dutch/penciled/internal/booking"
 	"github.com/Lipford-Dutch/penciled/internal/config"
+	"github.com/Lipford-Dutch/penciled/internal/ops"
 )
 
 // maxBody caps a request body.
 const maxBody = 64 << 10
-
-// maxSlotDays caps the date range of one slots request.
-const maxSlotDays = 62
-
-// maxIdempotencyKey caps the Idempotency-Key header.
-const maxIdempotencyKey = 255
 
 func rfc3339(t time.Time) string { return t.UTC().Format(time.RFC3339) }
 
@@ -55,10 +48,13 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 	return true
 }
 
-func badField(w http.ResponseWriter, field, detail string) {
-	p := problem(http.StatusUnprocessableEntity, CodeInvalidField, field+": "+detail)
-	p.Field = field
-	writeProblem(w, p)
+// answer writes v as JSON with status, or err as a problem.
+func (h *Handler) answer(w http.ResponseWriter, status int, v any, err error) {
+	if err != nil {
+		writeProblem(w, h.fromError(err))
+		return
+	}
+	writeJSON(w, status, v)
 }
 
 // ---- token
@@ -72,8 +68,8 @@ type tokenJSON struct {
 }
 
 func (h *Handler) getToken(w http.ResponseWriter, r *http.Request) {
-	t := tokenFrom(r)
-	writeJSON(w, http.StatusOK, tokenJSON{ID: t.ID, Name: t.Name, Hint: t.Hint, Scopes: t.Scopes, CreatedAt: rfc3339(t.CreatedAt)})
+	t, err := h.ops.GetToken(r.Context(), callerFrom(r))
+	h.answer(w, http.StatusOK, tokenJSON{ID: t.ID, Name: t.Name, Hint: t.Hint, Scopes: t.Scopes, CreatedAt: rfc3339(t.CreatedAt)}, err)
 }
 
 // ---- event types
@@ -116,36 +112,21 @@ func eventTypeOut(et *config.EventType) eventTypeJSON {
 }
 
 func (h *Handler) listTypes(w http.ResponseWriter, r *http.Request) {
-	_, types, err := config.Load(h.svc.DataDir)
-	if err != nil {
-		writeProblem(w, h.fromError(err))
-		return
-	}
+	types, err := h.ops.ListEventTypes(r.Context(), callerFrom(r))
 	out := make([]eventTypeJSON, len(types))
 	for i, et := range types {
 		out[i] = eventTypeOut(et)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"types": out})
-}
-
-// loadType loads one event type, answering 404 when there is none.
-func (h *Handler) loadType(w http.ResponseWriter, slug string) (*config.EventType, bool) {
-	_, et, err := config.LoadType(h.svc.DataDir, slug)
-	if errors.Is(err, config.ErrNotFound) {
-		writeProblem(w, problem(http.StatusNotFound, CodeNotFound, fmt.Sprintf("no event type %q", slug)))
-		return nil, false
-	}
-	if err != nil {
-		writeProblem(w, h.fromError(err))
-		return nil, false
-	}
-	return et, true
+	h.answer(w, http.StatusOK, map[string]any{"types": out}, err)
 }
 
 func (h *Handler) getType(w http.ResponseWriter, r *http.Request) {
-	if et, ok := h.loadType(w, r.PathValue("slug")); ok {
-		writeJSON(w, http.StatusOK, eventTypeOut(et))
+	et, err := h.ops.GetEventType(r.Context(), callerFrom(r), r.PathValue("slug"))
+	if err != nil {
+		writeProblem(w, h.fromError(err))
+		return
 	}
+	writeJSON(w, http.StatusOK, eventTypeOut(et))
 }
 
 // ---- slots
@@ -171,56 +152,21 @@ type slotsJSON struct {
 // and to to a week after from). For a visit, postal_code checks the service
 // area and makes travel come from the zone table.
 func (h *Handler) listSlots(w http.ResponseWriter, r *http.Request) {
-	et, ok := h.loadType(w, r.PathValue("slug"))
-	if !ok {
-		return
-	}
 	q := r.URL.Query()
-	now := h.now()
-	nl := now.In(et.Location)
-	from := time.Date(nl.Year(), nl.Month(), nl.Day(), 0, 0, 0, 0, time.UTC)
-	if s := q.Get("from"); s != "" {
-		d, err := time.Parse("2006-01-02", s)
-		if err != nil {
-			badField(w, "from", "want a date as YYYY-MM-DD")
-			return
-		}
-		from = d
-	}
-	to := from.AddDate(0, 0, 7)
-	if s := q.Get("to"); s != "" {
-		d, err := time.Parse("2006-01-02", s)
-		if err != nil {
-			badField(w, "to", "want a date as YYYY-MM-DD")
-			return
-		}
-		to = d
-	}
-	if to.Before(from) {
-		badField(w, "to", "is before from")
-		return
-	}
-	if to.Sub(from) > maxSlotDays*24*time.Hour {
-		badField(w, "to", fmt.Sprintf("the range is longer than %d days", maxSlotDays))
-		return
-	}
-	postal := strings.TrimSpace(q.Get("postal_code"))
-	fromUTC := time.Date(from.Year(), from.Month(), from.Day(), 0, 0, 0, 0, et.Location).UTC()
-	toUTC := time.Date(to.Year(), to.Month(), to.Day()+1, 0, 0, 0, 0, et.Location).UTC()
-	open, err := h.svc.OpenFor(r.Context(), et.Slug, postal, fromUTC, toUTC, now)
+	res, err := h.ops.ListSlots(r.Context(), callerFrom(r), ops.SlotsQuery{
+		EventType: r.PathValue("slug"), From: q.Get("from"), To: q.Get("to"), PostalCode: q.Get("postal_code"),
+	})
 	if err != nil {
 		writeProblem(w, h.fromError(err))
 		return
 	}
 	out := slotsJSON{
-		EventType: et.Slug, TimeZone: et.TimeZone,
-		From: from.Format("2006-01-02"), To: to.Format("2006-01-02"),
-		Slots: make([]slotJSON, len(open)),
+		EventType: res.EventType.Slug, TimeZone: res.EventType.TimeZone,
+		From: res.From.Format("2006-01-02"), To: res.To.Format("2006-01-02"),
+		Postal: res.PostalCode,
+		Slots:  make([]slotJSON, len(res.Slots)),
 	}
-	if et.NeedsAddress {
-		out.Postal = postal
-	}
-	for i, s := range open {
+	for i, s := range res.Slots {
 		out.Slots[i] = slotJSON{Start: rfc3339(s.Start), End: rfc3339(s.End), Kind: string(s.Kind), CapacityLeft: s.CapacityLeft}
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -251,7 +197,7 @@ type bookingJSON struct {
 	UpdatedAt  string `json:"updated_at"`
 }
 
-func bookingOut(b booking.Booking) bookingJSON {
+func bookingOut(b ops.Booking) bookingJSON {
 	return bookingJSON{
 		ID: b.ID, EventType: b.EventType, Kind: b.Kind, Status: b.Status,
 		Start: rfc3339(b.Start), End: rfc3339(b.End),
@@ -264,25 +210,12 @@ func bookingOut(b booking.Booking) bookingJSON {
 // listBookings answers upcoming confirmed bookings, or with status=all
 // every booking, past and cancelled included.
 func (h *Handler) listBookings(w http.ResponseWriter, r *http.Request) {
-	f := booking.Filter{EndAfter: h.now()}
-	switch r.URL.Query().Get("status") {
-	case "", "upcoming":
-	case "all":
-		f = booking.Filter{IncludeCancelled: true}
-	default:
-		badField(w, "status", "want upcoming or all")
-		return
-	}
-	list, err := h.svc.List(r.Context(), f)
-	if err != nil {
-		writeProblem(w, h.fromError(err))
-		return
-	}
+	list, err := h.ops.ListBookings(r.Context(), callerFrom(r), r.URL.Query().Get("status"))
 	out := make([]bookingJSON, len(list))
 	for i, b := range list {
 		out[i] = bookingOut(b)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"bookings": out})
+	h.answer(w, http.StatusOK, map[string]any{"bookings": out}, err)
 }
 
 // pathID reads the {id} path value, answering 404 when it is not a
@@ -296,17 +229,20 @@ func pathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	return id, true
 }
 
-func (h *Handler) getBooking(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r)
-	if !ok {
-		return
-	}
-	b, err := h.svc.Get(r.Context(), booking.ByID(id))
+// oneBooking answers a single booking, or err as a problem.
+func (h *Handler) oneBooking(w http.ResponseWriter, status int, b ops.Booking, err error) {
 	if err != nil {
 		writeProblem(w, h.fromError(err))
 		return
 	}
-	writeJSON(w, http.StatusOK, bookingOut(b))
+	writeJSON(w, status, bookingOut(b))
+}
+
+func (h *Handler) getBooking(w http.ResponseWriter, r *http.Request) {
+	if id, ok := pathID(w, r); ok {
+		b, err := h.ops.GetBooking(r.Context(), callerFrom(r), id)
+		h.oneBooking(w, http.StatusOK, b, err)
+	}
 }
 
 type createBookingJSON struct {
@@ -322,63 +258,35 @@ type createBookingJSON struct {
 	PostalCode string `json:"postal_code"`
 }
 
-// idempotencyKey scopes a client's Idempotency-Key to the token that sent
-// it and hashes it, so it can never match another token's key or a key
-// from a public booking form.
-func idempotencyKey(tokenHash, key string) string {
-	if key == "" {
-		return ""
-	}
-	sum := sha256.Sum256([]byte(tokenHash + "\x00" + key))
-	return "api:" + hex.EncodeToString(sum[:])
-}
-
 func (h *Handler) createBooking(w http.ResponseWriter, r *http.Request) {
 	var in createBookingJSON
 	if !decode(w, r, &in) {
 		return
 	}
-	key := strings.TrimSpace(r.Header.Get("Idempotency-Key"))
-	if len(key) > maxIdempotencyKey {
-		badField(w, "Idempotency-Key", fmt.Sprintf("is longer than %d characters", maxIdempotencyKey))
-		return
-	}
-	if strings.TrimSpace(in.EventType) == "" {
-		badField(w, "event_type", "is required")
-		return
-	}
-	start, err := time.Parse(time.RFC3339, in.Start)
-	if err != nil {
-		badField(w, "start", "want an RFC 3339 time, like 2027-03-12T14:00:00Z")
-		return
-	}
-	b, err := h.svc.Book(r.Context(), booking.Request{
-		Type: in.EventType, Start: start, Name: in.Name, Email: in.Email,
+	b, err := h.ops.CreateBooking(r.Context(), callerFrom(r), ops.NewBooking{
+		EventType: in.EventType, Start: in.Start, Name: in.Name, Email: in.Email,
 		TimeZone: in.TimeZone, Note: in.Note, Phone: in.Phone,
 		Street: in.Street, City: in.City, PostalCode: in.PostalCode,
-		IdempotencyKey: idempotencyKey(tokenFrom(r).Hash, key),
-	}, h.now())
-	if err != nil {
-		writeProblem(w, h.fromError(err))
-		return
+		IdempotencyKey: r.Header.Get("Idempotency-Key"),
+	})
+	// Over HTTP the key is the Idempotency-Key header: name it so.
+	var ve *booking.ValidationError
+	if errors.As(err, &ve) && ve.Field == ops.FieldIdempotencyKey {
+		err = &booking.ValidationError{Field: "Idempotency-Key", Msg: ve.Msg}
 	}
-	w.Header().Set("Location", fmt.Sprintf("/api/v1/bookings/%d", b.ID))
-	writeJSON(w, http.StatusCreated, bookingOut(b))
+	if err == nil {
+		w.Header().Set("Location", fmt.Sprintf("/api/v1/bookings/%d", b.ID))
+	}
+	h.oneBooking(w, http.StatusCreated, b, err)
 }
 
 // cancelBooking cancels a booking as the owner. Cancelling a cancelled
 // booking answers it again, so a retry is safe.
 func (h *Handler) cancelBooking(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r)
-	if !ok {
-		return
+	if id, ok := pathID(w, r); ok {
+		b, err := h.ops.CancelBooking(r.Context(), callerFrom(r), id)
+		h.oneBooking(w, http.StatusOK, b, err)
 	}
-	b, err := h.svc.Cancel(r.Context(), booking.ByID(id), h.now())
-	if err != nil && !errors.Is(err, booking.ErrAlreadyCancelled) {
-		writeProblem(w, h.fromError(err))
-		return
-	}
-	writeJSON(w, http.StatusOK, bookingOut(b))
 }
 
 func (h *Handler) rescheduleBooking(w http.ResponseWriter, r *http.Request) {
@@ -392,17 +300,8 @@ func (h *Handler) rescheduleBooking(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
-	start, err := time.Parse(time.RFC3339, in.Start)
-	if err != nil {
-		badField(w, "start", "want an RFC 3339 time, like 2027-03-12T14:00:00Z")
-		return
-	}
-	b, err := h.svc.Reschedule(r.Context(), booking.ByID(id), start, h.now())
-	if err != nil {
-		writeProblem(w, h.fromError(err))
-		return
-	}
-	writeJSON(w, http.StatusOK, bookingOut(b))
+	b, err := h.ops.RescheduleBooking(r.Context(), callerFrom(r), id, in.Start)
+	h.oneBooking(w, http.StatusOK, b, err)
 }
 
 // ---- day sheet
@@ -424,12 +323,7 @@ type dayJobJSON struct {
 // getDay answers the day sheet for date (YYYY-MM-DD in the business's zone;
 // default today).
 func (h *Handler) getDay(w http.ResponseWriter, r *http.Request) {
-	date := r.URL.Query().Get("date")
-	if _, err := time.Parse("2006-01-02", date); date != "" && err != nil {
-		badField(w, "date", "want a date as YYYY-MM-DD")
-		return
-	}
-	sheet, err := h.svc.Day(r.Context(), date, h.now())
+	sheet, err := h.ops.GetDaySheet(r.Context(), callerFrom(r), r.URL.Query().Get("date"))
 	if err != nil {
 		writeProblem(w, h.fromError(err))
 		return

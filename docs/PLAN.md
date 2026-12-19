@@ -109,7 +109,8 @@ internal/calendar/   ICS feed reader, Google Calendar client
 internal/mail/       SMTP sending, .ics generation
 internal/web/        HTTP handlers and templates for the public pages
 internal/admin/      the owner's pages; edits go through internal/config to the files
-internal/api/        the owner's REST API at /api/v1: pen_v1_ bearer tokens, scopes, problem+json
+internal/ops/        the owner's operation contract over internal/booking: tokens, scopes, operations
+internal/api/        the owner's REST API at /api/v1: the HTTP edge of internal/ops, problem+json
 testdata/data/       fixture data folder: config.toml and types/*.toml
 testdata/golden/     expected --json output of read commands
 ```
@@ -128,6 +129,12 @@ Rules:
   writes. External busy time comes from `BusySource`s and side effects (calendar
   write-back, mail) from `Notifier`s run after commit, whose errors are logged and
   never undo a booking. Both are registered in `cmd/penciled/wire.go`.
+- `internal/ops` is the one contract for token holders: each operation (`ops.Op`,
+  named by its OpenAPI `operationId`) checks its scope against the `Caller`,
+  validates input and calls `internal/booking`; what it returns has no visitor
+  token, invite UID or token hash. It never imports `net/http`. Transports
+  (`internal/api` now; MCP and the remote CLI next) keep only how a token is
+  carried, status codes, headers and wire shapes.
 - `internal/calendar` reads busy time from ICS feeds and Google (`Syncer`)
   into the store; its `BusySource` reads only that cache, so slot lookups never
   wait on the network. A source that has never synced makes `Busy` return an

@@ -104,9 +104,12 @@ docker build -t penciled . && docker run --rm penciled version
   feed whose URL changed (or that was removed and re-added under the same
   name) has never synced: `calendar_sources.origin` records what was read.
 - `/api/v1` (`internal/api`) authenticates only by `Authorization: Bearer pen_v1_...`,
-  never cookies, and never returns a booking's cancel or reschedule token. A
-  new route goes in `Handler.table()` and in `internal/api/openapi.json` with
-  its `x-penciled-scope`; a test fails when they differ.
+  never cookies, and never returns a booking's cancel or reschedule token. Its
+  rules live in `internal/ops` (scopes, validation, idempotency, the
+  secret-free `ops.Booking`); `internal/api` is only the HTTP edge. A new
+  operation is an `ops.Op` in `ops.All()`, a route in `Handler.table()` and an
+  entry in `internal/api/openapi.json` with that `operationId` and
+  `x-penciled-scope`; tests fail when they differ.
 - Google shows an event description as HTML: escape anything a visitor typed
   before it goes there (`internal/calendar/writer.go`).
 - Tests never contact Google or a real feed: `internal/testutil/fakeics` and

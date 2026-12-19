@@ -6,7 +6,10 @@
 // links: this package ignores cookies, and never returns a booking's cancel
 // or reschedule token.
 //
-// Bookings change only through internal/booking, so the API takes the same
-// single transaction as the CLI and the pages. Errors are RFC 9457
+// Every operation runs through internal/ops, the contract shared with MCP and
+// the remote CLI, which changes bookings only through internal/booking, so
+// the API takes the same single transaction as the CLI and the pages. This
+// package keeps only the HTTP edge: the bearer header, routing, JSON bodies,
+// status codes and headers. Errors are RFC 9457
 // application/problem+json with a stable "code" member.
 package api
