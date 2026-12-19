@@ -87,6 +87,7 @@ nav:
   - Install: install.md
   - Using it:
       - The web admin: admin.md
+      - Desktop app: DESKTOP.md
       - Running a service business: service-business.md
       - Google Calendar: google-calendar.md
   - Reference:
