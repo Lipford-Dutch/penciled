@@ -6,11 +6,14 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"text/tabwriter"
 	"time"
 
 	"github.com/Lipford-Dutch/penciled/internal/config"
 	"github.com/Lipford-Dutch/penciled/internal/mail"
+	"github.com/Lipford-Dutch/penciled/internal/store"
 )
 
 type jsonEventType struct {
@@ -76,6 +79,15 @@ func cmdCheck(gf globalFlags, args []string, stdout, stderr io.Writer) int {
 		return exitError
 	}
 	mailOK := checkMail(dir, cfg, stdout, stderr)
+	if _, serr := os.Stat(filepath.Join(dir, store.FileName)); serr == nil {
+		ctx := context.Background()
+		if st, oerr := store.Open(ctx, dir); oerr == nil {
+			defer st.Close()
+			if inst, _, rerr := reconcileOutbound(ctx, dir, st, now); rerr == nil && inst.OutboundPaused {
+				fmt.Fprintf(stdout, "outbound: paused (%s); run 'penciled outbound resume' to re-enable\n", inst.OutboundPausedReason)
+			}
+		}
+	}
 	if !calendarsOK {
 		fmt.Fprintln(stderr, "penciled: check: calendar problems (see above)")
 	}

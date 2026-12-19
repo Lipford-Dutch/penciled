@@ -22,7 +22,9 @@ const (
 const usage = `usage: penciled <command> [flags]
 
 commands:
-  serve [--addr <host:port>]  run the web server and calendar sync
+  serve [--addr <host:port>] [--restore]
+                              run the web server and calendar sync (--restore
+                              pauses outbound calendar writes and emails)
   init <dir>                  create a data folder with a sample config and event type
   types [--json]              list event types
   slots <type> [--from --to] [--postal <code>] [--json]
@@ -46,6 +48,10 @@ commands:
                               make an API token for /api/v1 (shown once; default scope read)
   tokens list [--json]        list API tokens (never the tokens themselves)
   tokens revoke <id> [--json] revoke an API token at once
+  outbound status [--json]    show instance identity and outbound pause state
+  outbound pause [--reason <t>] [--json]
+                              pause outbound calendar writes and emails
+  outbound resume [--json]    resume outbound delivery for the current base_url
   check                       validate config, event types, calendar and SMTP settings
   healthcheck [--url <url>]   GET /healthz of the running server; exit 0 when it answers 200
   version                     print the version
@@ -128,6 +134,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return cmdAdmin(gf, rest, stdout, stderr)
 	case cmd == "tokens":
 		return cmdTokens(gf, rest, stdout, stderr)
+	case cmd == "outbound":
+		return cmdOutbound(gf, rest, stdout, stderr)
 	case cmd == "healthcheck":
 		return cmdHealthcheck(gf, rest, stdout, stderr)
 	case planned[cmd]:

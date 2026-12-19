@@ -382,12 +382,14 @@ func (h *Handler) renderAuthError(w http.ResponseWriter, status int, heading, me
 
 // shellData holds common fields for all authenticated admin pages.
 type shellData struct {
-	Title        string
-	BusinessName string
-	Section      string // "dashboard", "day", "bookings", "types", "calendars", "settings"
-	CSRFToken    string
-	Flash        string
-	Error        string
+	Title          string
+	BusinessName   string
+	Section        string // "dashboard", "day", "bookings", "types", "calendars", "settings"
+	CSRFToken      string
+	Flash          string
+	Error          string
+	OutboundPaused bool
+	OutboundReason string
 }
 
 func (h *Handler) newShell(r *http.Request, title, section string) shellData {
@@ -395,10 +397,17 @@ func (h *Handler) newShell(r *http.Request, title, section string) shellData {
 	if cfg, err := config.LoadConfig(h.svc.DataDir); err == nil && cfg.Business.Name != "" {
 		biz = cfg.Business.Name
 	}
-	return shellData{
+	sh := shellData{
 		Title:        title + " — " + biz,
 		BusinessName: biz,
 		Section:      section,
 		CSRFToken:    sessionCSRFToken(sessionFromContext(r.Context())),
 	}
+	if h.svc != nil && h.svc.Store != nil {
+		if inst, err := h.svc.Store.InstanceState(r.Context()); err == nil && inst.OutboundPaused {
+			sh.OutboundPaused = true
+			sh.OutboundReason = inst.OutboundPausedReason
+		}
+	}
+	return sh
 }

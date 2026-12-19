@@ -60,11 +60,18 @@ func cmdSync(gf globalFlags, args []string, stdout, stderr io.Writer) int {
 		return exitError
 	}
 	defer st.Close()
+	if _, _, err := reconcileOutbound(ctx, dir, st, now); err != nil {
+		fmt.Fprintf(stderr, "penciled: sync: %v\n", err)
+		return exitError
+	}
 	s := &calendar.Syncer{DataDir: dir, Store: st, Endpoints: googleEndpoints, Now: func() time.Time { return now }}
 	syncErr := s.SyncOnce(ctx)
 	if _, err := reportCalendars(ctx, cfg, st, now, stdout); err != nil {
 		fmt.Fprintf(stderr, "penciled: sync: %v\n", err)
 		return exitError
+	}
+	if inst, err := st.InstanceState(ctx); err == nil && inst.OutboundPaused {
+		fmt.Fprintf(stdout, "outbound: paused (%s); calendar write-back held\n", inst.OutboundPausedReason)
 	}
 	if syncErr != nil {
 		fmt.Fprintf(stderr, "penciled: sync: %v\n", syncErr)

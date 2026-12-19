@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"time"
 
 	"github.com/Lipford-Dutch/penciled/internal/admin"
 	"github.com/Lipford-Dutch/penciled/internal/api"
@@ -23,6 +24,10 @@ func openService(ctx context.Context, dataDir string, stderr io.Writer) (*bookin
 	dir := config.DataDir(dataDir)
 	st, err := store.Open(ctx, dir)
 	if err != nil {
+		return nil, nil, err
+	}
+	if _, _, err := reconcileOutbound(ctx, dir, st, time.Now().UTC()); err != nil {
+		st.Close()
 		return nil, nil, err
 	}
 	svc := &booking.Service{

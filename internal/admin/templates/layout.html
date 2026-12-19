@@ -31,6 +31,9 @@
     </div>
   </header>
   <main class="admin-main">
+    {{if .OutboundPaused}}
+    <div class="notice notice--attention" role="alert" data-outbound-paused="true">{{iconSm "circle-alert"}}<span><strong>Outbound delivery is paused.</strong> Google Calendar write-backs and outgoing emails are held in the database{{if .OutboundReason}} ({{.OutboundReason}}){{end}}. Verify this instance should send live updates, then run <code>penciled outbound resume</code>.</span></div>
+    {{end}}
     {{if .Flash}}
     <div class="notice notice--confirmed" role="status">{{iconSm "circle-check"}}<span>{{.Flash}}</span></div>
     {{end}}

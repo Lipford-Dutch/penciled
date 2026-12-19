@@ -25,14 +25,16 @@ func cmdServe(gf globalFlags, args []string, stdout, stderr io.Writer) int {
 	fs.StringVar(&gf.dataDir, "data", gf.dataDir, "data folder")
 	fs.StringVar(&gf.now, "now", gf.now, "pin the clock (RFC 3339)")
 	var addrFlag string
+	var restoreFlag bool
 	fs.StringVar(&addrFlag, "addr", "", "listen address (host:port)")
+	fs.BoolVar(&restoreFlag, "restore", false, "pause outbound calendar writes and emails on startup")
 
 	pos, err := parseInterspersed(fs, args)
 	if err != nil {
 		return exitUsage
 	}
 	if len(pos) != 0 {
-		fmt.Fprintln(stderr, "usage: penciled serve [--addr <host:port>]")
+		fmt.Fprintln(stderr, "usage: penciled serve [--addr <host:port>] [--restore]")
 		return exitUsage
 	}
 
@@ -49,7 +51,7 @@ func cmdServe(gf globalFlags, args []string, stdout, stderr io.Writer) int {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	if err := serve(ctx, addrFlag, gf.dataDir, nowFn, stderr, nil); err != nil {
+	if err := serveWithRestore(ctx, addrFlag, gf.dataDir, restoreFlag, nowFn, stderr, nil); err != nil {
 		fmt.Fprintf(stderr, "penciled: serve: %v\n", err)
 		return exitError
 	}
@@ -59,6 +61,10 @@ func cmdServe(gf globalFlags, args []string, stdout, stderr io.Writer) int {
 // serve starts the HTTP server on addrFlag (or [server] addr from config) and
 // shuts down gracefully when ctx is cancelled.
 func serve(ctx context.Context, addrFlag, dataDir string, nowFn func() time.Time, stderr io.Writer, onReady func(addr string)) error {
+	return serveWithRestore(ctx, addrFlag, dataDir, false, nowFn, stderr, onReady)
+}
+
+func serveWithRestore(ctx context.Context, addrFlag, dataDir string, restoreFlag bool, nowFn func() time.Time, stderr io.Writer, onReady func(addr string)) error {
 	dir := config.DataDir(dataDir)
 	if err := ensureStarterConfig(dir, stderr); err != nil {
 		return err
@@ -85,6 +91,14 @@ func serve(ctx context.Context, addrFlag, dataDir string, nowFn func() time.Time
 			return nowFn().UTC()
 		}
 		return time.Now().UTC()
+	}
+	if restoreFlag || envBool(envRestore) {
+		if _, err := svc.Store.PauseOutbound(ctx, "started in restore mode", sweepNow()); err != nil {
+			return err
+		}
+	}
+	if inst, err := svc.Store.InstanceState(ctx); err == nil && inst.OutboundPaused {
+		logf("penciled: outbound delivery is paused (%s); run 'penciled outbound resume' to re-enable", inst.OutboundPausedReason)
 	}
 	_ = svc.Store.DeleteExpiredAdminSessions(ctx, sweepNow())
 	go func() {

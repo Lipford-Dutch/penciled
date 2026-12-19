@@ -72,6 +72,10 @@ func openPath(ctx context.Context, path string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("migrate %s: %w", path, err)
 	}
+	if err := s.ensureInstance(ctx); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("init instance state %s: %w", path, err)
+	}
 	return s, nil
 }
 
