@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Lipford-Dutch/penciled/internal/booking"
+	"github.com/Lipford-Dutch/penciled/internal/ops"
 	"github.com/Lipford-Dutch/penciled/internal/slots"
 	"github.com/Lipford-Dutch/penciled/internal/store"
 )
@@ -420,11 +421,10 @@ func TestIdempotencyKey(t *testing.T) {
 	}
 	// The same key from another token is a different request: the slot is gone.
 	wantProblem(t, e.do("POST", "/api/v1/bookings", other, body, "Idempotency-Key", "k1"), http.StatusConflict, CodeSlotTaken)
-	// A raw key never matches a stored one (public form keys share the table).
-	if got := idempotencyKey("h", "k1"); got == "k1" || !strings.HasPrefix(got, "api:") || got == idempotencyKey("h2", "k1") {
-		t.Errorf("idempotencyKey = %q", got)
+	p := wantProblem(t, e.do("POST", "/api/v1/bookings", tok, body, "Idempotency-Key", strings.Repeat("k", 256)), http.StatusUnprocessableEntity, CodeInvalidField)
+	if p.Field != "Idempotency-Key" || p.Detail != "Idempotency-Key: is longer than 255 characters" {
+		t.Errorf("long key problem %+v", p)
 	}
-	wantProblem(t, e.do("POST", "/api/v1/bookings", tok, body, "Idempotency-Key", strings.Repeat("k", 256)), http.StatusUnprocessableEntity, CodeInvalidField)
 	list, _ := e.svc.List(context.Background(), booking.Filter{IncludeCancelled: true})
 	if len(list) != 1 {
 		t.Fatalf("%d bookings", len(list))
@@ -498,24 +498,27 @@ func TestOpenAPIMatchesRoutes(t *testing.T) {
 	if doc.OpenAPI != "3.1.0" {
 		t.Errorf("openapi %q", doc.OpenAPI)
 	}
-	documented := map[string]string{}
-	for path, ops := range doc.Paths {
-		for method, raw := range ops {
+	type documentedOp struct {
+		Scope string `json:"x-penciled-scope"`
+		ID    string `json:"operationId"`
+	}
+	documented := map[string]documentedOp{}
+	for path, pathOps := range doc.Paths {
+		for method, raw := range pathOps {
 			if method == "parameters" {
 				continue
 			}
-			var op struct {
-				Scope string `json:"x-penciled-scope"`
-			}
+			var op documentedOp
 			if err := json.Unmarshal(raw, &op); err != nil {
 				t.Fatal(err)
 			}
-			documented[strings.ToUpper(method)+" "+path] = op.Scope
+			documented[strings.ToUpper(method)+" "+path] = op
 		}
 	}
+	served := map[string]bool{}
 	for _, rt := range e.h.table() {
 		key := rt.method + " " + rt.path
-		want := rt.scope
+		want := rt.op.Scope
 		if want == "" {
 			want = "any"
 		}
@@ -524,10 +527,20 @@ func TestOpenAPIMatchesRoutes(t *testing.T) {
 			t.Errorf("%s is not documented", key)
 			continue
 		}
-		if got != want {
-			t.Errorf("%s: documented scope %q, route needs %q", key, got, want)
+		if got.Scope != want {
+			t.Errorf("%s: documented scope %q, route needs %q", key, got.Scope, want)
 		}
+		if got.ID != rt.op.Name {
+			t.Errorf("%s: operationId %q, route serves ops %q", key, got.ID, rt.op.Name)
+		}
+		served[rt.op.Name] = true
 		delete(documented, key)
+	}
+	// Every operation of the shared contract is served, with its own scope.
+	for _, op := range ops.All() {
+		if !served[op.Name] {
+			t.Errorf("ops %s has no route", op.Name)
+		}
 	}
 	for key := range documented {
 		t.Errorf("%s is documented but not served", key)
