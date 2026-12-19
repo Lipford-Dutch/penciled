@@ -50,19 +50,53 @@ func mailRetryDelay(attempt int) time.Duration {
 	}
 }
 
-// OnBookedTx enqueues a confirmation mail job inside the booking transaction.
+// OnBookedTx enqueues a confirmation mail job, and the event type's
+// reminders, inside the booking transaction.
 func (n *Notifier) OnBookedTx(ctx context.Context, tx *store.Tx, b booking.Booking) error {
-	return n.enqueueTx(ctx, tx, KindConfirmation, b, nil)
+	if err := n.enqueueTx(ctx, tx, KindConfirmation, b, nil); err != nil {
+		return err
+	}
+	return n.scheduleRemindersTx(ctx, tx, b)
 }
 
-// OnCancelledTx enqueues a cancellation mail job inside the cancel transaction.
+// OnCancelledTx enqueues a cancellation mail job and stops every reminder
+// not yet sent, inside the cancel transaction.
 func (n *Notifier) OnCancelledTx(ctx context.Context, tx *store.Tx, b booking.Booking) error {
+	if _, err := tx.CancelReminders(ctx, b.ID, n.stamp(b)); err != nil {
+		return err
+	}
 	return n.enqueueTx(ctx, tx, KindCancellation, b, nil)
 }
 
-// OnRescheduledTx enqueues a reschedule mail job inside the reschedule transaction.
+// OnRescheduledTx enqueues a reschedule mail job inside the reschedule
+// transaction, stops the reminders for the old time and queues them for the
+// new one.
 func (n *Notifier) OnRescheduledTx(ctx context.Context, tx *store.Tx, old, updated booking.Booking) error {
-	return n.enqueueTx(ctx, tx, KindReschedule, updated, &old)
+	if _, err := tx.CancelReminders(ctx, updated.ID, n.stamp(updated)); err != nil {
+		return err
+	}
+	if err := n.enqueueTx(ctx, tx, KindReschedule, updated, &old); err != nil {
+		return err
+	}
+	return n.scheduleRemindersTx(ctx, tx, updated)
+}
+
+// scheduleRemindersTx queues b's reminders when mail is on and its event
+// type asks for any. Reminders already due are not queued.
+func (n *Notifier) scheduleRemindersTx(ctx context.Context, tx *store.Tx, b booking.Booking) error {
+	cfg, et, err := config.LoadType(n.DataDir, b.EventType)
+	if err != nil || cfg.Mail == nil || len(et.Reminders) == 0 {
+		return nil
+	}
+	return tx.ScheduleReminders(ctx, b.ID, b.Start, et.Reminders, n.stamp(b))
+}
+
+// stamp is the time a change to b happened.
+func (n *Notifier) stamp(b booking.Booking) time.Time {
+	if b.UpdatedAt.IsZero() {
+		return n.now()
+	}
+	return b.UpdatedAt
 }
 
 func (n *Notifier) enqueueTx(ctx context.Context, tx *store.Tx, kind Kind, b booking.Booking, old *booking.Booking) error {

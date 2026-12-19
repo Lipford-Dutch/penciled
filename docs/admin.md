@@ -100,18 +100,19 @@ Every settings page in the web admin reads from and writes directly to
   is off it says so in amber: people can still book, but nobody is emailed,
   and the booking page tells the customer to save the page instead.
 - **Day sheet (`/admin/day`):** today's (or any day's) confirmed jobs in order
-  with arrival windows, phone numbers, addresses, notes and travel times
-  between visits. Tap a number to call, an address to open your maps app or an
+  with arrival windows, phone numbers, addresses, notes, answers to the
+  booking questions and travel times between visits. Tap a number to call, an address to open your maps app or an
   email address to write. **Print** gives a clipboard sheet with checkboxes
   (without JavaScript, use your browser's own print command).
 - **Bookings (`/admin/bookings`):** upcoming and past bookings (paged). Open
-  any booking to see its phone number, address, note, mail log and calendar
-  write-back state, or to reschedule or cancel on the customer's behalf (sending
+  any booking to see its phone number, address, note, answers to the booking
+  questions, mail log, reminder emails (scheduled, sent, skipped or not sent
+  because the booking was cancelled or moved) and calendar write-back state, or to reschedule or cancel on the customer's behalf (sending
   email and updating Google Calendar). Cancelling asks you to confirm first. A
   booking that has passed can only be read.
 - **Event types (`/admin/event-types`):** create, edit, pause and resume exact
-  and arrival-window event types, their descriptions, weekly hours, windows, daily caps and travel
-  buffers.
+  and arrival-window event types, their descriptions, weekly hours, windows, daily caps, travel
+  buffers, reminder emails and booking questions (see below).
 - **Calendars (`/admin/calendars`):** add or remove ICS feeds, enter Google
   OAuth credentials, connect or disconnect Google Calendar through the web
   redirect flow (`/admin/calendars/google/callback`), choose busy and write
@@ -125,6 +126,26 @@ Every settings page in the web admin reads from and writes directly to
   internet address, per email address and reschedules per booking), and the
   owner password.
 
+## Reminder emails and booking questions
+
+Both are set per event type on its edit page.
+
+- **Reminder emails:** enter up to 3 times before the booking, separated by
+  commas, such as `24h, 2h` (from `15m` to `168h`). Leave it blank for none.
+  Reminders go to the customer only, while mail is on, and only for the time
+  the booking still has: cancelling stops them and rescheduling moves them.
+  While outbound delivery is paused they wait, and a booking that has started
+  by the time you resume gets none. A change applies to bookings made or moved
+  afterwards. See [Reminder emails](config.md#reminder-emails).
+- **Questions on the booking form:** up to 5 rows. Give each a question, an
+  answer type (short text, choice from a list, or a yes-or-no checkbox) and,
+  for a choice, 2 to 10 options one per line. **Required** means a text or
+  choice must be answered and a checkbox must be ticked. Clear a question to
+  remove it. A new question's key is made from its wording and kept when you
+  reword it, so earlier answers stay matched. Questions are asked on your
+  public booking page and on **New booking**. See
+  [`[[question]]`](config.md#question-optional).
+
 ## Book for a customer
 
 Choose **New booking** on Bookings or the day sheet. The day sheet carries
@@ -132,7 +153,8 @@ over the date you are viewing. Select an event type and date, enter the
 postal code for a visit, then choose **Find times**. Times use the business
 time zone. The usual minimum notice applies.
 
-Pick a time, enter the customer's name and email, and add a note if needed.
+Pick a time, enter the customer's name and email, answer the event type's
+questions, and add a note if needed.
 Visits also require a phone number, street and city. To change a postal code,
 find times again so the service area and travel time can be checked.
 

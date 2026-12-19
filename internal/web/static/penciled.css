@@ -419,6 +419,24 @@ textarea.input {
   color: var(--ink-muted);
 }
 
+/* A yes-or-no intake question: the box sits beside its label. */
+.field-check {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  font: var(--text-body);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.field-check input[type="checkbox"] {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+  accent-color: var(--brand);
+}
+
 .input--short {
   min-height: 72px;
 }
@@ -1397,6 +1415,29 @@ textarea.input {
   color: var(--ink);
   font: var(--text-sm);
   max-width: 65ch;
+}
+
+/* Answers to the event type's intake questions, label then answer. */
+.job__answers {
+  margin: var(--space-2) 0 0 0;
+  display: grid;
+  gap: var(--space-1);
+  font: var(--text-sm);
+  color: var(--ink);
+}
+
+.job__answers dt {
+  display: inline;
+  color: var(--ink-muted);
+}
+
+.job__answers dt::after {
+  content: ": ";
+}
+
+.job__answers dd {
+  display: inline;
+  margin: 0;
 }
 
 @media (min-width: 640px) {

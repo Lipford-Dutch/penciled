@@ -54,6 +54,20 @@
   </dl>
 </section>
 
+{{if .Booking.Answers}}
+<section class="admin-card">
+  <h2>Answers</h2>
+  <dl class="detail-list">
+    {{range .Booking.Answers}}
+    <div class="detail-row">
+      <dt>{{.Label}}</dt>
+      <dd>{{if eq .Kind "checkbox"}}{{if eq .Value "yes"}}Yes{{else}}No{{end}}{{else}}{{.Value}}{{end}}</dd>
+    </div>
+    {{end}}
+  </dl>
+</section>
+{{end}}
+
 {{if .IsPast}}
 <section class="admin-card">
   <p>This booking has passed, so it can no longer be moved or cancelled.</p>
@@ -140,6 +154,30 @@
   </div>
   {{else}}
   <p class="hint">No mail attempts recorded for this booking.</p>
+  {{end}}
+
+  {{if .Reminders}}
+  <h3>Reminders</h3>
+  <div class="table-wrap">
+    <table class="table table--stack">
+      <thead>
+        <tr>
+          <th>Reminder</th>
+          <th>Due</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range .Reminders}}
+        <tr>
+          <td data-label="Reminder">{{.Lead}}</td>
+          <td data-label="Due">{{.Due}}</td>
+          <td data-label="Status">{{.Status}}{{if .Error}} ({{.Error}}){{end}}</td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
   {{end}}
 </section>
 {{end}}

@@ -37,6 +37,11 @@
         <div><a class="job__link" href="mailto:{{.Email}}">{{iconSm "mail"}}{{.Email}}</a></div>
       </div>
       {{if .Note}}<p class="job__note">{{.Note}}</p>{{end}}
+      {{if .Answers}}
+      <dl class="job__answers">
+        {{range .Answers}}<div><dt>{{.Label}}</dt><dd>{{if eq .Kind "checkbox"}}{{if eq .Value "yes"}}Yes{{else}}No{{end}}{{else}}{{.Value}}{{end}}</dd></div>{{end}}
+      </dl>
+      {{end}}
     </div>
   </li>
   {{end}}

@@ -17,19 +17,30 @@ import (
 )
 
 type jsonEventType struct {
-	Slug                 string `json:"slug"`
-	Name                 string `json:"name"`
-	Description          string `json:"description,omitempty"`
-	Kind                 string `json:"kind"`
-	LengthMinutes        int    `json:"length_minutes"`
-	StepMinutes          int    `json:"step_minutes,omitempty"`
-	BufferBeforeMinutes  int    `json:"buffer_before_minutes"`
-	BufferAfterMinutes   int    `json:"buffer_after_minutes"`
-	MinimumNoticeMinutes int    `json:"minimum_notice_minutes"`
-	HowFarAheadDays      int    `json:"how_far_ahead_days"`
-	DailyCap             int    `json:"daily_cap"`
-	TimeZone             string `json:"time_zone"`
-	Enabled              bool   `json:"enabled"`
+	Slug                 string         `json:"slug"`
+	Name                 string         `json:"name"`
+	Description          string         `json:"description,omitempty"`
+	Kind                 string         `json:"kind"`
+	LengthMinutes        int            `json:"length_minutes"`
+	StepMinutes          int            `json:"step_minutes,omitempty"`
+	BufferBeforeMinutes  int            `json:"buffer_before_minutes"`
+	BufferAfterMinutes   int            `json:"buffer_after_minutes"`
+	MinimumNoticeMinutes int            `json:"minimum_notice_minutes"`
+	HowFarAheadDays      int            `json:"how_far_ahead_days"`
+	DailyCap             int            `json:"daily_cap"`
+	TimeZone             string         `json:"time_zone"`
+	Enabled              bool           `json:"enabled"`
+	ReminderMinutes      []int          `json:"reminder_minutes,omitempty"`
+	Questions            []jsonQuestion `json:"questions,omitempty"`
+}
+
+// jsonQuestion is one intake question in types --json output.
+type jsonQuestion struct {
+	ID       string   `json:"id"`
+	Label    string   `json:"label"`
+	Kind     string   `json:"kind"`
+	Required bool     `json:"required"`
+	Options  []string `json:"options,omitempty"`
 }
 
 func cmdInit(args []string, stdout, stderr io.Writer) int {
@@ -136,6 +147,12 @@ func cmdTypes(gf globalFlags, args []string, stdout, stderr io.Writer) int {
 				DailyCap:             et.DailyCap,
 				TimeZone:             et.TimeZone,
 				Enabled:              et.Enabled,
+			}
+			for _, d := range et.Reminders {
+				out[i].ReminderMinutes = append(out[i].ReminderMinutes, int(d/time.Minute))
+			}
+			for _, q := range et.Questions {
+				out[i].Questions = append(out[i].Questions, jsonQuestion{ID: q.ID, Label: q.Label, Kind: q.Kind, Required: q.Required, Options: q.Options})
 			}
 		}
 		return writeJSON(stdout, stderr, out)

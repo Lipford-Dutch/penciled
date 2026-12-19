@@ -38,6 +38,23 @@
     <label class="field">Postal code<input class="input" name="postal_code" value="{{.Postal}}" readonly></label>
     {{end}}
   </div>
+  {{if .Questions}}
+  <div class="field-grid">
+    {{range .Questions}}
+    {{if eq .Kind "checkbox"}}
+    <label class="checkbox-row"><input type="checkbox" name="{{.Name}}" value="yes"{{if .Checked}} checked{{end}}{{if .Required}} required{{end}}> <span>{{.Label}}</span></label>
+    {{else if eq .Kind "choice"}}
+    {{$v := .Value}}
+    <label class="field">{{.Label}}{{if not .Required}} (optional){{end}}<select class="input" name="{{.Name}}"{{if .Required}} required{{end}}>
+      <option value="">Choose one</option>
+      {{range .Options}}<option value="{{.}}"{{if eq . $v}} selected{{end}}>{{.}}</option>{{end}}
+    </select></label>
+    {{else}}
+    <label class="field">{{.Label}}{{if not .Required}} (optional){{end}}<input class="input" name="{{.Name}}" maxlength="500" value="{{.Value}}"{{if .Required}} required{{end}}></label>
+    {{end}}
+    {{end}}
+  </div>
+  {{end}}
   <label class="field">Notes (optional)<textarea class="input" name="note">{{.Form.Get "note"}}</textarea></label>
   <div class="actions"><button class="button button--primary" type="submit">Create booking</button></div>
 </form>

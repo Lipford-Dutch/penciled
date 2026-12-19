@@ -51,6 +51,19 @@ type Booking struct {
 	City       string
 	PostalCode string
 	Zone       string // service-area zone at booking time; "" when in none
+
+	// Answers to the event type's intake questions, in form order. They
+	// never change after the booking is made.
+	Answers []Answer
+}
+
+// Answer is a customer's answer to one intake question, with the question's
+// label and kind as they were when the booking was made.
+type Answer struct {
+	QuestionID string
+	Label      string
+	Kind       string // "text", "choice" or "checkbox"
+	Value      string // for a checkbox, "yes" or "no"
 }
 
 // HasAddress reports whether the booking is a visit to an address.
@@ -156,8 +169,17 @@ func (tx *Tx) Insert(ctx context.Context, b Booking) (Booking, error) {
 	if err != nil {
 		return Booking{}, err
 	}
-	if b.ID, err = res.LastInsertId(); err != nil || !b.HasAddress() {
+	if b.ID, err = res.LastInsertId(); err != nil {
 		return b, err
+	}
+	for i, a := range b.Answers {
+		if _, err := tx.q.ExecContext(ctx, `INSERT INTO booking_answers (booking_id, position, question_id, label, kind, answer)
+			VALUES (?, ?, ?, ?, ?, ?)`, b.ID, i, a.QuestionID, a.Label, a.Kind, a.Value); err != nil {
+			return b, err
+		}
+	}
+	if !b.HasAddress() {
+		return b, nil
 	}
 	_, err = tx.q.ExecContext(ctx, `INSERT INTO booking_addresses (booking_id, street, city, postal_code, zone)
 		VALUES (?, ?, ?, ?, ?)`, b.ID, b.Street, b.City, b.PostalCode, b.Zone)
@@ -283,5 +305,51 @@ func queryBookings(ctx context.Context, q querier, query string, args ...any) ([
 		}
 		out = append(out, b)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	return out, loadAnswers(ctx, q, out)
+}
+
+// answerChunk bounds the ids in one IN (...) list.
+const answerChunk = 500
+
+// loadAnswers fills in the answers of every booking in list.
+func loadAnswers(ctx context.Context, q querier, list []Booking) error {
+	index := make(map[int64]int, len(list))
+	for i, b := range list {
+		index[b.ID] = i
+	}
+	for lo := 0; lo < len(list); lo += answerChunk {
+		hi := min(lo+answerChunk, len(list))
+		marks := make([]string, 0, hi-lo)
+		args := make([]any, 0, hi-lo)
+		for _, b := range list[lo:hi] {
+			marks = append(marks, "?")
+			args = append(args, b.ID)
+		}
+		rows, err := q.QueryContext(ctx, `SELECT booking_id, question_id, label, kind, answer FROM booking_answers
+			WHERE booking_id IN (`+strings.Join(marks, ",")+`) ORDER BY booking_id, position`, args...)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var id int64
+			var a Answer
+			if err := rows.Scan(&id, &a.QuestionID, &a.Label, &a.Kind, &a.Value); err != nil {
+				rows.Close()
+				return err
+			}
+			if i, ok := index[id]; ok {
+				list[i].Answers = append(list[i].Answers, a)
+			}
+		}
+		err = rows.Err()
+		rows.Close()
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }

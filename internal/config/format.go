@@ -211,6 +211,9 @@ func FormatEventType(et *EventType, defaultTZ string) []byte {
 	if et.TravelBuffer != 0 {
 		fmt.Fprintf(&b, "travel_buffer = %s\n", tomlString(formatDuration(et.TravelBuffer)))
 	}
+	if len(et.Reminders) > 0 {
+		fmt.Fprintf(&b, "reminders = %s\n", tomlStringSlice(FormatReminders(et.Reminders)))
+	}
 
 	for _, w := range et.Windows {
 		b.WriteString("\n[[windows]]\n")
@@ -223,6 +226,19 @@ func FormatEventType(et *EventType, defaultTZ string) []byte {
 				ds[i] = weekdayKey(wd)
 			}
 			fmt.Fprintf(&b, "days = %s\n", tomlStringSlice(ds))
+		}
+	}
+
+	for _, q := range et.Questions {
+		b.WriteString("\n[[question]]\n")
+		fmt.Fprintf(&b, "id = %s\n", tomlString(q.ID))
+		fmt.Fprintf(&b, "label = %s\n", tomlString(q.Label))
+		fmt.Fprintf(&b, "kind = %s\n", tomlString(q.Kind))
+		if q.Required {
+			b.WriteString("required = true\n")
+		}
+		if len(q.Options) > 0 {
+			fmt.Fprintf(&b, "options = %s\n", tomlStringSlice(q.Options))
 		}
 	}
 

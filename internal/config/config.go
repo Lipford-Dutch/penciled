@@ -120,8 +120,10 @@ type EventType struct {
 	Enabled       bool
 	Hours         [7][]TimeRange // indexed by time.Weekday (Sunday=0..Saturday=6)
 	Windows       []Window
-	NeedsAddress  bool          // a visit to the customer's address
-	TravelBuffer  time.Duration // travel kept around a visit when the zone table has no answer
+	NeedsAddress  bool            // a visit to the customer's address
+	TravelBuffer  time.Duration   // travel kept around a visit when the zone table has no answer
+	Reminders     []time.Duration // reminder email lead times before the start, longest first; at most MaxReminders
+	Questions     []Question      // custom intake questions, in form order; at most MaxQuestions
 }
 
 // FieldError records one validation or parse fault with its file and key.

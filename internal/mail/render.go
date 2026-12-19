@@ -18,6 +18,7 @@ const (
 	KindConfirmation Kind = "confirmation"
 	KindReschedule   Kind = "reschedule"
 	KindCancellation Kind = "cancellation"
+	KindReminder     Kind = "reminder" // sent to the visitor only, a set time before the start
 )
 
 // Role identifies whether the recipient is the visitor or the owner.
@@ -64,6 +65,7 @@ type tmplData struct {
 	Phone         string
 	Address       string
 	Note          string
+	Answers       []booking.Answer // the intake answers; owner mail only
 	CancelURL     string
 	RescheduleURL string
 	IsOwner       bool
@@ -144,6 +146,9 @@ func Render(in RenderInput) (Rendered, error) {
 		IsOwner:      in.Role == RoleOwner,
 		IsCancelled:  in.Kind == KindCancellation,
 	}
+	if in.Role == RoleOwner {
+		d.Answers = in.Booking.Answers
+	}
 
 	var subject string
 	switch in.Kind {
@@ -172,6 +177,18 @@ func Render(in RenderInput) (Rendered, error) {
 			subject = fmt.Sprintf("Booking rescheduled: %s — %s on %s", in.Booking.Name, in.EventName, dateStr)
 			d.Heading = "Booking rescheduled"
 			d.Lead = ownerLead(in, "rescheduled")
+		}
+	case KindReminder:
+		d.StatusWord = "Confirmed"
+		d.StatusColor = "#2a6936"
+		d.StatusColorDk = "#6fcf87"
+		subject = fmt.Sprintf("Reminder: %s on %s", in.EventName, dateStr)
+		d.Heading = "Your booking is coming up"
+		d.Lead = fmt.Sprintf("A reminder of your booking with %s. Nothing to do if the time still suits you.", in.BusinessName)
+		if in.Role == RoleOwner {
+			subject = fmt.Sprintf("Reminder: %s — %s on %s", in.Booking.Name, in.EventName, dateStr)
+			d.Heading = "Booking coming up"
+			d.Lead = fmt.Sprintf("%s (%s) is booked for %s.", in.Booking.Name, in.Booking.Email, in.EventName)
 		}
 	case KindCancellation:
 		d.StatusWord = "Cancelled"
@@ -245,6 +262,12 @@ func renderPlain(d tmplData) string {
 	if d.Note != "" {
 		fmt.Fprintf(&b, "\nNote:\n%s\n", d.Note)
 	}
+	if len(d.Answers) > 0 {
+		b.WriteString("\nAnswers:\n")
+		for _, a := range d.Answers {
+			fmt.Fprintf(&b, "%s: %s\n", a.Label, a.Value)
+		}
+	}
 	if d.RescheduleURL != "" || d.CancelURL != "" {
 		b.WriteString("\nNeed to make a change?\n")
 		if d.RescheduleURL != "" {
@@ -316,6 +339,13 @@ var emailHTMLTmpl = template.Must(template.New("mail").Parse(`<!DOCTYPE html>
     </div>
     {{- if .Note}}
     <div class="note"><span class="label">Note</span><br>{{.Note}}</div>
+    {{- end}}
+    {{- if .Answers}}
+    <div class="details">
+      {{- range .Answers}}
+      <div class="row"><span class="label">{{.Label}}:</span> {{.Value}}</div>
+      {{- end}}
+    </div>
     {{- end}}
     {{- if or .RescheduleURL .CancelURL}}
     <div class="links">

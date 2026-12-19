@@ -791,7 +791,9 @@
           "daily_cap",
           "time_zone",
           "enabled",
-          "needs_address"
+          "needs_address",
+          "questions",
+          "reminder_minutes"
         ],
         "properties": {
           "slug": {
@@ -842,6 +844,22 @@
           "needs_address": {
             "type": "boolean",
             "description": "A visit: booking needs phone and address"
+          },
+          "questions": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+              "$ref": "#/components/schemas/Question"
+            },
+            "description": "Intake questions a booking answers, in form order"
+          },
+          "reminder_minutes": {
+            "type": "array",
+            "maxItems": 3,
+            "items": {
+              "type": "integer"
+            },
+            "description": "Reminder emails go to the customer this many minutes before the start, longest first"
           }
         }
       },
@@ -923,7 +941,8 @@
           "time_zone",
           "note",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "answers"
         ],
         "properties": {
           "id": {
@@ -999,6 +1018,13 @@
           "updated_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "answers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Answer"
+            },
+            "description": "Answers to the event type's intake questions, in form order. Never sent in webhooks"
           }
         }
       },
@@ -1044,6 +1070,14 @@
           },
           "postal_code": {
             "type": "string"
+          },
+          "answers": {
+            "type": "object",
+            "maxProperties": 5,
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Answers keyed by question id (see the event type's questions). Required questions must be answered; text up to 500 characters on one line; a choice must be one of its options; a checkbox is yes or no (empty is no). An unknown id is a validation error on answers.<id>"
           }
         }
       },
@@ -1103,6 +1137,73 @@
             "items": {
               "$ref": "#/components/schemas/DayJob"
             }
+          }
+        }
+      },
+      "Question": {
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "kind",
+          "required"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The key to answer it under in a create's answers"
+          },
+          "label": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "text",
+              "choice",
+              "checkbox"
+            ]
+          },
+          "required": {
+            "type": "boolean",
+            "description": "Text or choice: must be answered. Checkbox: must be yes"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Choice only: the answer must be one of these"
+          }
+        }
+      },
+      "Answer": {
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "kind",
+          "value"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string",
+            "description": "The question as it was asked when the booking was made"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "text",
+              "choice",
+              "checkbox"
+            ]
+          },
+          "value": {
+            "type": "string",
+            "description": "For a checkbox, yes or no"
           }
         }
       }

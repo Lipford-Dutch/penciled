@@ -42,22 +42,24 @@ type rawBusiness struct {
 }
 
 type rawEventType struct {
-	Name          string      `toml:"name"`
-	Description   string      `toml:"description"`
-	Kind          string      `toml:"kind"`
-	Length        string      `toml:"length"`
-	Step          string      `toml:"step"`
-	BufferBefore  string      `toml:"buffer_before"`
-	BufferAfter   string      `toml:"buffer_after"`
-	MinimumNotice string      `toml:"minimum_notice"`
-	HowFarAhead   string      `toml:"how_far_ahead"`
-	DailyCap      int         `toml:"daily_cap"`
-	TimeZone      string      `toml:"time_zone"`
-	Enabled       *bool       `toml:"enabled"`
-	Hours         rawHours    `toml:"hours"`
-	Windows       []rawWindow `toml:"windows"`
-	NeedsAddress  bool        `toml:"needs_address"`
-	TravelBuffer  string      `toml:"travel_buffer"`
+	Name          string        `toml:"name"`
+	Description   string        `toml:"description"`
+	Kind          string        `toml:"kind"`
+	Length        string        `toml:"length"`
+	Step          string        `toml:"step"`
+	BufferBefore  string        `toml:"buffer_before"`
+	BufferAfter   string        `toml:"buffer_after"`
+	MinimumNotice string        `toml:"minimum_notice"`
+	HowFarAhead   string        `toml:"how_far_ahead"`
+	DailyCap      int           `toml:"daily_cap"`
+	TimeZone      string        `toml:"time_zone"`
+	Enabled       *bool         `toml:"enabled"`
+	Hours         rawHours      `toml:"hours"`
+	Windows       []rawWindow   `toml:"windows"`
+	NeedsAddress  bool          `toml:"needs_address"`
+	TravelBuffer  string        `toml:"travel_buffer"`
+	Reminders     []string      `toml:"reminders"`
+	Questions     []rawQuestion `toml:"question"`
 }
 
 type rawHours struct {
@@ -269,6 +271,11 @@ func parseEventTypeBytes(data []byte, rel, slug, defaultTZ string, defaultLoc *t
 		}
 	}
 
+	reminders, remErrs := parseReminders(rel, raw.Reminders)
+	errs = append(errs, remErrs...)
+	questions, qErrs := parseQuestions(rel, raw.Questions)
+	errs = append(errs, qErrs...)
+
 	if len(errs) > 0 {
 		return nil, errs
 	}
@@ -291,5 +298,7 @@ func parseEventTypeBytes(data []byte, rel, slug, defaultTZ string, defaultLoc *t
 		Windows:       windows,
 		NeedsAddress:  raw.NeedsAddress,
 		TravelBuffer:  travelBuf,
+		Reminders:     reminders,
+		Questions:     questions,
 	}, nil
 }

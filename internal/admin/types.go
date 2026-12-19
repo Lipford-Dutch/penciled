@@ -95,6 +95,96 @@ type windowFormRow struct {
 	Days     string
 }
 
+// questionFormRow is one intake question row on the event-type form. The
+// form always shows config.MaxQuestions rows; a row without a label is no
+// question.
+type questionFormRow struct {
+	Index    int
+	ID       string
+	Label    string
+	Kind     string
+	Required bool
+	Options  string // one per line
+}
+
+// questionRows pads qs to config.MaxQuestions rows for the form.
+func questionRows(qs []config.Question) []questionFormRow {
+	rows := make([]questionFormRow, config.MaxQuestions)
+	for i := range rows {
+		rows[i] = questionFormRow{Index: i, Kind: config.QuestionText}
+		if i < len(qs) {
+			q := qs[i]
+			rows[i] = questionFormRow{Index: i, ID: q.ID, Label: q.Label, Kind: q.Kind, Required: q.Required, Options: strings.Join(q.Options, "\n")}
+		}
+	}
+	return rows
+}
+
+// parseQuestionRows reads the question rows of a submitted form.
+func parseQuestionRows(r *http.Request) []questionFormRow {
+	required := map[string]bool{}
+	for _, v := range r.Form["q_required"] {
+		required[v] = true
+	}
+	rows := make([]questionFormRow, config.MaxQuestions)
+	for i := range rows {
+		idx := strconv.Itoa(i)
+		rows[i] = questionFormRow{
+			Index:    i,
+			ID:       strings.TrimSpace(sliceAt(r.Form["q_id"], i)),
+			Label:    strings.Join(strings.Fields(sliceAt(r.Form["q_label"], i)), " "),
+			Kind:     strings.TrimSpace(sliceAt(r.Form["q_kind"], i)),
+			Required: required[idx],
+			Options:  strings.TrimSpace(sliceAt(r.Form["q_options"], i)),
+		}
+		if rows[i].Kind == "" {
+			rows[i].Kind = config.QuestionText
+		}
+	}
+	return rows
+}
+
+// buildQuestions turns the form rows into questions. Rows with no label are
+// dropped; a new question gets an id made from its label.
+func buildQuestions(rows []questionFormRow) ([]config.Question, string) {
+	taken := map[string]bool{}
+	for _, row := range rows {
+		if row.Label != "" && row.ID != "" {
+			taken[row.ID] = true
+		}
+	}
+	var out []config.Question
+	for i, row := range rows {
+		if row.Label == "" {
+			continue
+		}
+		q := config.Question{ID: row.ID, Label: row.Label, Kind: row.Kind, Required: row.Required}
+		if q.ID == "" {
+			q.ID = config.QuestionID(row.Label, taken)
+			taken[q.ID] = true
+		}
+		if !config.ValidQuestionID(q.ID) {
+			return nil, fmt.Sprintf("question %d: the key may use a-z, 0-9, - and _ and be at most %d characters", i+1, config.MaxQuestionID)
+		}
+		switch q.Kind {
+		case config.QuestionText, config.QuestionCheckbox:
+		case config.QuestionChoice:
+			for _, line := range strings.Split(row.Options, "\n") {
+				if o := strings.TrimSpace(line); o != "" {
+					q.Options = append(q.Options, o)
+				}
+			}
+			if len(q.Options) < config.MinChoiceOptions || len(q.Options) > config.MaxChoiceOptions {
+				return nil, fmt.Sprintf("question %d: a choice needs %d to %d options, one per line", i+1, config.MinChoiceOptions, config.MaxChoiceOptions)
+			}
+		default:
+			return nil, fmt.Sprintf("question %d: choose text, choice or checkbox", i+1)
+		}
+		out = append(out, q)
+	}
+	return out, ""
+}
+
 type typeFormData struct {
 	shellData
 	IsNew         bool
@@ -120,6 +210,8 @@ type typeFormData struct {
 	TravelBuffer  string
 	Hours         []dayHoursRow
 	Windows       []windowFormRow
+	Reminders     string // lead times, comma separated: "24h, 2h"
+	Questions     []questionFormRow
 	StaleConflict bool
 	CurrentOnDisk string
 }
@@ -166,6 +258,7 @@ func (h *Handler) handleTypeNewGet(w http.ResponseWriter, r *http.Request) {
 			{Start: "08:00", End: "10:00", Capacity: "2"},
 			{Start: "13:00", End: "15:00", Capacity: "2"},
 		},
+		Questions: questionRows(nil),
 	}
 	h.render(w, http.StatusOK, "type_form.html", d)
 }
@@ -317,6 +410,8 @@ func eventTypeToForm(sh shellData, cfg *config.Config, et *config.EventType, has
 		TravelBuffer:  config.FormatDuration(et.TravelBuffer),
 		Hours:         hoursToRows(et.Hours),
 		Windows:       wins,
+		Reminders:     strings.Join(config.FormatReminders(et.Reminders), ", "),
+		Questions:     questionRows(et.Questions),
 	}
 }
 
@@ -377,6 +472,8 @@ func parseTypeForm(r *http.Request, sh shellData, cfg *config.Config, isNew bool
 		TravelBuffer:  strings.TrimSpace(r.FormValue("travel_buffer")),
 		Hours:         hrs,
 		Windows:       wins,
+		Reminders:     strings.TrimSpace(r.FormValue("reminders")),
+		Questions:     parseQuestionRows(r),
 	}
 }
 
@@ -493,6 +590,24 @@ func buildEventTypeFromForm(d typeFormData, cfg *config.Config, isNew bool, data
 		}
 	}
 
+	var reminders []time.Duration
+	if d.Reminders != "" {
+		var parts []string
+		for _, p := range strings.Split(d.Reminders, ",") {
+			if p = strings.TrimSpace(p); p != "" {
+				parts = append(parts, p)
+			}
+		}
+		reminders, msg = config.ParseReminders(parts)
+		if msg != "" {
+			return nil, "reminders: " + msg + `. Enter up to 3 times before the booking, like 24h, 2h`
+		}
+	}
+	questions, qmsg := buildQuestions(d.Questions)
+	if qmsg != "" {
+		return nil, qmsg
+	}
+
 	tz := d.TimeZone
 	if tz == "" {
 		tz = cfg.Business.TimeZone
@@ -515,6 +630,8 @@ func buildEventTypeFromForm(d typeFormData, cfg *config.Config, isNew bool, data
 		Windows:       windows,
 		NeedsAddress:  d.NeedsAddress,
 		TravelBuffer:  travelBuf,
+		Reminders:     reminders,
+		Questions:     questions,
 	}, ""
 }
 

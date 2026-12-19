@@ -185,6 +185,37 @@ type bookingDetailData struct {
 	CalState      string
 	CalError      string
 	OpenSlots     []reschedGroup
+	Reminders     []reminderRow
+}
+
+// reminderRow is one reminder email on the booking page.
+type reminderRow struct {
+	Lead   string // "24h before"
+	Due    string // when it is or was due, in the business zone
+	Status string // in words
+	Error  string
+}
+
+// reminderStatus says what became of a reminder in a few words.
+func reminderStatus(r store.Reminder) string {
+	switch r.Status {
+	case store.ReminderPending:
+		if r.Attempts > 0 {
+			return "retrying"
+		}
+		return "scheduled"
+	case store.ReminderSending:
+		return "sending"
+	case store.ReminderSent:
+		return "sent"
+	case store.ReminderFailed:
+		return "failed"
+	case store.ReminderCancelled:
+		return "not sent (booking cancelled or moved)"
+	case store.ReminderSkipped:
+		return "skipped"
+	}
+	return r.Status
 }
 
 func (h *Handler) handleBookingDetailGet(w http.ResponseWriter, r *http.Request) {
@@ -266,6 +297,20 @@ func (h *Handler) renderBookingDetail(w http.ResponseWriter, r *http.Request, id
 				Status:    m.Status,
 				Error:     m.Error,
 			})
+		}
+	}
+	if rems, err := h.svc.Store.Reminders(r.Context(), b.ID); err == nil {
+		for _, rm := range rems {
+			due := rm.DueAt.In(loc)
+			row := reminderRow{
+				Lead:   config.FormatDuration(rm.Lead) + " before",
+				Due:    due.Format("2006-01-02") + " " + config.FormatClock(due, cfg.Business.TimeFormat),
+				Status: reminderStatus(rm),
+			}
+			if rm.Status == store.ReminderFailed || rm.Status == store.ReminderSkipped || rm.Attempts > 0 {
+				row.Error = rm.LastError
+			}
+			d.Reminders = append(d.Reminders, row)
 		}
 	}
 	if ce, ok, err := h.svc.Store.CalendarEvent(r.Context(), b.ID, "google"); err == nil && ok {
