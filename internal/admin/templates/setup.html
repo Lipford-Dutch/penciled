@@ -22,8 +22,12 @@
       {{if .NeedCode}}
       <div class="field">
         <label for="setup_code">Setup code</label>
-        <input class="input" id="setup_code" name="setup_code" type="password" required>
+        <input class="input" id="setup_code" name="setup_code" type="password"{{if .SetupCode}} value="{{.SetupCode}}"{{end}} required>
+        {{if .SetupCode}}
+        <p class="hint">The desktop app filled this in for you.</p>
+        {{else}}
         <p class="hint">penciled printed this code in its log when it started, on the line that mentions /admin/setup. If you set PENCILED_SETUP_CODE, enter that instead.</p>
+        {{end}}
       </div>
       {{end}}
       <div class="field-grid">

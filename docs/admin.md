@@ -44,6 +44,25 @@ print it:
 PENCILED_SETUP_CODE="pick-a-long-one-time-code" penciled serve
 ```
 
+The desktop app makes a code each launch and opens the setup page with it
+already filled in, so you never type it. That happens only for the desktop
+app: it needs `PENCILED_SETUP_PREFILL=1` (which only the app sets), a code
+from `PENCILED_SETUP_CODE`, a request straight from this computer with no
+proxy headers, and the same code in the page's address. A server install
+asks for the code exactly as above.
+
+## Paused sending
+
+After a restore to another public address (see
+[install.md](install.md#10-backup-and-restore)), every admin page shows
+**Outbound delivery is paused** with the number of held emails, Google
+Calendar writes, CalDAV calendar writes and webhook deliveries. **Resume
+sending** opens a confirm page that lists what will go out and the public
+address penciled will record as this install's own. Resume only on the live
+copy: a restored backup or test copy would email real customers.
+**Keep paused** leaves everything held. `penciled outbound resume` does the
+same from the command line.
+
 With Docker Compose put `PENCILED_SETUP_CODE=...` in a `.env` file beside
 `compose.yaml`; with systemd add it with `systemctl edit penciled`. See
 [install.md](install.md#9-put-it-on-the-internet).
@@ -72,6 +91,10 @@ printf '%s\n' 'your password' | docker compose exec -T penciled /penciled admin 
   address counted is the visitor's, taken from the last entry the proxy adds
   to `X-Forwarded-For`, so a stranger's wrong guesses do not lock you out.
   When penciled is reached directly, that header is ignored.
+- The sign-in cookies are marked `Secure` when the request itself arrived
+  over https: TLS on the connection, or `X-Forwarded-Proto: https` from one
+  of those trusted proxies. A plain-http request, such as the desktop app's
+  on `127.0.0.1`, gets cookies without it, whatever the public address is.
 - Change your password any time under **Settings** (*Owner password*, at the
   bottom of the page), or reset it from the command line with `penciled admin password`. Changing the password
   signs out every active browser session.

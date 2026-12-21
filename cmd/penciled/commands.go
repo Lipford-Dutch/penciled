@@ -95,7 +95,7 @@ func cmdCheck(gf globalFlags, args []string, stdout, stderr io.Writer) int {
 		ctx := context.Background()
 		if st, oerr := store.Open(ctx, dir); oerr == nil {
 			defer st.Close()
-			if inst, _, rerr := reconcileOutbound(ctx, dir, st, now); rerr == nil && inst.OutboundPaused {
+			if inst, rerr := st.InstanceState(ctx); rerr == nil && inst.OutboundPaused {
 				fmt.Fprintf(stdout, "outbound: paused (%s); run 'penciled outbound resume' to re-enable\n", inst.OutboundPausedReason)
 			}
 		}

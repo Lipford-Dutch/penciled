@@ -43,7 +43,10 @@ func envBool(name string) bool {
 
 // reconcileOutbound compares the configured base_url origin against the
 // persisted origin in st and auto-pauses outbound delivery if it changed.
-// When config.toml cannot be loaded yet, it returns the current stored state.
+// Only `penciled serve` calls it: every other command runs with whatever
+// environment the shell has, which may not be the server's, so they only
+// read instance_state. When config.toml cannot be loaded yet, it returns the
+// current stored state.
 func reconcileOutbound(ctx context.Context, dir string, st *store.Store, now time.Time) (store.InstanceState, bool, error) {
 	cfg, err := config.LoadConfig(dir)
 	if err != nil {
@@ -144,7 +147,7 @@ func cmdOutbound(gf globalFlags, args []string, stdout, stderr io.Writer) int {
 			return exitError
 		}
 		defer st.Close()
-		inst, _, err := reconcileOutbound(ctx, dir, st, now)
+		inst, err := st.InstanceState(ctx)
 		if err != nil {
 			fmt.Fprintf(stderr, "penciled: outbound status: %v\n", err)
 			return exitError
@@ -167,11 +170,6 @@ func cmdOutbound(gf globalFlags, args []string, stdout, stderr io.Writer) int {
 			return exitError
 		}
 		defer st.Close()
-		// Record origin first if never recorded, then explicitly pause.
-		if _, _, err := reconcileOutbound(ctx, dir, st, now); err != nil {
-			fmt.Fprintf(stderr, "penciled: outbound pause: %v\n", err)
-			return exitError
-		}
 		inst, err := st.PauseOutbound(ctx, reason, now)
 		if err != nil {
 			fmt.Fprintf(stderr, "penciled: outbound pause: %v\n", err)

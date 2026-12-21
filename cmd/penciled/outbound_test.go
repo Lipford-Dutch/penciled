@@ -17,6 +17,8 @@ import (
 	"github.com/Lipford-Dutch/penciled/internal/testutil/fakesmtp"
 )
 
+// A real-origin to real-origin change at serve start still pauses, and the
+// CLI resume keeps working.
 func TestCLIOutboundOriginChangeAndResume(t *testing.T) {
 	srv, err := fakesmtp.Start(fakesmtp.Options{Username: "shop", Password: "test-pass"})
 	if err != nil {
@@ -26,15 +28,18 @@ func TestCLIOutboundOriginChangeAndResume(t *testing.T) {
 
 	dir := fixtureWithMail(t, srv.Port())
 
-	// Initial status records https://book.example.com and stays active.
-	out := expect(t, exitOK, "outbound", "status", "--json", "--data", dir, fixedNow)
-	var snap jsonOutboundStatus
-	if err := json.Unmarshal([]byte(out), &snap); err != nil {
-		t.Fatalf("unmarshal status: %v\n%s", err, out)
-	}
+	// Before any serve, status records nothing.
+	snap := outboundStatus(t, dir)
 	if snap.InstanceID == "" {
 		t.Fatal("expected non-empty instance_id")
 	}
+	if snap.OutboundPaused || snap.PersistedOrigin != "" {
+		t.Fatalf("status before serve changed state: %+v", snap)
+	}
+
+	// The first serve records https://book.example.com and stays active.
+	startServeOnce(t, dir)
+	snap = outboundStatus(t, dir)
 	if snap.OutboundPaused {
 		t.Fatalf("expected initial outbound_paused=false, got true")
 	}
@@ -43,13 +48,18 @@ func TestCLIOutboundOriginChangeAndResume(t *testing.T) {
 	}
 
 	// Normal restart on same origin stays unpaused and mail test works.
+	startServeOnce(t, dir)
 	expect(t, exitOK, "mail", "test", "--data", dir)
 	if len(srv.Messages()) != 1 {
 		t.Fatalf("expected 1 test mail, got %d", len(srv.Messages()))
 	}
 
-	// Simulate restoring the DB onto a staging origin via PENCILED_BASE_URL.
+	// Restore the DB onto a staging origin: serve starts with another real origin.
 	t.Setenv("PENCILED_BASE_URL", "https://staging.example.com")
+	logText := startServeOnce(t, dir)
+	if !strings.Contains(logText, "outbound delivery is paused") {
+		t.Fatalf("serve on a new real origin did not log a pause:\n%s", logText)
+	}
 
 	// Booking must succeed and preserve the pending mail job, with ZERO SMTP sends.
 	expect(t, exitOK, "book", "intro-call", "2027-03-12T14:00:00Z",
@@ -71,10 +81,7 @@ func TestCLIOutboundOriginChangeAndResume(t *testing.T) {
 	}
 
 	// outbound status reports paused, old persisted origin, new configured origin, and 1 pending mail.
-	out = expect(t, exitOK, "outbound", "status", "--json", "--data", dir, fixedNow)
-	if err := json.Unmarshal([]byte(out), &snap); err != nil {
-		t.Fatalf("unmarshal paused status: %v", err)
-	}
+	snap = outboundStatus(t, dir)
 	if !snap.OutboundPaused {
 		t.Fatal("expected outbound_paused=true after origin change")
 	}
@@ -86,7 +93,7 @@ func TestCLIOutboundOriginChangeAndResume(t *testing.T) {
 	}
 
 	// Explicit pause and resume via CLI.
-	out = expect(t, exitOK, "outbound", "resume", "--json", "--data", dir, fixedNow)
+	out := expect(t, exitOK, "outbound", "resume", "--json", "--data", dir, fixedNow)
 	if err := json.Unmarshal([]byte(out), &snap); err != nil {
 		t.Fatalf("unmarshal resumed status: %v", err)
 	}
