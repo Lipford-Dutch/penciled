@@ -24,6 +24,9 @@ func FormatConfig(cfg *Config) []byte {
 	if cfg.Business.TimeFormat != "" && cfg.Business.TimeFormat != TimeFormat12h {
 		fmt.Fprintf(&b, "time_format = %s\n", tomlString(cfg.Business.TimeFormat))
 	}
+	if cfg.Business.Holidays != "" {
+		fmt.Fprintf(&b, "holidays = %s\n", tomlString(cfg.Business.Holidays))
+	}
 
 	for _, o := range cfg.Overrides {
 		fmt.Fprintf(&b, "\n[[override]]\ndate = %s\n", tomlString(o.Date))

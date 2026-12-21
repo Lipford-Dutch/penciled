@@ -62,11 +62,12 @@ type Booked struct {
 	Start time.Time
 	End   time.Time
 
-	Visit  bool          // a job at the customer's address, so travel applies
-	Zone   string        // the visit's zone; "" when its postal code is in none
-	Window bool          // Start and End are the edges of an arrival window
-	Length time.Duration // time on site of a window booking
-	Other  bool          // another event type's visit: counted for travel only
+	Visit     bool          // a job at the customer's address, so travel applies
+	Zone      string        // the visit's zone; "" when its postal code is in none
+	Window    bool          // Start and End are the edges of an arrival window
+	Length    time.Duration // time on site of a window booking
+	Other     bool          // another event type's visit: counted for travel only
+	OtherCrew bool          // this event type's booking on another crew: counted for daily_cap only
 }
 
 // Slot is an open bookable slot returned by Open.
@@ -112,6 +113,11 @@ func Open(rules Rules, busy []Interval, booked []Booked, now, from, to time.Time
 	var visits []Booked
 	for _, b := range booked {
 		b.Start, b.End = b.Start.UTC(), b.End.UTC()
+		if b.OtherCrew {
+			lt := b.Start.In(rules.Location)
+			bookedPerDay[localDate{lt.Year(), lt.Month(), lt.Day()}]++
+			continue
+		}
 		if rules.Travel != nil && b.Visit {
 			visits = append(visits, b)
 		}
@@ -275,18 +281,6 @@ func openWindow(
 		}
 	}
 	return out
-}
-
-func windowActiveOnDay(w WindowRule, wd time.Weekday, hours [7][]TimeRange) bool {
-	if len(w.Days) == 0 {
-		return len(hours[wd]) > 0
-	}
-	for _, d := range w.Days {
-		if d == wd {
-			return true
-		}
-	}
-	return false
 }
 
 func sortAndDedupe(in []Slot) []Slot {

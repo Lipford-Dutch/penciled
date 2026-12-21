@@ -74,7 +74,7 @@ func (s *Service) open(ctx context.Context, cfg *config.Config, et *config.Event
 			return nil, err
 		}
 		busy, booked := s.split(et, existing, skip)
-		return slots.Open(rulesFor(cfg, et, zone), append(busy, external...), booked, now, from, to), nil
+		return slots.Open(rulesFor(cfg, et, zone, from, to), append(busy, external...), booked, now, from, to), nil
 	}
 
 	eligible := cfg.EligibleCrews(et)
@@ -105,9 +105,8 @@ func (s *Service) open(ctx context.Context, cfg *config.Config, et *config.Event
 			continue
 		}
 		okCrews++
-		crewExisting := bookingsForCrew(existing, cr.Slug)
-		busy, booked := s.split(et, crewExisting, skip)
-		crewSlots := slots.Open(rulesForCrew(cfg, et, cr, zone), append(busy, external...), booked, now, from, to)
+		busy, booked := s.splitForCrew(et, existing, cr.Slug, skip)
+		crewSlots := slots.Open(rulesForCrew(cfg, et, cr, zone, from, to), append(busy, external...), booked, now, from, to)
 		for _, sl := range crewSlots {
 			if prev, exists := byStart[sl.Start]; exists {
 				if sl.Kind == slots.KindWindow {
@@ -135,11 +134,23 @@ func (s *Service) open(ctx context.Context, cfg *config.Config, et *config.Event
 	return out, nil
 }
 
-// rulesFor is et's slot rules, with travel time when et is a visit and the
-// candidate is in zone ("" when unknown).
-func rulesFor(cfg *config.Config, et *config.EventType, zone string) slots.Rules {
+// rulesFor is et's slot rules, with national holidays, shop date overrides,
+// and travel time when et is a visit and the candidate is in zone ("" when
+// unknown). Explicit shop overrides win over national holidays.
+func rulesFor(cfg *config.Config, et *config.EventType, zone string, from, to time.Time) slots.Rules {
 	r := et.SlotRules()
-	r.BusinessZone, r.Overrides = cfg.Business.Location, cfg.OverrideHours()
+	r.BusinessZone = cfg.Business.Location
+	overrides := holidayOverrides(cfg.Business.Holidays, from, to, cfg.Business.Location)
+	shopOverrides := cfg.OverrideHours()
+	if len(shopOverrides) > 0 {
+		if overrides == nil {
+			overrides = make(map[string][]slots.TimeRange, len(shopOverrides))
+		}
+		for date, ranges := range shopOverrides {
+			overrides[date] = ranges
+		}
+	}
+	r.Overrides = overrides
 	if et.NeedsAddress {
 		r.Travel = &slots.Travel{Zone: zone, Buffer: et.TravelBuffer, Table: cfg.Service.TravelTime}
 	}
@@ -147,15 +158,44 @@ func rulesFor(cfg *config.Config, et *config.EventType, zone string) slots.Rules
 }
 
 // rulesForCrew returns et's slot rules adjusted for crew cr: if cr defines its
-// own weekly hours they replace et's weekly hours, and cr's date overrides
-// are merged on top of shop overrides.
-func rulesForCrew(cfg *config.Config, et *config.EventType, cr config.Crew, zone string) slots.Rules {
-	r := rulesFor(cfg, et, zone)
+// own weekly hours they are intersected with et's weekly hours, and cr's date
+// overrides are intersected with shop overrides (including national holidays).
+func rulesForCrew(cfg *config.Config, et *config.EventType, cr config.Crew, zone string, from, to time.Time) slots.Rules {
+	r := rulesFor(cfg, et, zone, from, to)
 	if cr.HasHours {
-		r.Hours = cr.SlotHours()
+		r.Hours = slots.IntersectHours(r.Hours, cr.SlotHours())
 	}
-	r.Overrides = cfg.CrewOverrideHours(cr.Slug)
+	if len(cr.Overrides) > 0 {
+		if r.Overrides == nil {
+			r.Overrides = make(map[string][]slots.TimeRange, len(cr.Overrides))
+		}
+		for _, o := range cr.Overrides {
+			if shopRanges, exists := r.Overrides[o.Date]; exists {
+				r.Overrides[o.Date] = slots.IntersectRanges(shopRanges, o.Ranges())
+			} else {
+				r.Overrides[o.Date] = o.Ranges()
+			}
+		}
+	}
 	return r
+}
+
+// splitForCrew splits all existing bookings for crewSlug: bookings on crewSlug
+// (or legacy unassigned) are passed to split as usual, and bookings of et on
+// other crews are added with OtherCrew=true so daily_cap counts across every
+// crew.
+func (s *Service) splitForCrew(et *config.EventType, existing []store.Booking, crewSlug string, skip int64) ([]slots.Interval, []slots.Booked) {
+	crewExisting := bookingsForCrew(existing, crewSlug)
+	busy, booked := s.split(et, crewExisting, skip)
+	for _, b := range existing {
+		if b.ID == skip || b.CrewSlug == "" || b.CrewSlug == crewSlug {
+			continue
+		}
+		if b.EventType == et.Slug {
+			booked = append(booked, slots.Booked{Start: b.Start, End: b.End, OtherCrew: true})
+		}
+	}
+	return busy, booked
 }
 
 // bookingsForCrew returns bookings that block crewSlug: those assigned to
@@ -277,7 +317,7 @@ func (s *Service) offered(ctx context.Context, tx *store.Tx, cfg *config.Config,
 		return slots.Slot{}, false, err
 	}
 	busy, booked := s.split(et, existing, skip)
-	for _, sl := range slots.Open(rulesFor(cfg, et, zone), append(busy, external...), booked, now, start, start.Add(time.Minute)) {
+	for _, sl := range slots.Open(rulesFor(cfg, et, zone, start, start.Add(time.Minute)), append(busy, external...), booked, now, start, start.Add(time.Minute)) {
 		if sl.Start.Equal(start) {
 			return sl, true, nil
 		}
@@ -289,9 +329,8 @@ func (s *Service) offered(ctx context.Context, tx *store.Tx, cfg *config.Config,
 // preloaded existing bookings and crew-scoped external busy intervals.
 func (s *Service) offeredForCrew(cfg *config.Config, et *config.EventType, cr config.Crew, zone string,
 	start, now time.Time, existing []store.Booking, external []slots.Interval, skip int64) (slots.Slot, bool) {
-	crewExisting := bookingsForCrew(existing, cr.Slug)
-	busy, booked := s.split(et, crewExisting, skip)
-	for _, sl := range slots.Open(rulesForCrew(cfg, et, cr, zone), append(busy, external...), booked, now, start, start.Add(time.Minute)) {
+	busy, booked := s.splitForCrew(et, existing, cr.Slug, skip)
+	for _, sl := range slots.Open(rulesForCrew(cfg, et, cr, zone, start, start.Add(time.Minute)), append(busy, external...), booked, now, start, start.Add(time.Minute)) {
 		if sl.Start.Equal(start) {
 			return sl, true
 		}

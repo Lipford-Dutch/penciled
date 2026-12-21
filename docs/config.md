@@ -27,6 +27,7 @@ time_format = "12h"
 | `business.email` | no | Your public email address, shown in the same places. |
 | `business.time_zone` | yes | Default IANA time zone (for example `America/New_York`, `Europe/London`, `UTC`). `"Local"` is rejected. |
 | `business.time_format` | no | `"12h"` (default, e.g. `1:30 PM`) or `"24h"` (e.g. `13:30`). Used on public pages, mail, the day sheet (`penciled day` text output and `/admin/day`) and the admin. Other CLI text output stays 24-hour, and `--json` output is unaffected. |
+| `business.holidays` | no | National holiday preset to treat as closed days: `""` (default, none) or `"us"` (US federal holidays computed by rule for any year, including Saturday-to-Friday and Sunday-to-Monday observed-day shifts). Holidays close every service and crew like a closed `[[override]]`; an explicit `[[override]]` for the same date wins. |
 
 ### `[[override]]` (optional)
 
@@ -90,13 +91,14 @@ calendars = ["ics:truck-2"]
 | `name` | yes | Display name shown on day sheets and in the admin (up to 80 chars). |
 | `active` | no | `true` by default; `false` pauses the crew for new bookings. |
 | `calendars` | no | Configured busy calendar source names bound to this crew (e.g. `"ics:truck-1"`, `"caldav:truck-1"`, `"google:primary"`). A calendar bound to one crew blocks only that crew; unbound calendars apply to every crew. |
-| `[crews.hours]` | no | Optional per-crew weekly hours (`mon`..`sun`). When omitted, the crew uses the event type's weekly hours. |
-| `[[crews.override]]` | no | Optional per-crew date overrides, merged on top of shop-level `[[override]]` entries. |
+| `[crews.hours]` | no | Optional per-crew weekly hours (`mon`..`sun`). When set, offered times are the overlap of the service's weekly hours and the crew's weekly hours; arrival windows must fit inside the crew's hours for that day. When omitted, the crew uses the service's weekly hours. |
+| `[[crews.override]]` | no | Optional per-crew date overrides. When both the shop (or a national holiday) and a crew have an override on the same date, their hours are intersected so a closed day on either side closes it. |
 
-An event type may also set `crews = ["truck-1", "truck-2"]` in
+A service may also set `crews = ["truck-1", "truck-2"]` in
 `types/<slug>.toml` to restrict which crews can take that service (leaving it
 empty allows every active crew). A slot is open if at least one eligible crew
 is free, and booking assigns an available crew inside the booking transaction.
+`daily_cap` is counted across every crew for the day.
 
 ### `[server]` (optional)
 

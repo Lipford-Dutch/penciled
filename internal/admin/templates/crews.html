@@ -18,6 +18,34 @@
 </section>
 {{end}}
 
+{{if .BlockedBookings}}
+<section class="admin-card">
+  <h2>Upcoming appointments on {{.BlockedCrewName}}</h2>
+  <p class="hint">Reassign or cancel every upcoming confirmed appointment before removing this crew.</p>
+  <ul>
+    {{range .BlockedBookings}}
+    <li>{{.Date}} · {{.When}} · {{.Customer}} — <a href="{{.Href}}">Reassign appointment #{{.ID}}</a></li>
+    {{end}}
+  </ul>
+</section>
+{{else if .ConfirmRemoveSlug}}
+<section class="cancel-confirm">
+  <h2>Remove {{.ConfirmRemoveName}}?</h2>
+  <p>This removes <span class="mono">{{.ConfirmRemoveSlug}}</span> from <span class="mono">config.toml</span>. Past appointments stay in your records.</p>
+  <div class="cancel-confirm__actions">
+    <form class="inline-form" method="post" action="/admin/crews">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <input type="hidden" name="file_hash" value="{{.FileHash}}">
+      <input type="hidden" name="action" value="remove">
+      <input type="hidden" name="slug" value="{{.ConfirmRemoveSlug}}">
+      <input type="hidden" name="confirm" value="1">
+      <button class="button button--danger" type="submit">Confirm removal</button>
+    </form>
+    <a class="button" href="/admin/crews">Keep crew</a>
+  </div>
+</section>
+{{end}}
+
 {{if .Crews}}
 <div class="form-stack">
   {{range .Crews}}
@@ -27,13 +55,7 @@
         <h2>{{.Name}} <span class="mono">({{.Slug}})</span></h2>
         <p class="hint">{{if .Active}}Active{{else}}Paused (not offered for new bookings){{end}}{{if .HasHours}} · Custom weekly hours{{else}} · Uses shop / event-type hours{{end}}</p>
       </div>
-      <form class="inline-form" method="post" action="/admin/crews">
-        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-        <input type="hidden" name="file_hash" value="{{$.FileHash}}">
-        <input type="hidden" name="action" value="remove">
-        <input type="hidden" name="slug" value="{{.Slug}}">
-        <button class="button button--danger-outline button--small" type="submit">Remove</button>
-      </form>
+      <a class="button button--danger-outline button--small" href="/admin/crews?remove={{.Slug}}">Remove</a>
     </div>
     <form class="form-stack" method="post" action="/admin/crews">
       <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">

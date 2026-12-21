@@ -129,8 +129,8 @@ func (c *Config) CrewBusySources(crewSlug string) []string {
 }
 
 // CrewOverrideHours returns the merged date-override map for crewSlug:
-// shop-level overrides first, with any crew-specific override on the same
-// date taking precedence.
+// shop-level overrides and crew-specific overrides on the same date are
+// intersected, so a closed day on either side closes it.
 func (c *Config) CrewOverrideHours(crewSlug string) map[string][]slots.TimeRange {
 	base := c.OverrideHours()
 	cr := c.CrewBySlug(crewSlug)
@@ -140,7 +140,11 @@ func (c *Config) CrewOverrideHours(crewSlug string) map[string][]slots.TimeRange
 	out := make(map[string][]slots.TimeRange, len(base)+len(cr.Overrides))
 	maps.Copy(out, base)
 	for _, o := range cr.Overrides {
-		out[o.Date] = o.ranges
+		if shopRanges, exists := out[o.Date]; exists {
+			out[o.Date] = slots.IntersectRanges(shopRanges, o.ranges)
+		} else {
+			out[o.Date] = o.ranges
+		}
 	}
 	return out
 }
