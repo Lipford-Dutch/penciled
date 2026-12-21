@@ -118,6 +118,13 @@ func TestMeetingsModeHidesOnSiteFeatures(t *testing.T) {
 	if body := env.get("/admin/business").Body.String(); !strings.Contains(body, `<option value="meetings" selected>`) {
 		t.Error("business page does not show the meetings mode as chosen")
 	}
+	// The type form keeps a visit type's address and travel settings it does not show.
+	typeForm := env.get("/admin/event-types/estimate-visit").Body.String()
+	for _, want := range []string{`type="hidden" name="needs_address" value="1"`, `type="hidden" name="travel_buffer" value="30m"`} {
+		if !strings.Contains(typeForm, want) {
+			t.Errorf("meetings-mode type form lacks %q", want)
+		}
+	}
 
 	// Save the business page as the browser would send it in meetings mode.
 	before, _ := config.LoadConfig(env.dir)
@@ -151,18 +158,4 @@ func TestMeetingsModeHidesOnSiteFeatures(t *testing.T) {
 		t.Errorf("mode = %q, want both", cfg.Business.Mode)
 	}
 	check("both", true)
-}
-
-// The type form in meetings mode keeps a visit type's address and travel
-// settings even though it does not show them.
-func TestMeetingsModeTypeFormKeepsHiddenVisitSettings(t *testing.T) {
-	env := newTestEnv(t, true)
-	env.signIn(t, "owner-secret-pass-123")
-	setMode(t, env, config.ModeMeetings)
-	page := env.get("/admin/event-types/estimate-visit").Body.String()
-	for _, want := range []string{`type="hidden" name="needs_address" value="1"`, `type="hidden" name="travel_buffer" value="30m"`} {
-		if !strings.Contains(page, want) {
-			t.Fatalf("type form lacks %q", want)
-		}
-	}
 }

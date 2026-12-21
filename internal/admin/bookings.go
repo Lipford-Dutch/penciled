@@ -150,8 +150,9 @@ func (h *Handler) handleBookingsList(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
+	multiCrew := cfg.MultiCrew() && cfg.Business.ShowsVisits() // crews are hidden in meetings mode
 	var crewLinks []crewFilterLink
-	if cfg.MultiCrew() {
+	if multiCrew {
 		q := func(slug string) string {
 			v := url.Values{"tab": {tab}}
 			if slug != "" {
@@ -169,7 +170,7 @@ func (h *Handler) handleBookingsList(w http.ResponseWriter, r *http.Request) {
 		shellData:  h.newShell(r, "Appointments", "appointments"),
 		Tab:        tab,
 		CrewFilter: crewFilter,
-		MultiCrew:  cfg.MultiCrew(),
+		MultiCrew:  multiCrew,
 		CrewLinks:  crewLinks,
 		TimeZone:   loc.String(),
 		Rows:       rows,
