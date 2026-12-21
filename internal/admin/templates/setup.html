@@ -70,7 +70,11 @@
           <label for="time_zone">Time zone</label>
           <select class="input" id="time_zone" name="time_zone"{{if .GuessZone}} data-guess-zone{{end}}>
             {{range .Zones}}
-            <option value="{{.}}"{{if eq . $.TimeZone}} selected{{end}}>{{.}}</option>
+            <optgroup label="{{.Label}}">
+              {{range .Options}}
+              <option value="{{.Value}}"{{if eq .Value $.TimeZone}} selected{{end}}>{{.Label}}</option>
+              {{end}}
+            </optgroup>
             {{end}}
           </select>
         </div>

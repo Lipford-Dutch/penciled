@@ -36,7 +36,7 @@
       {{end}}
       <div class="booking-summary__row">
         {{icon "globe"}}
-        <span>{{.Picker.TimeZone}}</span>
+        <span>{{.Picker.TimeZoneLabel}}</span>
       </div>
       {{if and .NeedsAddress .Postal}}
       <div class="booking-summary__row">
@@ -216,7 +216,7 @@
 
         <div class="zone-note">
           {{icon "globe"}}
-          <span>Times are shown in {{.Picker.TimeZone}}.</span>
+          <span>Times are shown in {{.Picker.TimeZoneLabel}}.</span>
           {{if .ShowZone}}<a href="#change-zone">Change</a>{{end}}
         </div>
       </div>
@@ -324,13 +324,20 @@
       <div class="field">
         <label for="tz-select">Time zone</label>
         <select class="input" id="tz-select" name="tz">
-          {{range .Picker.ZoneOptions}}
-          <option value="{{.}}"{{if eq . $.Picker.TimeZone}} selected{{end}}>{{.}}</option>
+          {{range .Picker.ZoneGroups}}
+          <optgroup label="{{.Label}}">
+            {{range .Options}}
+            <option value="{{.Value}}"{{if eq .Value $.Picker.TimeZone}} selected{{end}}>{{.Label}}</option>
+            {{end}}
+          </optgroup>
           {{end}}
         </select>
       </div>
       <button class="button" type="submit">Change time zone</button>
     </form>
+    {{end}}
+    {{if .DetectZone}}
+    <script src="{{asset "tz.js"}}" data-tz="{{.Picker.TimeZone}}" defer></script>
     {{end}}
     {{end}}
   </div>

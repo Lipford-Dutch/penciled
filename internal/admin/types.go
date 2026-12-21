@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/Lipford-Dutch/penciled/internal/config"
-	"github.com/Lipford-Dutch/penciled/internal/web"
+	"github.com/Lipford-Dutch/penciled/internal/tz"
 )
 
 type typesListItem struct {
@@ -205,7 +205,7 @@ type typeFormData struct {
 	DailyCap      string
 	TimeZone      string
 	DefaultTZ     string
-	Zones         []string
+	Zones         []tz.Group
 	Enabled       bool
 	NeedsAddress  bool
 	TravelBuffer  string
@@ -252,8 +252,8 @@ func (h *Handler) handleTypeNewGet(w http.ResponseWriter, r *http.Request) {
 		HowFarAhead:   "21",
 		CancelCutoff:  "0m",
 		DailyCap:      "0",
-		DefaultTZ:     defTZ,
-		Zones:         web.ZoneOptions(defTZ),
+		DefaultTZ:     tz.Label(defTZ),
+		Zones:         tz.Groups(defTZ),
 		Enabled:       true,
 		NeedsAddress:  true,
 		TravelBuffer:  "30m",
@@ -368,9 +368,9 @@ func (h *Handler) handleTypeTogglePost(w http.ResponseWriter, r *http.Request) {
 }
 
 func eventTypeToForm(sh shellData, cfg *config.Config, et *config.EventType, hash string) typeFormData {
-	tz := ""
+	zone := ""
 	if et.TimeZone != cfg.Business.TimeZone {
-		tz = et.TimeZone
+		zone = et.TimeZone
 	}
 	step := ""
 	if et.Kind == "exact" && et.Step > 0 && et.Step != et.Length {
@@ -410,9 +410,9 @@ func eventTypeToForm(sh shellData, cfg *config.Config, et *config.EventType, has
 		HowFarAhead:   strconv.Itoa(et.HowFarAhead),
 		CancelCutoff:  config.FormatDuration(et.CancelCutoff),
 		DailyCap:      strconv.Itoa(et.DailyCap),
-		TimeZone:      tz,
-		DefaultTZ:     cfg.Business.TimeZone,
-		Zones:         web.ZoneOptions(cfg.Business.TimeZone, tz),
+		TimeZone:      zone,
+		DefaultTZ:     tz.Label(cfg.Business.TimeZone),
+		Zones:         tz.Groups(cfg.Business.TimeZone, zone),
 		Enabled:       et.Enabled,
 		NeedsAddress:  et.NeedsAddress,
 		TravelBuffer:  config.FormatDuration(et.TravelBuffer),
@@ -456,7 +456,7 @@ func parseTypeForm(r *http.Request, sh shellData, cfg *config.Config, isNew bool
 			wins = append(wins, row)
 		}
 	}
-	tz := strings.TrimSpace(r.FormValue("time_zone"))
+	zone := strings.TrimSpace(r.FormValue("time_zone"))
 	return typeFormData{
 		shellData:     sh,
 		IsNew:         isNew,
@@ -475,9 +475,9 @@ func parseTypeForm(r *http.Request, sh shellData, cfg *config.Config, isNew bool
 		HowFarAhead:   strings.TrimSpace(r.FormValue("how_far_ahead")),
 		CancelCutoff:  strings.TrimSpace(r.FormValue("cancel_cutoff")),
 		DailyCap:      strings.TrimSpace(r.FormValue("daily_cap")),
-		TimeZone:      tz,
-		DefaultTZ:     cfg.Business.TimeZone,
-		Zones:         web.ZoneOptions(cfg.Business.TimeZone, tz),
+		TimeZone:      zone,
+		DefaultTZ:     tz.Label(cfg.Business.TimeZone),
+		Zones:         tz.Groups(cfg.Business.TimeZone, zone),
 		Enabled:       r.FormValue("enabled") == "1",
 		NeedsAddress:  r.FormValue("needs_address") == "1",
 		TravelBuffer:  strings.TrimSpace(r.FormValue("travel_buffer")),

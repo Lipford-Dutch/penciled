@@ -211,7 +211,7 @@ func TestFullLifecycleWindowAndExact(t *testing.T) {
 	if !strings.HasSuffix(vis.Header.Get("Message-ID"), "@book.example.com>") {
 		t.Errorf("Message-ID = %q", vis.Header.Get("Message-ID"))
 	}
-	if !strings.Contains(vis.Text, "We will arrive between 1:00 PM and 3:00 PM on Friday, March 12, 2027 (Europe/London).") {
+	if !strings.Contains(vis.Text, "We will arrive between 1:00 PM and 3:00 PM on Friday, March 12, 2027 (UK Time (London)).") {
 		t.Errorf("visitor window text missing expected window:\n%s", vis.Text)
 	}
 	if !strings.Contains(vis.Text, "https://book.example.com/b/"+b.CancelToken) ||
@@ -258,7 +258,7 @@ func TestFullLifecycleWindowAndExact(t *testing.T) {
 	if !strings.Contains(own.Text, "Cal Cole (cal@example.com)") {
 		t.Errorf("owner text should lead with visitor:\n%s", own.Text)
 	}
-	if !strings.Contains(own.Text, "between 8:00 AM and 10:00 AM on Friday, March 12, 2027 (America/New_York)") {
+	if !strings.Contains(own.Text, "between 8:00 AM and 10:00 AM on Friday, March 12, 2027 (Eastern Time (New York))") {
 		t.Errorf("owner text should use business zone:\n%s", own.Text)
 	}
 	if strings.Contains(own.Text, "/b/") || strings.Contains(own.HTML, "/b/") {
@@ -321,7 +321,7 @@ func TestFullLifecycleWindowAndExact(t *testing.T) {
 		t.Fatal(err)
 	}
 	exactVis := parseMIME(t, srv.Messages()[8].Raw)
-	if !strings.Contains(exactVis.Text, "9:00 AM to 9:30 AM on Friday, March 12, 2027 (America/New_York)") {
+	if !strings.Contains(exactVis.Text, "9:00 AM to 9:30 AM on Friday, March 12, 2027 (Eastern Time (New York))") {
 		t.Errorf("exact slot text unexpected:\n%s", exactVis.Text)
 	}
 

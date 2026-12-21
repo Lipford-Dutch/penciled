@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/Lipford-Dutch/penciled/internal/config"
+	"github.com/Lipford-Dutch/penciled/internal/tz"
 )
 
 type zoneFormRow struct {
@@ -33,7 +34,7 @@ type businessFormData struct {
 	Holidays       string
 	Mode           string
 	BaseURL        string
-	ZonesList      []string
+	ZonesList      []tz.Group
 	PostalCodes    string
 	OutsideMessage string
 	ServiceZones   []zoneFormRow

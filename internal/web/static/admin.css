@@ -163,6 +163,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
+  font-variant-numeric: tabular-nums;
 }
 
 .diff-grid {
@@ -198,6 +199,7 @@
 .detail-row dd {
   margin: 0;
   color: var(--ink);
+  font-variant-numeric: tabular-nums;
 }
 
 @media (max-width: 639px) {
@@ -343,4 +345,23 @@ fieldset.setup-step > legend {
   float: left;
   width: 100%;
   padding: 0;
+}
+
+/* Crew filter bar and grouped sections on day sheet and bookings. */
+.crew-filter {
+  margin-bottom: var(--space-4);
+}
+
+.crew-group {
+  margin-bottom: var(--space-6);
+}
+
+.crew-group__head {
+  margin-bottom: var(--space-2);
+}
+
+@media (pointer: coarse) {
+  .checkbox-row {
+    min-height: 44px;
+  }
 }

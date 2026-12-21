@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/Lipford-Dutch/penciled/internal/config"
-	"github.com/Lipford-Dutch/penciled/internal/web"
+	"github.com/Lipford-Dutch/penciled/internal/tz"
 )
 
 type setupData struct {
@@ -26,7 +26,7 @@ type setupData struct {
 	BusinessName string
 	TimeZone     string
 	GuessZone    bool // let setup.js pick the browser's zone (first visit only)
-	Zones        []string
+	Zones        []tz.Group
 	Mode         string // "meetings", "visits", "both" or "" (not chosen yet)
 	Holidays     bool
 }
@@ -56,7 +56,7 @@ func (h *Handler) handleSetupGet(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	d.SetupCode = h.prefillSetupCode(r)
-	d.Zones = web.ZoneOptions(d.TimeZone)
+	d.Zones = tz.Groups(d.TimeZone)
 	h.render(w, http.StatusOK, "setup.html", d)
 }
 
@@ -81,7 +81,7 @@ func (h *Handler) handleSetupPost(w http.ResponseWriter, r *http.Request) {
 		Mode:         strings.TrimSpace(r.FormValue("mode")),
 		Holidays:     r.FormValue("holidays") == config.HolidaysUS,
 	}
-	d.Zones = web.ZoneOptions(d.TimeZone)
+	d.Zones = tz.Groups(d.TimeZone)
 
 	fail := func(status int, msg string) {
 		d.Error = msg

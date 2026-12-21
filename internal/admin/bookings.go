@@ -14,6 +14,7 @@ import (
 	"github.com/Lipford-Dutch/penciled/internal/booking"
 	"github.com/Lipford-Dutch/penciled/internal/config"
 	"github.com/Lipford-Dutch/penciled/internal/store"
+	"github.com/Lipford-Dutch/penciled/internal/tz"
 )
 
 const bookingsPageSize = 25
@@ -172,7 +173,7 @@ func (h *Handler) handleBookingsList(w http.ResponseWriter, r *http.Request) {
 		CrewFilter: crewFilter,
 		MultiCrew:  multiCrew,
 		CrewLinks:  crewLinks,
-		TimeZone:   loc.String(),
+		TimeZone:   tz.Label(loc.String()),
 		Rows:       rows,
 		Page:       page,
 		HasPrev:    page > 1,
@@ -318,7 +319,7 @@ func (h *Handler) renderBookingDetail(w http.ResponseWriter, r *http.Request, id
 		jobStatusView: h.jobStatus(b, loc, cfg.Business.TimeFormat),
 		DateLabel:     st.Format("2006-01-02"),
 		WhenLabel:     when,
-		TimeZone:      loc.String(),
+		TimeZone:      tz.Label(loc.String()),
 		IsConfirmed:   b.Status == booking.StatusConfirmed,
 		IsPast:        b.Status == booking.StatusConfirmed && !b.End.After(h.now()),
 		PhoneURI:      telLink(b.Phone),

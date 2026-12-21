@@ -12,7 +12,7 @@
 </div>
 
 {{if .MultiCrew}}
-<nav class="actions" aria-label="Filter by crew" style="margin-bottom: 1rem;">
+<nav class="actions crew-filter" aria-label="Filter by crew">
   {{range .CrewLinks}}
   <a class="button button--small {{if .Active}}button--primary{{end}}" href="{{.Href}}">{{.Name}}</a>
   {{end}}

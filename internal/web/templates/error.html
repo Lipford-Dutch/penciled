@@ -11,8 +11,10 @@
     {{if .Email}}<li>{{icon "mail"}}<a href="mailto:{{.Email}}">{{.Email}}</a></li>{{end}}
   </ul>
   {{end}}
+  {{if not .Embed}}
   <div class="confirmation__actions">
     <a class="button" href="/">See all services</a>
   </div>
+  {{end}}
 </main>
 {{end}}

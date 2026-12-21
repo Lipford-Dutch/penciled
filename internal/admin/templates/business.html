@@ -37,7 +37,11 @@
         <label for="time_zone">Default time zone</label>
         <select class="input" id="time_zone" name="time_zone">
           {{range .ZonesList}}
-          <option value="{{.}}"{{if eq . $.TimeZone}} selected{{end}}>{{.}}</option>
+          <optgroup label="{{.Label}}">
+            {{range .Options}}
+            <option value="{{.Value}}"{{if eq .Value $.TimeZone}} selected{{end}}>{{.Label}}</option>
+            {{end}}
+          </optgroup>
           {{end}}
         </select>
       </div>

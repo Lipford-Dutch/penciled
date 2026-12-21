@@ -15,7 +15,7 @@
 </div>
 
 {{if .MultiCrew}}
-<nav class="actions" aria-label="Filter schedule by crew" style="margin-bottom: 1rem;">
+<nav class="actions crew-filter" aria-label="Filter schedule by crew">
   {{range .CrewLinks}}
   <a class="button button--small {{if .Active}}button--primary{{end}}" href="{{.Href}}">{{.Name}}</a>
   {{end}}
@@ -28,8 +28,8 @@
 </section>
 {{else if .Groups}}
 {{range .Groups}}
-<section style="margin-bottom: 1.5rem;">
-  <div class="page-heading" style="margin-bottom: 0.5rem;">
+<section class="crew-group">
+  <div class="page-heading crew-group__head">
     <div>
       <h2>{{.Name}}</h2>
       <p class="hint">{{.Summary}}</p>

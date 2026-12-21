@@ -11,6 +11,7 @@ import (
 
 	"github.com/Lipford-Dutch/penciled/internal/booking"
 	"github.com/Lipford-Dutch/penciled/internal/config"
+	"github.com/Lipford-Dutch/penciled/internal/tz"
 )
 
 type dayCrewGroup struct {
@@ -100,7 +101,7 @@ func (h *Handler) handleDaySheetGet(w http.ResponseWriter, r *http.Request) {
 		DateISO:    dateISO,
 		DateLabel:  sheet.Date.Format("Monday, January 2, 2006"),
 		Summary:    daySummary(sheet, tf),
-		TimeZone:   sheet.Location.String(),
+		TimeZone:   tz.Label(sheet.Location.String()),
 		PrevHref:   link(sheet.Date.AddDate(0, 0, -1), crewFilter),
 		TodayHref:  todayHref,
 		NextHref:   link(sheet.Date.AddDate(0, 0, 1), crewFilter),
