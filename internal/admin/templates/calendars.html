@@ -12,6 +12,61 @@
   </div>
 </div>
 
+{{if eq .ConfirmKind "ics"}}
+<section class="cancel-confirm" id="confirm">
+  <h2>Remove ICS feed <span class="mono">{{.ConfirmName}}</span>?</h2>
+  <p>penciled will stop reading busy time from this feed. You can add it again later.</p>
+  <div class="cancel-confirm__actions">
+    <form class="inline-form" method="post" action="/admin/calendars/ics/remove">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <input type="hidden" name="file_hash" value="{{.FileHash}}">
+      <input type="hidden" name="ics_name" value="{{.ConfirmName}}">
+      <button class="button button--danger" type="submit">Remove feed</button>
+    </form>
+    <a class="button" href="/admin/calendars">Keep feed</a>
+  </div>
+</section>
+{{else if eq .ConfirmKind "caldav"}}
+<section class="cancel-confirm" id="confirm">
+  <h2>Remove CalDAV calendar <span class="mono">{{.ConfirmName}}</span>?</h2>
+  <p>penciled will stop syncing with this calendar and remove its stored password. Events already written to it stay on the calendar.</p>
+  <div class="cancel-confirm__actions">
+    <form class="inline-form" method="post" action="/admin/calendars/caldav/remove">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <input type="hidden" name="file_hash" value="{{.FileHash}}">
+      <input type="hidden" name="caldav_name" value="{{.ConfirmName}}">
+      <button class="button button--danger" type="submit">Remove calendar</button>
+    </form>
+    <a class="button" href="/admin/calendars">Keep calendar</a>
+  </div>
+</section>
+{{else if eq .ConfirmKind "google-disconnect"}}
+<section class="cancel-confirm" id="confirm">
+  <h2>Disconnect Google Calendar?</h2>
+  <p>penciled will remove its Google sign-in token and stop reading or writing Google Calendar until you connect again. Your client ID and secret stay saved.</p>
+  <div class="cancel-confirm__actions">
+    <form class="inline-form" method="post" action="/admin/calendars/google/disconnect">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <button class="button button--danger" type="submit">Disconnect Google</button>
+    </form>
+    <a class="button" href="/admin/calendars">Keep connected</a>
+  </div>
+</section>
+{{else if eq .ConfirmKind "google-remove"}}
+<section class="cancel-confirm" id="confirm">
+  <h2>Remove Google Calendar credentials?</h2>
+  <p>penciled will disconnect Google Calendar and delete the saved client ID, client secret and sign-in token.</p>
+  <div class="cancel-confirm__actions">
+    <form class="inline-form" method="post" action="/admin/calendars/google/remove">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <input type="hidden" name="file_hash" value="{{.FileHash}}">
+      <button class="button button--danger" type="submit">Remove credentials</button>
+    </form>
+    <a class="button" href="/admin/calendars">Keep credentials</a>
+  </div>
+</section>
+{{end}}
+
 {{if .StaleConflict}}
 <section class="admin-card">
   <h2>Current settings</h2>
@@ -65,14 +120,16 @@
     <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
     <input type="hidden" name="file_hash" value="{{.FileHash}}">
     <div class="field-grid">
-      <div class="field">
+      <div class="field{{if fieldErr .FieldErrors "client_id"}} field--error{{end}}">
         <label for="client_id">Client ID</label>
-        <input class="input" id="client_id" name="client_id" type="text" value="{{.GoogleClientID}}" required>
+        <input class="input" id="client_id" name="client_id" type="text" value="{{.GoogleClientID}}" required{{if fieldErr .FieldErrors "client_id"}} aria-invalid="true" aria-describedby="err-client_id"{{end}}>
+        {{with fieldErr .FieldErrors "client_id"}}<p class="hint field__error" id="err-client_id">{{.}}</p>{{end}}
         <p class="hint">Ends in <span class="mono">.apps.googleusercontent.com</span>.</p>
       </div>
-      <div class="field">
+      <div class="field{{if fieldErr .FieldErrors "client_secret"}} field--error{{end}}">
         <label for="client_secret">Client secret</label>
-        <input class="input" id="client_secret" name="client_secret" type="password" value="" autocomplete="off"{{if not .GoogleHasSecret}} required{{end}}>
+        <input class="input" id="client_secret" name="client_secret" type="password" value="" autocomplete="off"{{if not .GoogleHasSecret}} required{{end}}{{if fieldErr .FieldErrors "client_secret"}} aria-invalid="true" aria-describedby="err-client_secret"{{end}}>
+        {{with fieldErr .FieldErrors "client_secret"}}<p class="hint field__error" id="err-client_secret">{{.}}</p>{{end}}
         {{if .GoogleSecretHint}}
         <p class="hint">{{.GoogleSecretHint}}</p>
         {{else}}
@@ -93,16 +150,9 @@
       <button class="button button--primary button--small" type="submit">Connect Google Calendar</button>
     </form>
     {{else}}
-    <form class="inline-form" method="post" action="/admin/calendars/google/disconnect">
-      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-      <button class="button button--danger-outline button--small" type="submit">Disconnect Google</button>
-    </form>
+    <a class="button button--danger-outline button--small" href="/admin/calendars?confirm=google-disconnect#confirm">Disconnect Google</a>
     {{end}}
-    <form class="inline-form" method="post" action="/admin/calendars/google/remove">
-      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-      <input type="hidden" name="file_hash" value="{{.FileHash}}">
-      <button class="button button--quiet button--small" type="submit">Remove Google credentials</button>
-    </form>
+    <a class="button button--quiet button--small" href="/admin/calendars?confirm=google-remove#confirm">Remove Google credentials</a>
   </div>
   {{end}}
 
@@ -114,15 +164,15 @@
   <form class="form-stack" method="post" action="/admin/calendars/google/calendars">
     <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
     <input type="hidden" name="file_hash" value="{{.FileHash}}">
-    <div class="field">
-      <label>Count events as busy on</label>
+    <fieldset class="field">
+      <legend>Count events as busy on</legend>
       {{range .GoogleCalendars}}
       <label class="checkbox-row">
         <input type="checkbox" name="busy" value="{{.ID}}"{{if .Busy}} checked{{end}}>
         <span>{{.Summary}} <span class="mono">({{.ID}})</span></span>
       </label>
       {{end}}
-    </div>
+    </fieldset>
     <div class="field">
       <label for="google_write">Write confirmed appointments to</label>
       <select class="input" id="google_write" name="write">
@@ -157,12 +207,7 @@
       </div>
       <div class="connection__end">
         <a class="button button--quiet button--small" href="/admin/calendars?edit_caldav={{.Name}}#caldav">Edit</a>
-        <form class="inline-form" method="post" action="/admin/calendars/caldav/remove">
-          <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-          <input type="hidden" name="file_hash" value="{{$.FileHash}}">
-          <input type="hidden" name="caldav_name" value="{{.Name}}">
-          <button class="button button--quiet button--small" type="submit">Remove</button>
-        </form>
+        <a class="button button--quiet button--small" href="/admin/calendars?confirm=caldav&amp;name={{.Name}}#confirm">Remove</a>
       </div>
     </div>
     {{end}}
@@ -184,28 +229,33 @@
     <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
     <input type="hidden" name="file_hash" value="{{.FileHash}}">
     <div class="field-grid">
-      <div class="field">
+      <div class="field{{if fieldErr .FieldErrors "caldav_name"}} field--error{{end}}">
         <label for="caldav_name">Short name for this calendar</label>
-        <input class="input" id="caldav_name" name="caldav_name" type="text" placeholder="icloud" value="{{.CalDAVForm.Name}}"{{if .CalDAVForm.Editing}} readonly{{end}} required>
+        <input class="input" id="caldav_name" name="caldav_name" type="text" placeholder="icloud" value="{{.CalDAVForm.Name}}"{{if .CalDAVForm.Editing}} readonly{{end}} required{{if fieldErr .FieldErrors "caldav_name"}} aria-invalid="true" aria-describedby="err-caldav_name"{{end}}>
+        {{with fieldErr .FieldErrors "caldav_name"}}<p class="hint field__error" id="err-caldav_name">{{.}}</p>{{end}}
         <p class="hint">Lowercase letters, numbers and dashes. Saving with a name already listed changes that calendar.</p>
       </div>
-      <div class="field">
+      <div class="field{{if fieldErr .FieldErrors "caldav_url"}} field--error{{end}}">
         <label for="caldav_url">Calendar address</label>
-        <input class="input" id="caldav_url" name="caldav_url" type="url" placeholder="https://caldav.icloud.com/" value="{{.CalDAVForm.URL}}" required>
+        <input class="input" id="caldav_url" name="caldav_url" type="url" placeholder="https://caldav.icloud.com/" value="{{.CalDAVForm.URL}}" required{{if fieldErr .FieldErrors "caldav_url"}} aria-invalid="true" aria-describedby="err-caldav_url"{{end}}>
+        {{with fieldErr .FieldErrors "caldav_url"}}<p class="hint field__error" id="err-caldav_url">{{.}}</p>{{end}}
         <p class="hint">The address of one calendar. Enter your server's address (for iCloud, <span class="mono">https://caldav.icloud.com/</span>) to list your calendars and pick one.</p>
       </div>
-      <div class="field">
+      <div class="field{{if fieldErr .FieldErrors "caldav_username"}} field--error{{end}}">
         <label for="caldav_username">Username</label>
-        <input class="input" id="caldav_username" name="caldav_username" type="text" placeholder="you@icloud.com" value="{{.CalDAVForm.Username}}" autocomplete="off" required>
+        <input class="input" id="caldav_username" name="caldav_username" type="text" placeholder="you@icloud.com" value="{{.CalDAVForm.Username}}" autocomplete="off" required{{if fieldErr .FieldErrors "caldav_username"}} aria-invalid="true" aria-describedby="err-caldav_username"{{end}}>
+        {{with fieldErr .FieldErrors "caldav_username"}}<p class="hint field__error" id="err-caldav_username">{{.}}</p>{{end}}
         <p class="hint">For iCloud, your Apple Account email.</p>
       </div>
-      <div class="field">
+      <div class="field{{if fieldErr .FieldErrors "caldav_password"}} field--error{{end}}">
         <label for="caldav_password">Password</label>
-        <input class="input" id="caldav_password" name="caldav_password" type="password" value="" autocomplete="off"{{if not .CalDAVForm.Editing}} required{{end}}>
+        <input class="input" id="caldav_password" name="caldav_password" type="password" value="" autocomplete="off"{{if not .CalDAVForm.Editing}} required{{end}}{{if fieldErr .FieldErrors "caldav_password"}} aria-invalid="true" aria-describedby="err-caldav_password"{{end}}>
+        {{with fieldErr .FieldErrors "caldav_password"}}<p class="hint field__error" id="err-caldav_password">{{.}}</p>{{end}}
         <p class="hint">For iCloud, an <strong>app-specific password</strong>, not your Apple Account password: make one at <span class="mono">account.apple.com</span> under Sign-In and Security, App-Specific Passwords. Stored in <span class="mono">secrets/</span> and never shown again.{{if .CalDAVForm.Editing}} Leave blank to keep the stored one.{{end}}</p>
       </div>
     </div>
-    <div class="field">
+    <fieldset class="field">
+      <legend>Use this calendar for</legend>
       <label class="checkbox-row">
         <input type="checkbox" name="caldav_busy" value="1"{{if .CalDAVForm.Busy}} checked{{end}}>
         <span>Count events on this calendar as busy</span>
@@ -214,7 +264,7 @@
         <input type="checkbox" name="caldav_write" value="1"{{if .CalDAVForm.Write}} checked{{end}}>
         <span>Write confirmed appointments to this calendar (moved when rescheduled, deleted when cancelled)</span>
       </label>
-    </div>
+    </fieldset>
     <div class="actions">
       <button class="button button--primary button--small" type="submit">{{if .CalDAVForm.Editing}}Save CalDAV calendar{{else}}{{iconSm "plus"}} Add CalDAV calendar{{end}}</button>
     </div>
@@ -232,12 +282,7 @@
         <div class="connection__meta">Host: {{.Host}} (feed URL kept private)</div>
       </div>
       <div class="connection__end">
-        <form class="inline-form" method="post" action="/admin/calendars/ics/remove">
-          <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-          <input type="hidden" name="file_hash" value="{{$.FileHash}}">
-          <input type="hidden" name="ics_name" value="{{.Name}}">
-          <button class="button button--quiet button--small" type="submit">Remove</button>
-        </form>
+        <a class="button button--quiet button--small" href="/admin/calendars?confirm=ics&amp;name={{.Name}}#confirm">Remove</a>
       </div>
     </div>
     {{end}}
@@ -250,14 +295,16 @@
     <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
     <input type="hidden" name="file_hash" value="{{.FileHash}}">
     <div class="field-grid">
-      <div class="field">
+      <div class="field{{if fieldErr .FieldErrors "ics_name"}} field--error{{end}}">
         <label for="ics_name">Short name for this calendar</label>
-        <input class="input" id="ics_name" name="ics_name" type="text" placeholder="work" required>
+        <input class="input" id="ics_name" name="ics_name" type="text" value="{{.ICSName}}" placeholder="work" required{{if fieldErr .FieldErrors "ics_name"}} aria-invalid="true" aria-describedby="err-ics_name"{{end}}>
+        {{with fieldErr .FieldErrors "ics_name"}}<p class="hint field__error" id="err-ics_name">{{.}}</p>{{end}}
         <p class="hint">Lowercase letters, numbers and dashes, like work or personal.</p>
       </div>
-      <div class="field">
+      <div class="field{{if fieldErr .FieldErrors "ics_url"}} field--error{{end}}">
         <label for="ics_url">Feed address</label>
-        <input class="input" id="ics_url" name="ics_url" type="url" placeholder="https://example.com/private/cal.ics" required>
+        <input class="input" id="ics_url" name="ics_url" type="url" value="{{.ICSURL}}" placeholder="https://example.com/private/cal.ics" required{{if fieldErr .FieldErrors "ics_url"}} aria-invalid="true" aria-describedby="err-ics_url"{{end}}>
+        {{with fieldErr .FieldErrors "ics_url"}}<p class="hint field__error" id="err-ics_url">{{.}}</p>{{end}}
         <p class="hint">Starts with https:// or webcal://. Kept private and never shown in errors.</p>
       </div>
     </div>

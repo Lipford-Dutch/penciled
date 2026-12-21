@@ -75,7 +75,7 @@ func (h *Handler) brandForm(r *http.Request, cfg *config.Config, hash string) br
 	}
 	if types, _ := config.LoadValidTypes(h.svc.DataDir, cfg); len(types) > 0 {
 		for _, et := range types {
-			if !et.Enabled {
+			if !et.Enabled || et.Archived {
 				continue
 			}
 			u := cfg.Server.BaseURL + "/" + et.Slug + "?embed=1"

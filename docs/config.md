@@ -427,7 +427,7 @@ The file name without `.toml` is the event type's slug and URL path. It must mat
 | Key | Required | Default | Description |
 |---|---|---|---|
 | `name` | yes | — | Display name of the event type. |
-| `description` | no | — | A sentence or two for visitors, shown in the list and on the booking page. One line, at most 500 characters. |
+| `description` | no | — | A sentence or two for visitors, shown in the list and on the booking page. Line breaks are preserved; at most 500 characters. |
 | `kind` | yes | — | `"exact"` (exact start times) or `"window"` (arrival windows). |
 | `length` | yes | — | Job or meeting duration as a Go duration in whole minutes (for example `"30m"`, `"1h"`). Must be `> 0`. |
 | `step` | no | `length` | `exact` only. Interval between offered start times in whole minutes (`> 0`). |
@@ -439,6 +439,7 @@ The file name without `.toml` is the event type's slug and URL path. It must mat
 | `daily_cap` | no | `0` | Maximum bookings per local day (`0` = no cap). |
 | `time_zone` | no | `business.time_zone` | Optional IANA time zone override for this event type. |
 | `enabled` | no | `true` | Set to `false` to pause an event type without deleting its file. |
+| `archived` | no | `false` | Set to `true` to archive a service: hidden from the admin list by default, its booking link returns "no longer available" (HTTP 410), and existing bookings are kept. |
 | `needs_address` | no | `false` | A visit to the customer's address: the page asks for the postal code first and checks it against `[service_area]`, the booking needs a phone number, street, city and postal code, times are shown in the event type's own zone, and travel time is kept around the job. |
 | `travel_buffer` | no | `"0m"` | `needs_address` only. Travel kept between this visit and another when the zone table has no answer (either zone unknown, or no row), in whole minutes. |
 | `reminders` | no | none | Reminder emails to the customer, as up to 3 lead times before the start, each from `"15m"` to `"168h"` (7 days) in whole minutes, no repeats (for example `["24h", "2h"]`). See [Reminder emails](#reminder-emails). |

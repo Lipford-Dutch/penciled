@@ -10,6 +10,27 @@
   </div>
 </div>
 
+{{if .Archived}}
+<div class="notice notice--attention" role="status">
+  {{iconSm "circle-alert"}}
+  <span>This service is archived. Its public link says it is no longer available, and existing appointments are kept.</span>
+</div>
+{{end}}
+
+{{if .ConfirmDelete}}
+<section class="cancel-confirm" id="confirm">
+  <h2>Delete {{.Name}}?</h2>
+  <p>This permanently deletes <span class="mono">types/{{.Slug}}.toml</span>. This service has no appointments.</p>
+  <div class="cancel-confirm__actions">
+    <form class="inline-form" method="post" action="/admin/event-types/{{.Slug}}/delete">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <button class="button button--danger" type="submit">Delete permanently</button>
+    </form>
+    <a class="button" href="/admin/event-types/{{.Slug}}">Keep service</a>
+  </div>
+</section>
+{{end}}
+
 {{if .StaleConflict}}
 <section class="admin-card">
   <h2>Current settings for this service</h2>
@@ -25,74 +46,127 @@
   <section class="admin-card">
     <h2>Basics</h2>
     <div class="field-grid">
-      <div class="field">
+      <div class="field{{if fieldErr .FieldErrors "name"}} field--error{{end}}">
         <label for="name">Name</label>
-        <input class="input" id="name" name="name" type="text" value="{{.Name}}" required>
+        <input class="input" id="name" name="name" type="text" value="{{.Name}}" required{{if fieldErr .FieldErrors "name"}} aria-invalid="true" aria-describedby="err-name"{{end}}>
+        {{with fieldErr .FieldErrors "name"}}<p class="hint field__error" id="err-name">{{.}}</p>{{end}}
         <p class="hint">Shown to customers on your booking page, like Intro call or Estimate visit.</p>
       </div>
-      <div class="field">
+      <div class="field{{if fieldErr .FieldErrors "kind"}} field--error{{end}}">
         <label for="kind">Scheduling style</label>
-        <select class="input" id="kind" name="kind">
+        <select class="input" id="kind" name="kind"{{if fieldErr .FieldErrors "kind"}} aria-invalid="true" aria-describedby="err-kind"{{end}}>
           <option value="window"{{if eq .Kind "window"}} selected{{end}}>Arrival windows</option>
           <option value="exact"{{if eq .Kind "exact"}} selected{{end}}>Exact start times</option>
         </select>
-        <p class="hint">Arrival windows promise a span like 8:00 to 10:00. Exact times offer one start minute.</p>
+        {{with fieldErr .FieldErrors "kind"}}<p class="hint field__error" id="err-kind">{{.}}</p>{{end}}
+        <p class="hint">Arrival windows promise a span like 8:00 AM to 10:00 AM. Exact times offer one start minute.</p>
       </div>
-      <div class="field">
+      <div class="field{{if fieldErr .FieldErrors "length"}} field--error{{end}}">
         <label for="length">Appointment length</label>
-        <input class="input" id="length" name="length" type="text" value="{{.Length}}" placeholder="1h" required>
-        <p class="hint">How long the appointment takes. Examples: 30m, 1h, 1h30m.</p>
+        <div class="duration-input">
+          <input class="input" id="length" name="length" type="number" min="1" value="{{.Length.Val}}" required{{if fieldErr .FieldErrors "length"}} aria-invalid="true" aria-describedby="err-length"{{end}}>
+          <select class="input" name="length_unit" aria-label="Appointment length unit">
+            <option value="m"{{if eq .Length.Unit "m"}} selected{{end}}>minutes</option>
+            <option value="h"{{if eq .Length.Unit "h"}} selected{{end}}>hours</option>
+            <option value="d"{{if eq .Length.Unit "d"}} selected{{end}}>days</option>
+          </select>
+        </div>
+        {{with fieldErr .FieldErrors "length"}}<p class="hint field__error" id="err-length">{{.}}</p>{{end}}
+        <p class="hint">How long the appointment takes.</p>
       </div>
-      <div class="field">
+      <div class="field{{if fieldErr .FieldErrors "step"}} field--error{{end}}">
         <label for="step">Spacing between start times (optional)</label>
-        <input class="input" id="step" name="step" type="text" value="{{.Step}}" placeholder="Same as length">
-        <p class="hint">Exact start times only. Leave blank to space slots by the length above. Examples: 15m, 30m.</p>
+        <div class="duration-input">
+          <input class="input" id="step" name="step" type="number" min="1" value="{{.Step.Val}}" placeholder="Same as length"{{if fieldErr .FieldErrors "step"}} aria-invalid="true" aria-describedby="err-step"{{end}}>
+          <select class="input" name="step_unit" aria-label="Spacing unit">
+            <option value="m"{{if or (eq .Step.Unit "m") (eq .Step.Unit "")}} selected{{end}}>minutes</option>
+            <option value="h"{{if eq .Step.Unit "h"}} selected{{end}}>hours</option>
+            <option value="d"{{if eq .Step.Unit "d"}} selected{{end}}>days</option>
+          </select>
+        </div>
+        {{with fieldErr .FieldErrors "step"}}<p class="hint field__error" id="err-step">{{.}}</p>{{end}}
+        <p class="hint">Exact start times only. Leave blank to space slots by the length above.</p>
       </div>
     </div>
 
-    <div class="field">
+    <div class="field{{if fieldErr .FieldErrors "description"}} field--error{{end}}">
       <label for="description">Description (optional)</label>
-      <textarea class="input input--short" id="description" name="description" maxlength="500">{{.Description}}</textarea>
-      <p class="hint">A sentence or two for customers, like what the appointment covers and what it costs.</p>
+      <textarea class="input input--short" id="description" name="description" maxlength="500"{{if fieldErr .FieldErrors "description"}} aria-invalid="true" aria-describedby="err-description"{{end}}>{{.Description}}</textarea>
+      {{with fieldErr .FieldErrors "description"}}<p class="hint field__error" id="err-description">{{.}}</p>{{end}}
+      <p class="hint">Shown to customers, like what the appointment covers and what it costs. Line breaks are kept.</p>
     </div>
 
     <div class="field-grid">
-      <div class="field">
+      <div class="field{{if fieldErr .FieldErrors "buffer_before"}} field--error{{end}}">
         <label for="buffer_before">Prep time before</label>
-        <input class="input" id="buffer_before" name="buffer_before" type="text" value="{{.BufferBefore}}" placeholder="0m">
-        <p class="hint">Blocked before each appointment. Examples: 0m, 15m.</p>
+        <div class="duration-input">
+          <input class="input" id="buffer_before" name="buffer_before" type="number" min="0" value="{{.BufferBefore.Val}}"{{if fieldErr .FieldErrors "buffer_before"}} aria-invalid="true" aria-describedby="err-buffer_before"{{end}}>
+          <select class="input" name="buffer_before_unit" aria-label="Prep time before unit">
+            <option value="m"{{if or (eq .BufferBefore.Unit "m") (eq .BufferBefore.Unit "")}} selected{{end}}>minutes</option>
+            <option value="h"{{if eq .BufferBefore.Unit "h"}} selected{{end}}>hours</option>
+            <option value="d"{{if eq .BufferBefore.Unit "d"}} selected{{end}}>days</option>
+          </select>
+        </div>
+        {{with fieldErr .FieldErrors "buffer_before"}}<p class="hint field__error" id="err-buffer_before">{{.}}</p>{{end}}
+        <p class="hint">Blocked before each appointment. Use 0 for none.</p>
       </div>
-      <div class="field">
+      <div class="field{{if fieldErr .FieldErrors "buffer_after"}} field--error{{end}}">
         <label for="buffer_after">Buffer after</label>
-        <input class="input" id="buffer_after" name="buffer_after" type="text" value="{{.BufferAfter}}" placeholder="0m">
-        <p class="hint">Blocked after each appointment for wrap-up. Examples: 0m, 10m, 15m.</p>
+        <div class="duration-input">
+          <input class="input" id="buffer_after" name="buffer_after" type="number" min="0" value="{{.BufferAfter.Val}}"{{if fieldErr .FieldErrors "buffer_after"}} aria-invalid="true" aria-describedby="err-buffer_after"{{end}}>
+          <select class="input" name="buffer_after_unit" aria-label="Buffer after unit">
+            <option value="m"{{if or (eq .BufferAfter.Unit "m") (eq .BufferAfter.Unit "")}} selected{{end}}>minutes</option>
+            <option value="h"{{if eq .BufferAfter.Unit "h"}} selected{{end}}>hours</option>
+            <option value="d"{{if eq .BufferAfter.Unit "d"}} selected{{end}}>days</option>
+          </select>
+        </div>
+        {{with fieldErr .FieldErrors "buffer_after"}}<p class="hint field__error" id="err-buffer_after">{{.}}</p>{{end}}
+        <p class="hint">Blocked after each appointment for wrap-up. Use 0 for none.</p>
       </div>
-      <div class="field">
+      <div class="field{{if fieldErr .FieldErrors "minimum_notice"}} field--error{{end}}">
         <label for="minimum_notice">Minimum notice</label>
-        <input class="input" id="minimum_notice" name="minimum_notice" type="text" value="{{.MinimumNotice}}" placeholder="24h">
-        <p class="hint">Earliest someone can book. Example: 24h means not before this time tomorrow.</p>
+        <div class="duration-input">
+          <input class="input" id="minimum_notice" name="minimum_notice" type="number" min="0" value="{{.MinimumNotice.Val}}"{{if fieldErr .FieldErrors "minimum_notice"}} aria-invalid="true" aria-describedby="err-minimum_notice"{{end}}>
+          <select class="input" name="minimum_notice_unit" aria-label="Minimum notice unit">
+            <option value="m"{{if eq .MinimumNotice.Unit "m"}} selected{{end}}>minutes</option>
+            <option value="h"{{if or (eq .MinimumNotice.Unit "h") (eq .MinimumNotice.Unit "")}} selected{{end}}>hours</option>
+            <option value="d"{{if eq .MinimumNotice.Unit "d"}} selected{{end}}>days</option>
+          </select>
+        </div>
+        {{with fieldErr .FieldErrors "minimum_notice"}}<p class="hint field__error" id="err-minimum_notice">{{.}}</p>{{end}}
+        <p class="hint">Earliest someone can book. Example: 24 hours means not before this time tomorrow.</p>
       </div>
-      <div class="field">
+      <div class="field{{if fieldErr .FieldErrors "how_far_ahead"}} field--error{{end}}">
         <label for="how_far_ahead">How far ahead (days)</label>
-        <input class="input" id="how_far_ahead" name="how_far_ahead" type="number" min="1" value="{{.HowFarAhead}}" required>
+        <input class="input" id="how_far_ahead" name="how_far_ahead" type="number" min="1" value="{{.HowFarAhead}}" required{{if fieldErr .FieldErrors "how_far_ahead"}} aria-invalid="true" aria-describedby="err-how_far_ahead"{{end}}>
+        {{with fieldErr .FieldErrors "how_far_ahead"}}<p class="hint field__error" id="err-how_far_ahead">{{.}}</p>{{end}}
         <p class="hint">Number of days from today customers can book ahead, like 21 or 30.</p>
       </div>
-      <div class="field">
+      <div class="field{{if fieldErr .FieldErrors "cancel_cutoff"}} field--error{{end}}">
         <label for="cancel_cutoff">Online changes close</label>
-        <input class="input" id="cancel_cutoff" name="cancel_cutoff" type="text" value="{{.CancelCutoff}}" placeholder="0m">
-        <p class="hint">How long before the start customers can no longer cancel or reschedule from their link, like 24h. They are told to contact you; you can still change the appointment here. 0m keeps changes open until it starts.</p>
+        <div class="duration-input">
+          <input class="input" id="cancel_cutoff" name="cancel_cutoff" type="number" min="0" value="{{.CancelCutoff.Val}}"{{if fieldErr .FieldErrors "cancel_cutoff"}} aria-invalid="true" aria-describedby="err-cancel_cutoff"{{end}}>
+          <select class="input" name="cancel_cutoff_unit" aria-label="Online changes close unit">
+            <option value="m"{{if or (eq .CancelCutoff.Unit "m") (eq .CancelCutoff.Unit "")}} selected{{end}}>minutes</option>
+            <option value="h"{{if eq .CancelCutoff.Unit "h"}} selected{{end}}>hours</option>
+            <option value="d"{{if eq .CancelCutoff.Unit "d"}} selected{{end}}>days</option>
+          </select>
+        </div>
+        {{with fieldErr .FieldErrors "cancel_cutoff"}}<p class="hint field__error" id="err-cancel_cutoff">{{.}}</p>{{end}}
+        <p class="hint">How long before the start customers can no longer cancel or reschedule from their link (up to 30 days). Use 0 to keep changes open until it starts.</p>
       </div>
     </div>
 
     <div class="field-grid">
-      <div class="field">
+      <div class="field{{if fieldErr .FieldErrors "daily_cap"}} field--error{{end}}">
         <label for="daily_cap">Daily cap (0 = no cap)</label>
-        <input class="input" id="daily_cap" name="daily_cap" type="number" min="0" value="{{.DailyCap}}">
+        <input class="input" id="daily_cap" name="daily_cap" type="number" min="0" value="{{.DailyCap}}"{{if fieldErr .FieldErrors "daily_cap"}} aria-invalid="true" aria-describedby="err-daily_cap"{{end}}>
+        {{with fieldErr .FieldErrors "daily_cap"}}<p class="hint field__error" id="err-daily_cap">{{.}}</p>{{end}}
         <p class="hint">Maximum appointments per day for this service. Use 0 for no limit.</p>
       </div>
-      <div class="field">
+      <div class="field{{if fieldErr .FieldErrors "time_zone"}} field--error{{end}}">
         <label for="time_zone">Time zone override</label>
-        <select class="input" id="time_zone" name="time_zone">
+        <select class="input" id="time_zone" name="time_zone"{{if fieldErr .FieldErrors "time_zone"}} aria-invalid="true" aria-describedby="err-time_zone"{{end}}>
           <option value="">Use business default ({{.DefaultTZ}})</option>
           {{range .Zones}}
           <optgroup label="{{.Label}}">
@@ -102,16 +176,26 @@
           </optgroup>
           {{end}}
         </select>
+        {{with fieldErr .FieldErrors "time_zone"}}<p class="hint field__error" id="err-time_zone">{{.}}</p>{{end}}
         <p class="hint">Leave on business default unless this service runs in another zone.</p>
       </div>
       {{if .ShowVisits}}
-      <div class="field">
+      <div class="field{{if fieldErr .FieldErrors "travel_buffer"}} field--error{{end}}">
         <label for="travel_buffer">Fallback travel time (visits only)</label>
-        <input class="input" id="travel_buffer" name="travel_buffer" type="text" value="{{.TravelBuffer}}" placeholder="30m">
-        <p class="hint">Used between visits when the travel table has no row. Examples: 20m, 30m.</p>
+        <div class="duration-input">
+          <input class="input" id="travel_buffer" name="travel_buffer" type="number" min="0" value="{{.TravelBuffer.Val}}"{{if fieldErr .FieldErrors "travel_buffer"}} aria-invalid="true" aria-describedby="err-travel_buffer"{{end}}>
+          <select class="input" name="travel_buffer_unit" aria-label="Fallback travel time unit">
+            <option value="m"{{if or (eq .TravelBuffer.Unit "m") (eq .TravelBuffer.Unit "")}} selected{{end}}>minutes</option>
+            <option value="h"{{if eq .TravelBuffer.Unit "h"}} selected{{end}}>hours</option>
+            <option value="d"{{if eq .TravelBuffer.Unit "d"}} selected{{end}}>days</option>
+          </select>
+        </div>
+        {{with fieldErr .FieldErrors "travel_buffer"}}<p class="hint field__error" id="err-travel_buffer">{{.}}</p>{{end}}
+        <p class="hint">Used between visits when the travel table has no row.</p>
       </div>
       {{else}}
-      <input type="hidden" name="travel_buffer" value="{{.TravelBuffer}}">
+      <input type="hidden" name="travel_buffer" value="{{.TravelBuffer.Val}}">
+      <input type="hidden" name="travel_buffer_unit" value="{{.TravelBuffer.Unit}}">
       {{end}}
     </div>
 
@@ -133,12 +217,15 @@
 
   <section class="admin-card">
     <h2>Weekly hours</h2>
-    <p class="hint">Enter open hours in 24-hour time, separated by commas if you take a break. Example: <span class="mono">08:00-12:00, 13:00-17:00</span>. Leave a day blank to keep it closed.</p>
+    <p class="hint">Enter open hours in 12-hour or 24-hour time, separated by commas if you take a break. Example: {{if eq .TimeFormat "24h"}}<span class="mono">08:00-12:00, 13:00-17:00</span>{{else}}<span class="mono">8:00 AM - 12:00 PM, 1:00 PM - 5:00 PM</span> or <span class="mono">8am-5pm</span>{{end}}. Leave a day blank to keep it closed.</p>
     <div class="hours-grid">
       {{range .Hours}}
-      <div class="hours-row">
-        <label class="hours-row__day" for="hours_{{.Key}}">{{.Label}}</label>
-        <input class="input" id="hours_{{.Key}}" name="hours_{{.Key}}" type="text" value="{{.Value}}" placeholder="Closed">
+      {{$eid := printf "hours_%s" .Key}}
+      {{$err := fieldErr $.FieldErrors $eid}}
+      <div class="hours-row{{if $err}} hours-row--error{{end}}">
+        <label class="hours-row__day" for="{{$eid}}">{{.Label}}</label>
+        <input class="input" id="{{$eid}}" name="{{$eid}}" type="text" value="{{.Value}}" placeholder="Closed"{{if $err}} aria-invalid="true" aria-describedby="err-{{$eid}}"{{end}}>
+        {{if $err}}<p class="hint field__error hours-row__err" id="err-{{$eid}}">{{$err}}</p>{{end}}
       </div>
       {{end}}
     </div>
@@ -154,25 +241,33 @@
     </div>
     <div class="form-stack">
       {{range $i, $w := .Windows}}
+      {{$sid := printf "win_start_%d" $i}}
+      {{$eid := printf "win_end_%d" $i}}
+      {{$cid := printf "win_capacity_%d" $i}}
+      {{$did := printf "win_days_%d" $i}}
       <div class="window-row" role="group" aria-label="Window {{inc $i}}">
-        <div class="field">
-          <label for="win_start_{{$i}}">Start</label>
-          <input class="input" id="win_start_{{$i}}" name="win_start" type="text" value="{{.Start}}" placeholder="08:00">
-          <p class="hint">24-hour time, like 08:00.</p>
+        <div class="field{{if fieldErr $.FieldErrors $sid}} field--error{{end}}">
+          <label for="{{$sid}}">Start</label>
+          <input class="input" id="{{$sid}}" name="win_start" type="text" value="{{.Start}}" placeholder="{{if eq $.TimeFormat "24h"}}08:00{{else}}8:00 AM{{end}}"{{if fieldErr $.FieldErrors $sid}} aria-invalid="true" aria-describedby="err-{{$sid}}"{{end}}>
+          {{with fieldErr $.FieldErrors $sid}}<p class="hint field__error" id="err-{{$sid}}">{{.}}</p>{{end}}
+          <p class="hint">12-hour or 24-hour time, like 8:00 AM or 08:00.</p>
         </div>
-        <div class="field">
-          <label for="win_end_{{$i}}">End</label>
-          <input class="input" id="win_end_{{$i}}" name="win_end" type="text" value="{{.End}}" placeholder="10:00">
-          <p class="hint">24-hour time, like 10:00.</p>
+        <div class="field{{if fieldErr $.FieldErrors $eid}} field--error{{end}}">
+          <label for="{{$eid}}">End</label>
+          <input class="input" id="{{$eid}}" name="win_end" type="text" value="{{.End}}" placeholder="{{if eq $.TimeFormat "24h"}}10:00{{else}}10:00 AM{{end}}"{{if fieldErr $.FieldErrors $eid}} aria-invalid="true" aria-describedby="err-{{$eid}}"{{end}}>
+          {{with fieldErr $.FieldErrors $eid}}<p class="hint field__error" id="err-{{$eid}}">{{.}}</p>{{end}}
+          <p class="hint">12-hour or 24-hour time, like 10:00 AM or 10:00.</p>
         </div>
-        <div class="field">
-          <label for="win_capacity_{{$i}}">Appointments per window</label>
-          <input class="input" id="win_capacity_{{$i}}" name="win_capacity" type="number" min="1" value="{{.Capacity}}">
+        <div class="field{{if fieldErr $.FieldErrors $cid}} field--error{{end}}">
+          <label for="{{$cid}}">Appointments per window</label>
+          <input class="input" id="{{$cid}}" name="win_capacity" type="number" min="1" value="{{.Capacity}}"{{if fieldErr $.FieldErrors $cid}} aria-invalid="true" aria-describedby="err-{{$cid}}"{{end}}>
+          {{with fieldErr $.FieldErrors $cid}}<p class="hint field__error" id="err-{{$cid}}">{{.}}</p>{{end}}
           <p class="hint">How many appointments fit.</p>
         </div>
-        <div class="field">
-          <label for="win_days_{{$i}}">Days (optional)</label>
-          <input class="input" id="win_days_{{$i}}" name="win_days" type="text" value="{{.Days}}" placeholder="Every open day">
+        <div class="field{{if fieldErr $.FieldErrors $did}} field--error{{end}}">
+          <label for="{{$did}}">Days (optional)</label>
+          <input class="input" id="{{$did}}" name="win_days" type="text" value="{{.Days}}" placeholder="Every open day"{{if fieldErr $.FieldErrors $did}} aria-invalid="true" aria-describedby="err-{{$did}}"{{end}}>
+          {{with fieldErr $.FieldErrors $did}}<p class="hint field__error" id="err-{{$did}}">{{.}}</p>{{end}}
           <p class="hint">Leave empty for every open day, or list them: mon, wed, fri.</p>
         </div>
       </div>
@@ -185,25 +280,28 @@
   {{range .AllCrews}}{{if crewHasCal $sel .Slug}}<input type="hidden" name="crews" value="{{.Slug}}">{{end}}{{end}}
   {{else if .AllCrews}}
   <section class="admin-card">
-    <h2>Eligible crews</h2>
-    <p class="hint">Choose which crews can take this service. Leave all unchecked to allow any active crew.</p>
-    <div class="field-row">
-      {{$sel := .SelectedCrews}}
-      {{range .AllCrews}}
-      <label class="checkbox-row">
-        <input type="checkbox" name="crews" value="{{.Slug}}"{{if crewHasCal $sel .Slug}} checked{{end}}>
-        <span>{{.Name}}{{if not .Active}} (paused){{end}}</span>
-      </label>
-      {{end}}
-    </div>
+    <fieldset class="field">
+      <legend>Eligible crews</legend>
+      <p class="hint">Choose which crews can take this service. Leave all unchecked to allow any active crew.</p>
+      <div class="field-row">
+        {{$sel := .SelectedCrews}}
+        {{range .AllCrews}}
+        <label class="checkbox-row">
+          <input type="checkbox" name="crews" value="{{.Slug}}"{{if crewHasCal $sel .Slug}} checked{{end}}>
+          <span>{{.Name}}{{if not .Active}} (paused){{end}}</span>
+        </label>
+        {{end}}
+      </div>
+    </fieldset>
   </section>
   {{end}}
 
   <section class="admin-card">
     <h2>Reminder emails</h2>
-    <div class="field">
+    <div class="field{{if fieldErr .FieldErrors "reminders"}} field--error{{end}}">
       <label for="reminders">Send reminders before the appointment (optional)</label>
-      <input class="input" id="reminders" name="reminders" type="text" value="{{.Reminders}}" placeholder="24h, 2h">
+      <input class="input" id="reminders" name="reminders" type="text" value="{{.Reminders}}" placeholder="24h, 2h"{{if fieldErr .FieldErrors "reminders"}} aria-invalid="true" aria-describedby="err-reminders"{{end}}>
+      {{with fieldErr .FieldErrors "reminders"}}<p class="hint field__error" id="err-reminders">{{.}}</p>{{end}}
       <p class="hint">Up to 3, separated by commas, from 15m to 168h before. Example: 24h, 2h. Sent to the customer only while email is on, never for a cancelled or moved appointment. Leave blank for none.</p>
     </div>
   </section>
@@ -249,5 +347,39 @@
     <a class="button" href="/admin/event-types">Back to services</a>
   </div>
 </form>
+
+{{if not .IsNew}}
+<section class="admin-card">
+  <h2>Archive or delete</h2>
+  {{if .Archived}}
+  <p class="hint">This service is archived. Restore it to show it in your list and open its booking link again.</p>
+  <div class="actions">
+    <form class="inline-form" method="post" action="/admin/event-types/{{.Slug}}/restore">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <input type="hidden" name="file_hash" value="{{.FileHash}}">
+      <button class="button button--small" type="submit">Restore service</button>
+    </form>
+    {{if eq .BookingCount 0}}
+    <a class="button button--danger-outline button--small" href="/admin/event-types/{{.Slug}}?action=delete#confirm">Delete service</a>
+    {{end}}
+  </div>
+  {{else}}
+  <p class="hint">Archiving hides this service from your list and turns its booking link into "no longer available" while keeping existing appointments.</p>
+  <div class="actions">
+    <form class="inline-form" method="post" action="/admin/event-types/{{.Slug}}/archive">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <input type="hidden" name="file_hash" value="{{.FileHash}}">
+      <button class="button button--small" type="submit">Archive service</button>
+    </form>
+    {{if eq .BookingCount 0}}
+    <a class="button button--danger-outline button--small" href="/admin/event-types/{{.Slug}}?action=delete#confirm">Delete service</a>
+    {{end}}
+  </div>
+  {{end}}
+  {{if gt .BookingCount 0}}
+  <p class="hint">This service has {{.BookingCount}} recorded appointment(s), so it cannot be deleted.</p>
+  {{end}}
+</section>
+{{end}}
 {{template "storage" .FilePath}}
 {{end}}

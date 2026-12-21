@@ -141,6 +141,7 @@ type EventType struct {
 	TimeZone      string
 	Location      *time.Location
 	Enabled       bool
+	Archived      bool
 	Hours         [7][]TimeRange // indexed by time.Weekday (Sunday=0..Saturday=6)
 	Windows       []Window
 	NeedsAddress  bool            // a visit to the customer's address

@@ -43,6 +43,11 @@ type tokensPageData struct {
 	CreatedName   string
 	CreatedScopes string
 
+	// Confirm step before revoking a token.
+	ConfirmRevokeID   int64
+	ConfirmRevokeName string
+	ConfirmRevokeHint string
+
 	Tokens []tokenRow
 }
 
@@ -126,6 +131,18 @@ func (h *Handler) handleTokensGet(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("revoked") == "1" {
 		d.Flash = "Token revoked. It stopped working immediately."
 	}
+	if rawID := strings.TrimSpace(r.URL.Query().Get("revoke")); rawID != "" {
+		if id, err := strconv.ParseInt(rawID, 10, 64); err == nil && id > 0 {
+			for _, tok := range d.Tokens {
+				if tok.ID == id && tok.Active {
+					d.ConfirmRevokeID = tok.ID
+					d.ConfirmRevokeName = tok.Name
+					d.ConfirmRevokeHint = tok.Hint
+					break
+				}
+			}
+		}
+	}
 	h.render(w, http.StatusOK, "tokens.html", d)
 }
 
@@ -169,7 +186,13 @@ func (h *Handler) handleTokensCreatePost(w http.ResponseWriter, r *http.Request)
 		d.ScopeRead = slices.Contains(scopes, ops.ScopeRead)
 		d.ScopeBook = slices.Contains(scopes, ops.ScopeBook)
 		d.ScopeAdmin = slices.Contains(scopes, ops.ScopeAdmin)
-		d.Error = err.Error()
+		if name == "" {
+			addFieldError(&d.shellData, "token_name", "Token name", "must not be empty")
+		} else if len(scopes) == 0 {
+			addFieldError(&d.shellData, "token_scopes", "Scopes", "choose at least one scope")
+		} else {
+			d.Error = err.Error()
+		}
 		h.render(w, http.StatusUnprocessableEntity, "tokens.html", d)
 		return
 	}

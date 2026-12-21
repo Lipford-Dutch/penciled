@@ -64,6 +64,7 @@ type rawEventType struct {
 	DailyCap      int           `toml:"daily_cap"`
 	TimeZone      string        `toml:"time_zone"`
 	Enabled       *bool         `toml:"enabled"`
+	Archived      bool          `toml:"archived"`
 	Hours         rawHours      `toml:"hours"`
 	Windows       []rawWindow   `toml:"windows"`
 	NeedsAddress  bool          `toml:"needs_address"`
@@ -220,11 +221,13 @@ func parseEventTypeBytes(data []byte, rel, slug, defaultTZ string, defaultLoc *t
 	} else if hasControl(name) {
 		errs = append(errs, FieldError{File: rel, Key: "name", Msg: "must be a single line of text"})
 	}
-	description := strings.TrimSpace(raw.Description)
+	description := strings.ReplaceAll(raw.Description, "\r\n", "\n")
+	description = strings.ReplaceAll(description, "\r", "\n")
+	description = strings.TrimSpace(description)
 	if utf8.RuneCountInString(description) > maxDescription {
 		errs = append(errs, FieldError{File: rel, Key: "description", Msg: fmt.Sprintf("must be at most %d characters", maxDescription)})
-	} else if hasControl(description) {
-		errs = append(errs, FieldError{File: rel, Key: "description", Msg: "must be a single line of text"})
+	} else if hasNonNewlineControl(description) {
+		errs = append(errs, FieldError{File: rel, Key: "description", Msg: "must not contain control characters"})
 	}
 	if raw.Kind != "exact" && raw.Kind != "window" {
 		errs = append(errs, FieldError{File: rel, Key: "kind", Msg: `must be "exact" or "window"`})
@@ -351,6 +354,7 @@ func parseEventTypeBytes(data []byte, rel, slug, defaultTZ string, defaultLoc *t
 		TimeZone:      tz,
 		Location:      loc,
 		Enabled:       enabled,
+		Archived:      raw.Archived,
 		Hours:         hours,
 		Windows:       windows,
 		NeedsAddress:  raw.NeedsAddress,

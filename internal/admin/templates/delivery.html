@@ -1,0 +1,75 @@
+{{define "content"}}
+<div class="page-heading">
+  <div>
+    <h1>Email and calendar delivery</h1>
+    <p>Failed and held emails, calendar writes and webhook deliveries. Times are shown in {{.TimeZone}}.</p>
+  </div>
+  {{if gt .FailedCount 0}}
+  <div class="actions">
+    <form class="inline-form" method="post" action="/admin/delivery/retry-all">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <button class="button button--primary button--small" type="submit">Retry all failed ({{.FailedCount}})</button>
+    </form>
+  </div>
+  {{end}}
+</div>
+
+{{if and .OutboundPaused (gt .HeldCount 0)}}
+<section class="admin-card">
+  <p>{{.HeldCount}} item(s) are held while outbound delivery is paused. <a href="/admin/outbound/resume">Review and resume sending</a> when you are ready.</p>
+</section>
+{{end}}
+
+<section class="admin-card">
+  {{if not .Items}}
+  <p>No failed or held deliveries. Everything is caught up.</p>
+  {{else}}
+  <div class="table-wrap">
+    <table class="table table--stack">
+      <thead>
+        <tr>
+          <th scope="col">Type</th>
+          <th scope="col">Appointment</th>
+          <th scope="col">Status</th>
+          <th scope="col">Error</th>
+          <th scope="col">Time</th>
+          <th scope="col">Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range .Items}}
+        <tr>
+          <td data-label="Type"><strong>{{.KindLabel}}</strong>{{if .Detail}}<br><span class="hint">{{.Detail}}</span>{{end}}</td>
+          <td data-label="Appointment">{{if .BookingHref}}<a href="{{.BookingHref}}">{{.BookingText}}</a>{{else}}<span class="muted">—</span>{{end}}</td>
+          <td data-label="Status">
+            {{if eq .State "held"}}
+            <span class="state-indicator state-indicator--paused">{{.StateLabel}}</span>
+            {{else}}
+            <span class="state-indicator state-indicator--attention">{{.StateLabel}}</span>
+            {{end}}
+          </td>
+          <td data-label="Error">{{if .Error}}{{.Error}}{{else}}<span class="muted">—</span>{{end}}</td>
+          <td data-label="Time">{{if .When}}{{.When}}{{else}}<span class="muted">—</span>{{end}}</td>
+          <td data-label="Action">
+            {{if .CanRetry}}
+            <form class="inline-form" method="post" action="/admin/delivery/retry">
+              <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+              <input type="hidden" name="kind" value="{{.Kind}}">
+              <input type="hidden" name="id" value="{{.ID}}">
+              {{if .Provider}}<input type="hidden" name="provider" value="{{.Provider}}">{{end}}
+              <button class="button button--small" type="submit">Retry</button>
+            </form>
+            {{else if $.OutboundPaused}}
+            <a class="button button--quiet button--small" href="/admin/outbound/resume">Resume</a>
+            {{else}}
+            <span class="muted">Waiting</span>
+            {{end}}
+          </td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{end}}
+</section>
+{{end}}

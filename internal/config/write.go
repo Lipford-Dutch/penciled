@@ -364,3 +364,21 @@ func ValidSlug(s string) bool { return validSlug(s) }
 
 // IsReservedSlug reports whether s is reserved by penciled's HTTP routes.
 func IsReservedSlug(s string) bool { return isReservedSlug(s) }
+
+// DeleteEventType removes <dir>/types/<slug>.toml. Returns ErrNotFound when
+// the slug is invalid or the file does not exist.
+func DeleteEventType(dir, slug string) error {
+	if !validSlug(slug) || isReservedSlug(slug) {
+		return fmt.Errorf("%w: %s", ErrNotFound, slug)
+	}
+	saveMu.Lock()
+	defer saveMu.Unlock()
+	path := filepath.Join(dir, "types", slug+".toml")
+	if err := os.Remove(path); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("%w: %s", ErrNotFound, slug)
+		}
+		return err
+	}
+	return nil
+}

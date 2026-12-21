@@ -161,7 +161,13 @@ func (s *Server) handleBookingReschedule(w http.ResponseWriter, r *http.Request)
 		}
 		var ve *booking.ValidationError
 		if errors.As(err, &ve) {
-			s.renderBookingPage(w, r, http.StatusBadRequest, token, b, "reschedule", reqTZ, dayParam, "", startRaw, ve.Error())
+			msg := "Could not reschedule this booking. Please pick another time."
+			if ve.Field == "booking" && ve.Msg == "is cancelled" {
+				msg = "This booking has already been cancelled."
+			} else if ve.Msg != "" {
+				msg = strings.ToUpper(ve.Msg[:1]) + ve.Msg[1:] + "."
+			}
+			s.renderBookingPage(w, r, http.StatusBadRequest, token, b, "reschedule", reqTZ, dayParam, "", startRaw, msg)
 			return
 		}
 		s.logf("web: reschedule booking %d: %v", b.ID, err)
@@ -273,7 +279,7 @@ func (s *Server) renderBookingPage(
 	isEnded := !b.End.After(now)
 	locked := isConfirmed && !isEnded && booking.CutoffPassed(et, b.Start, now)
 	canCancel := isConfirmed && !isEnded && !locked
-	canReschedule := isConfirmed && !isEnded && !locked && et != nil && et.Enabled
+	canReschedule := isConfirmed && !isEnded && !locked && et != nil && et.Enabled && !et.Archived
 	showCancel := canCancel && action == "cancel"
 	showResched := canReschedule && action == "reschedule"
 
@@ -346,7 +352,7 @@ func (s *Server) renderBookingPage(
 		TimeZoneLabel: tz.Label(tzName),
 		CanCancel:     canCancel,
 		CanReschedule: canReschedule,
-		CanRebook:     et != nil && et.Enabled,
+		CanRebook:     et != nil && et.Enabled && !et.Archived,
 		ShowCancel:    showCancel,
 		ShowResched:   showResched,
 		Picker:        pv,

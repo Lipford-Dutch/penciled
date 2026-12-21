@@ -84,7 +84,8 @@ func (h *Handler) doStatus(w http.ResponseWriter, r *http.Request, flash string,
 		errors.Is(err, booking.ErrDoneTooEarly), errors.Is(err, booking.ErrUndoTooLate):
 		h.renderBookingDetail(w, r, id, http.StatusConflict, err.Error()+".")
 	default:
-		h.renderBookingDetail(w, r, id, http.StatusBadRequest, err.Error())
+		h.logf("admin: job status booking %d: %v", id, err)
+		h.renderBookingDetail(w, r, id, http.StatusBadRequest, plainBookingError(nil, err))
 	}
 }
 

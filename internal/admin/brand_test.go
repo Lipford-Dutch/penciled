@@ -224,7 +224,8 @@ func TestEventTypeFormCancelCutoff(t *testing.T) {
 	if err != nil || et.CancelCutoff != 24*time.Hour {
 		t.Fatalf("saved cutoff = %v, %v", et, err)
 	}
-	if !strings.Contains(env.get("/admin/event-types/intro-call").Body.String(), `value="24h"`) {
+	body := env.get("/admin/event-types/intro-call").Body.String()
+	if !strings.Contains(body, `id="cancel_cutoff" name="cancel_cutoff" type="number" min="0" value="1"`) || !strings.Contains(body, `<option value="d" selected>days</option>`) {
 		t.Error("form does not show the saved cutoff")
 	}
 	for _, bad := range []string{"soon", "-2h", "800h"} {

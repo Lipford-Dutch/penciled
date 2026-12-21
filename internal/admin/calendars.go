@@ -47,6 +47,8 @@ type calendarsPageData struct {
 	FileHash          string
 	Sources           []sourceRow
 	ICSFeeds          []icsRow
+	ICSName           string
+	ICSURL            string
 	GoogleClientID    string
 	GoogleHasSecret   bool
 	GoogleSecretHint  string
@@ -60,6 +62,8 @@ type calendarsPageData struct {
 	CalDAV            []caldavRow
 	CalDAVForm        caldavForm
 	CalDAVFound       []calendar.CalDAVCalendar
+	ConfirmKind       string // "ics", "caldav", "google-disconnect", "google-remove"
+	ConfirmName       string
 }
 
 func (h *Handler) googleEndpoints() calendar.Endpoints {
@@ -102,6 +106,31 @@ func (h *Handler) handleCalendarsGet(w http.ResponseWriter, r *http.Request) {
 	if name := r.URL.Query().Get("edit_caldav"); name != "" {
 		if src := cfg.Calendar.CalDAVByName(name); src != nil {
 			d.CalDAVForm = caldavForm{Name: src.Name, URL: src.URL, Username: src.Username, Busy: src.Busy, Write: src.Write, Editing: true}
+		}
+	}
+	switch kind := r.URL.Query().Get("confirm"); kind {
+	case "ics":
+		name := strings.TrimSpace(r.URL.Query().Get("name"))
+		for _, f := range cfg.Calendar.ICS {
+			if f.Name == name {
+				d.ConfirmKind = "ics"
+				d.ConfirmName = f.Name
+				break
+			}
+		}
+	case "caldav":
+		name := strings.TrimSpace(r.URL.Query().Get("name"))
+		if src := cfg.Calendar.CalDAVByName(name); src != nil {
+			d.ConfirmKind = "caldav"
+			d.ConfirmName = src.Name
+		}
+	case "google-disconnect":
+		if d.GoogleConnected {
+			d.ConfirmKind = "google-disconnect"
+		}
+	case "google-remove":
+		if cfg.Calendar.Google != nil {
+			d.ConfirmKind = "google-remove"
 		}
 	}
 	switch r.URL.Query().Get("err") {
@@ -300,7 +329,8 @@ func (h *Handler) handleGoogleCredsPost(w http.ResponseWriter, r *http.Request) 
 	// valid save writes the secret before config.toml points to it.
 	if err := config.ValidateConfig(h.svc.DataDir, &next); err != nil {
 		d := h.buildCalendarsData(r, cfg, fh)
-		d.Error = err.Error()
+		d.GoogleClientID = clientID
+		h.setConfigError(&d.shellData, err)
 		h.render(w, http.StatusBadRequest, "calendars.html", d)
 		return
 	}
@@ -499,11 +529,17 @@ func (h *Handler) saveCalendarsConfig(w http.ResponseWriter, r *http.Request, ne
 	if err != nil {
 		cur, lerr := config.LoadConfig(h.svc.DataDir)
 		if lerr != nil || cur == nil {
-			h.renderAuthError(w, http.StatusBadRequest, "Could not save calendars", err.Error())
+			h.logf("admin: save calendars: %v", err)
+			h.renderAuthError(w, http.StatusBadRequest, "Could not save calendars", "Please check your entries and try again.")
 			return err
 		}
 		d := h.buildCalendarsData(r, cur, fh)
-		d.Error = err.Error()
+		d.ICSName = strings.TrimSpace(r.FormValue("ics_name"))
+		d.ICSURL = strings.TrimSpace(r.FormValue("ics_url"))
+		if cid := strings.TrimSpace(r.FormValue("client_id")); cid != "" {
+			d.GoogleClientID = cid
+		}
+		h.setConfigError(&d.shellData, err)
 		h.render(w, http.StatusBadRequest, "calendars.html", d)
 		return err
 	}

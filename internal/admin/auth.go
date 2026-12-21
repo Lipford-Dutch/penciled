@@ -240,7 +240,11 @@ func (h *Handler) handleDashboard(w http.ResponseWriter, r *http.Request) {
 	if reqHost != "" && !config.IsLoopbackHost(reqHost) && isLoopbackBaseURL(cfg.Server.BaseURL) {
 		d.BaseURLWarning = fmt.Sprintf("Your public booking link is still set to %s, while you opened this page at %s. Set the public address in Settings so booking links, emails and Google sign-in use the right URL.", cfg.Server.BaseURL, r.Host)
 	}
-	d.TypesCount = len(types)
+	for _, et := range types {
+		if !et.Archived {
+			d.TypesCount++
+		}
+	}
 
 	now := h.now()
 	if sheet, err := h.svc.Day(r.Context(), "", now); err == nil {
@@ -279,10 +283,10 @@ func (h *Handler) handleDashboard(w http.ResponseWriter, r *http.Request) {
 		d.MailOff = true
 		d.MailState = "Not configured"
 		d.MailStatus = "paused"
-	} else if failed, err := h.svc.Store.FailedMailCount(r.Context()); err == nil && failed > 0 {
+	} else if failed, err := h.svc.Store.FailedDeliveryCount(r.Context()); err == nil && failed > 0 {
 		d.MailState = fmt.Sprintf("%d delivery failure(s)", failed)
 		d.MailStatus = "attention"
-		d.MailWarning = fmt.Sprintf("%d appointment email(s) failed to deliver. Check the email settings, and Appointments for details.", failed)
+		d.MailWarning = fmt.Sprintf("%d outbound email, calendar or webhook item(s) failed to deliver.", failed)
 	} else {
 		d.MailState = "Configured (" + cfg.Mail.Host + ")"
 		d.MailStatus = "active"

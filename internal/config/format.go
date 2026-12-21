@@ -231,6 +231,9 @@ func FormatEventType(et *EventType, defaultTZ string) []byte {
 	if !et.Enabled {
 		b.WriteString("enabled = false\n")
 	}
+	if et.Archived {
+		b.WriteString("archived = true\n")
+	}
 	if et.NeedsAddress {
 		b.WriteString("needs_address = true\n")
 	}

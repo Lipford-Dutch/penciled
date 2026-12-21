@@ -14,7 +14,7 @@
 {{end}}
 
 {{if .TestResult}}
-<div class="notice {{if .TestOK}}notice--confirmed{{else}}notice--danger{{end}}" role="status">
+<div class="notice {{if .TestOK}}notice--confirmed{{else}}notice--danger{{end}}" role="{{if .TestOK}}status{{else}}alert{{end}}">
   {{if .TestOK}}{{iconSm "circle-check"}}{{else}}{{iconSm "circle-alert"}}{{end}}
   <span>{{.TestResult}}</span>
 </div>
@@ -26,33 +26,38 @@
     <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
     <input type="hidden" name="file_hash" value="{{.FileHash}}">
     <div class="field-grid">
-      <div class="field">
+      <div class="field{{if fieldErr .FieldErrors "host"}} field--error{{end}}">
         <label for="host">SMTP host</label>
-        <input class="input" id="host" name="host" type="text" value="{{.Host}}" placeholder="smtp.fastmail.com" required>
+        <input class="input" id="host" name="host" type="text" value="{{.Host}}" placeholder="smtp.fastmail.com" required{{if fieldErr .FieldErrors "host"}} aria-invalid="true" aria-describedby="err-host"{{end}}>
+        {{with fieldErr .FieldErrors "host"}}<p class="hint field__error" id="err-host">{{.}}</p>{{end}}
       </div>
-      <div class="field">
+      <div class="field{{if fieldErr .FieldErrors "port"}} field--error{{end}}">
         <label for="port">Port</label>
-        <input class="input" id="port" name="port" type="number" min="1" max="65535" value="{{.Port}}" required>
+        <input class="input" id="port" name="port" type="number" min="1" max="65535" value="{{.Port}}" required{{if fieldErr .FieldErrors "port"}} aria-invalid="true" aria-describedby="err-port"{{end}}>
+        {{with fieldErr .FieldErrors "port"}}<p class="hint field__error" id="err-port">{{.}}</p>{{end}}
         <p class="hint">Usually 587 for STARTTLS or 465 for TLS.</p>
       </div>
-      <div class="field">
+      <div class="field{{if fieldErr .FieldErrors "security"}} field--error{{end}}">
         <label for="security">Security</label>
-        <select class="input" id="security" name="security">
+        <select class="input" id="security" name="security"{{if fieldErr .FieldErrors "security"}} aria-invalid="true" aria-describedby="err-security"{{end}}>
           <option value="starttls"{{if eq .Security "starttls"}} selected{{end}}>STARTTLS (port 587)</option>
           <option value="tls"{{if eq .Security "tls"}} selected{{end}}>TLS (port 465)</option>
           <option value="none"{{if eq .Security "none"}} selected{{end}}>None (loopback only)</option>
         </select>
+        {{with fieldErr .FieldErrors "security"}}<p class="hint field__error" id="err-security">{{.}}</p>{{end}}
       </div>
     </div>
 
     <div class="field-grid">
-      <div class="field">
+      <div class="field{{if fieldErr .FieldErrors "username"}} field--error{{end}}">
         <label for="username">Username (optional for local relay)</label>
-        <input class="input" id="username" name="username" type="text" value="{{.Username}}" autocomplete="username">
+        <input class="input" id="username" name="username" type="text" value="{{.Username}}" autocomplete="username"{{if fieldErr .FieldErrors "username"}} aria-invalid="true" aria-describedby="err-username"{{end}}>
+        {{with fieldErr .FieldErrors "username"}}<p class="hint field__error" id="err-username">{{.}}</p>{{end}}
       </div>
-      <div class="field">
+      <div class="field{{if fieldErr .FieldErrors "password"}} field--error{{end}}">
         <label for="password">Password or app password</label>
-        <input class="input" id="password" name="password" type="password" value="" autocomplete="new-password">
+        <input class="input" id="password" name="password" type="password" value="" autocomplete="new-password"{{if fieldErr .FieldErrors "password"}} aria-invalid="true" aria-describedby="err-password"{{end}}>
+        {{with fieldErr .FieldErrors "password"}}<p class="hint field__error" id="err-password">{{.}}</p>{{end}}
         {{if .PasswordHint}}
         <p class="hint">{{.PasswordHint}}</p>
         {{else}}
@@ -62,13 +67,15 @@
     </div>
 
     <div class="field-grid">
-      <div class="field">
+      <div class="field{{if fieldErr .FieldErrors "from"}} field--error{{end}}">
         <label for="from">From address</label>
-        <input class="input" id="from" name="from" type="text" value="{{.From}}" placeholder="Shop Name &lt;bookings@example.com&gt;" required>
+        <input class="input" id="from" name="from" type="text" value="{{.From}}" placeholder="Shop Name &lt;bookings@example.com&gt;" required{{if fieldErr .FieldErrors "from"}} aria-invalid="true" aria-describedby="err-from"{{end}}>
+        {{with fieldErr .FieldErrors "from"}}<p class="hint field__error" id="err-from">{{.}}</p>{{end}}
       </div>
-      <div class="field">
+      <div class="field{{if fieldErr .FieldErrors "owner_to"}} field--error{{end}}">
         <label for="owner_to">Owner notification address</label>
-        <input class="input" id="owner_to" name="owner_to" type="text" value="{{.OwnerTo}}" placeholder="owner@example.com">
+        <input class="input" id="owner_to" name="owner_to" type="text" value="{{.OwnerTo}}" placeholder="owner@example.com"{{if fieldErr .FieldErrors "owner_to"}} aria-invalid="true" aria-describedby="err-owner_to"{{end}}>
+        {{with fieldErr .FieldErrors "owner_to"}}<p class="hint field__error" id="err-owner_to">{{.}}</p>{{end}}
         <p class="hint">Where your copy of each appointment email goes. Defaults to the From address if left blank.</p>
       </div>
     </div>
@@ -87,9 +94,10 @@
   <h2>Send a test message</h2>
   <form class="form-stack" method="post" action="/admin/mail/test">
     <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-    <div class="field">
+    <div class="field{{if fieldErr .FieldErrors "test_to"}} field--error{{end}}">
       <label for="test_to">Recipient address</label>
-      <input class="input" id="test_to" name="test_to" type="email" value="{{.TestTo}}" placeholder="owner@example.com">
+      <input class="input" id="test_to" name="test_to" type="email" value="{{.TestTo}}" placeholder="owner@example.com"{{if fieldErr .FieldErrors "test_to"}} aria-invalid="true" aria-describedby="err-test_to"{{end}}>
+      {{with fieldErr .FieldErrors "test_to"}}<p class="hint field__error" id="err-test_to">{{.}}</p>{{end}}
     </div>
     <div class="actions">
       <button class="button" type="submit">{{iconSm "mail"}} Send test message</button>

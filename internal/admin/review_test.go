@@ -278,10 +278,11 @@ func TestAdminFormsPlainHints(t *testing.T) {
 		"name":          {"Test Job"},
 		"kind":          {"exact"},
 		"length":        {"abc"},
+		"length_unit":   {"m"},
 		"how_far_ahead": {"14"},
 		"hours_mon":     {"09:00-17:00"},
 	})
-	if bad.Code != http.StatusBadRequest || !strings.Contains(bad.Body.String(), "30m, 1h") {
+	if bad.Code != http.StatusBadRequest || !strings.Contains(bad.Body.String(), "Appointment length") || !strings.Contains(bad.Body.String(), "enter a whole number") {
 		t.Fatalf("invalid length should explain what to type, got status %d", bad.Code)
 	}
 

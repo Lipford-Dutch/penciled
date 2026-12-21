@@ -618,6 +618,7 @@ textarea.input {
   color: var(--ink-muted);
   font: var(--text-sm);
   max-width: 65ch;
+  white-space: pre-line;
 }
 
 .event-row__go,
@@ -685,6 +686,7 @@ textarea.input {
   color: var(--ink-muted);
   font: var(--text-body);
   max-width: 65ch;
+  white-space: pre-line;
 }
 
 .booking-stage {

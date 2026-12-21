@@ -101,7 +101,10 @@ func (h *Handler) handleCalDAVSavePost(w http.ResponseWriter, r *http.Request) {
 	// Validate and check the hash before touching the network or the secret
 	// file, so a refused save leaves everything as it was.
 	if err := config.ValidateConfig(h.svc.DataDir, &next); err != nil {
-		fail(http.StatusBadRequest, err.Error(), nil)
+		d := h.buildCalendarsData(r, cfg, fh)
+		d.CalDAVForm = form
+		h.setConfigError(&d.shellData, err)
+		h.render(w, http.StatusBadRequest, "calendars.html", d)
 		return
 	}
 	if fh != "" {

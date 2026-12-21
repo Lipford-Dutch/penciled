@@ -19,10 +19,16 @@ type webhookRow struct {
 func (h *Handler) handleWebhooks(w http.ResponseWriter, r *http.Request) {
 	d := struct {
 		shellData
-		Secret string
-		Events []string
-		Hooks  []webhookRow
-	}{shellData: h.newShell(r, "Webhooks", "settings/integrations"), Events: []string{"booking.created", "booking.rescheduled", "booking.reassigned", "booking.canceled", "booking.on_the_way", "booking.completed", "calendar.sync_failed"}}
+		Secret         string
+		Events         []string
+		Hooks          []webhookRow
+		Name           string
+		URL            string
+		SelectedEvents []string
+	}{
+		shellData: h.newShell(r, "Webhooks", "settings/integrations"),
+		Events:    []string{"booking.created", "booking.rescheduled", "booking.reassigned", "booking.canceled", "booking.on_the_way", "booking.completed", "calendar.sync_failed"},
+	}
 	ctx := r.Context()
 	st := h.svc.Store
 	status := http.StatusOK
@@ -30,9 +36,20 @@ func (h *Handler) handleWebhooks(w http.ResponseWriter, r *http.Request) {
 		name := strings.TrimSpace(r.PostFormValue("name"))
 		raw := strings.TrimSpace(r.PostFormValue("url"))
 		events := r.PostForm["event"]
-		if name == "" || len(name) > 100 || !webhook.ValidURL(raw) || len(events) == 0 || len(events) > len(d.Events) || slices.ContainsFunc(events, func(e string) bool { return !slices.Contains(d.Events, e) }) {
+		d.Name = name
+		d.URL = raw
+		d.SelectedEvents = events
+		if name == "" || len(name) > 100 {
+			addFieldError(&d.shellData, "hook-name", "Name", "enter a name of up to 100 characters")
+		}
+		if !webhook.ValidURL(raw) {
+			addFieldError(&d.shellData, "hook-url", "Endpoint URL", "enter a public HTTPS URL")
+		}
+		if len(events) == 0 || len(events) > len(d.Events) || slices.ContainsFunc(events, func(e string) bool { return !slices.Contains(d.Events, e) }) {
+			addFieldError(&d.shellData, "hook-events", "Events", "choose at least one valid event")
+		}
+		if len(d.ErrorItems) > 0 {
 			status = http.StatusUnprocessableEntity
-			d.Error = "Enter a name, a public HTTPS URL and at least one valid event."
 		} else {
 			secret, err := st.CreateWebhook(ctx, name, raw, events, h.now())
 			if err != nil {
@@ -40,6 +57,9 @@ func (h *Handler) handleWebhooks(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			d.Secret = secret
+			d.Name = ""
+			d.URL = ""
+			d.SelectedEvents = nil
 		}
 	}
 	hooks, err := st.Webhooks(ctx)

@@ -178,17 +178,22 @@ a second line. Settings has its own row of links: **Business**, **Days off**,
   multi-crew is configured), or reschedule or cancel on the customer's behalf
   (sending email and updating Google and CalDAV calendars). Cancelling asks
   you to confirm first.
-- **Services (`/admin/event-types`):** create, edit, pause and resume
-  services with exact start times or arrival windows, their descriptions,
-  weekly hours, windows, daily caps, travel buffers, reminder emails and
-  booking questions (see below).
+- **Services (`/admin/event-types`):** create, edit, pause, resume, archive
+  and restore services with exact start times or arrival windows, multiline
+  descriptions, friendly duration inputs (minutes, hours or days), 12-hour or
+  24-hour weekly hours and arrival windows, daily caps, travel buffers,
+  reminder emails and booking questions (see below). Archiving hides a service
+  from the list by default, turns its booking link into a "no longer available"
+  page, and keeps existing appointments. A service with no recorded
+  appointments can be permanently deleted after a confirm step.
 - **Calendars & email (`/admin/connect`):** says whether a calendar and email
-  are set up and links to both pages:
+  are set up and links to **Calendars**, **Email** and **Delivery**:
   - **Calendars (`/admin/calendars`):** add or remove ICS feeds, enter Google
     OAuth credentials, connect or disconnect Google Calendar through the web
     redirect flow (`/admin/calendars/google/callback`), choose busy and write
     calendars, add, edit or remove Apple iCloud and other CalDAV calendars,
-    and trigger a sync. A CalDAV calendar is signed in to before it is saved;
+    and trigger a sync. Removing a calendar, disconnecting Google or removing
+    Google credentials asks you to confirm first. A CalDAV calendar is signed in to before it is saved;
     enter the server's address (`https://caldav.icloud.com/`) and penciled
     lists the account's calendars to pick from. Its password (for iCloud, an
     app-specific password) is stored in `secrets/caldav_<name>_password` and
@@ -196,6 +201,10 @@ a second line. Settings has its own row of links: **Business**, **Days off**,
     [caldav.md](caldav.md).
   - **Email (`/admin/mail`):** configure SMTP settings and send a test
     message.
+  - **Delivery (`/admin/delivery`):** lists failed and held emails, reminder
+    emails, calendar writes and webhook deliveries with the appointment, error
+    and time, lets you retry individual items or retry all failed items at
+    once, and links to **Resume sending** when outbound delivery is paused.
 - **Settings → Business (`/admin/business`):** how you meet customers,
   business name, optional business phone and email (shown to customers when
   booking is paused or a page cannot be shown), default time zone, 12-hour or

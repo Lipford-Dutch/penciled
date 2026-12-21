@@ -6,6 +6,20 @@
   </div>
 </div>
 
+{{if .ConfirmRevokeID}}
+<section class="cancel-confirm" id="confirm">
+  <h2>Revoke token {{.ConfirmRevokeName}}?</h2>
+  <p>Token <span class="mono">{{.ConfirmRevokeHint}}</span> will stop working immediately. Any agent or script using it will need a new token.</p>
+  <div class="cancel-confirm__actions">
+    <form class="inline-form" method="post" action="/admin/tokens/{{.ConfirmRevokeID}}/revoke">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <button class="button button--danger" type="submit">Revoke token</button>
+    </form>
+    <a class="button" href="/admin/tokens">Keep token</a>
+  </div>
+</section>
+{{end}}
+
 {{if .CreatedToken}}
 <section class="admin-card" aria-labelledby="new-token-heading">
   <h2 id="new-token-heading">Copy your new token now</h2>
@@ -19,12 +33,13 @@
   <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
   <section class="admin-card">
     <h2>Create a token</h2>
-    <div class="field">
+    <div class="field{{if fieldErr .FieldErrors "token_name"}} field--error{{end}}">
       <label for="token_name">Token name</label>
-      <input class="input" id="token_name" name="name" type="text" value="{{.Name}}" maxlength="100" placeholder="e.g. Claude Code on laptop" required>
+      <input class="input" id="token_name" name="name" type="text" value="{{.Name}}" maxlength="100" placeholder="e.g. Claude Code on laptop" required{{if fieldErr .FieldErrors "token_name"}} aria-invalid="true" aria-describedby="err-token_name"{{end}}>
+      {{with fieldErr .FieldErrors "token_name"}}<p class="hint field__error" id="err-token_name">{{.}}</p>{{end}}
       <p class="hint">Use a distinct token per agent or script so you can see when each was last used and revoke one without affecting others.</p>
     </div>
-    <fieldset class="field">
+    <fieldset class="field{{if fieldErr .FieldErrors "token_scopes"}} field--error{{end}}" id="token_scopes">
       <legend>Scopes</legend>
       <label class="checkbox-row">
         <input type="checkbox" name="scope" value="read"{{if .ScopeRead}} checked{{end}}>
@@ -38,6 +53,7 @@
         <input type="checkbox" name="scope" value="admin"{{if .ScopeAdmin}} checked{{end}}>
         <span><strong>admin</strong> — full API access (includes read and book)</span>
       </label>
+      {{with fieldErr .FieldErrors "token_scopes"}}<p class="hint field__error" id="err-token_scopes">{{.}}</p>{{end}}
     </fieldset>
     <div class="actions">
       <button class="button button--primary" type="submit">Create token</button>
@@ -80,10 +96,7 @@
           </td>
           <td data-label="Action">
             {{if .Active}}
-            <form class="inline-form" method="post" action="/admin/tokens/{{.ID}}/revoke">
-              <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-              <button class="button button--quiet button--small" type="submit">Revoke</button>
-            </form>
+            <a class="button button--quiet button--small" href="/admin/tokens?revoke={{.ID}}#confirm">Revoke</a>
             {{else}}
             <span class="muted">{{.RevokedAt}}</span>
             {{end}}

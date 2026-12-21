@@ -44,6 +44,7 @@
       <a href="/admin/connect"{{if eq .Sub ""}} aria-current="page"{{end}}>Overview</a>
       <a href="/admin/calendars"{{if eq .Sub "calendars"}} aria-current="page"{{end}}>Calendars</a>
       <a href="/admin/mail"{{if eq .Sub "mail"}} aria-current="page"{{end}}>Email</a>
+      <a href="/admin/delivery"{{if eq .Sub "delivery"}} aria-current="page"{{end}}>Delivery</a>
     </nav>
     {{end}}
     {{if .OutboundPaused}}
@@ -52,8 +53,27 @@
     {{if .Flash}}
     <div class="notice notice--confirmed" role="status">{{iconSm "circle-check"}}<span>{{.Flash}}</span></div>
     {{end}}
-    {{if .Error}}
-    <div class="notice notice--danger error-summary" id="error-summary" role="alert" tabindex="-1" autofocus>{{iconSm "circle-alert"}}<span>{{with errorHref .Error}}<a href="{{.}}">{{$.Error}}</a>{{else}}{{.Error}}{{end}}</span></div>
+    {{if or .Error .ErrorItems}}
+    <div class="notice notice--danger error-summary" id="error-summary" role="alert" tabindex="-1" autofocus>
+      {{iconSm "circle-alert"}}
+      <div>
+        {{if .ErrorItems}}
+        {{if eq (len .ErrorItems) 1}}
+          {{$it := index .ErrorItems 0}}
+          {{if $it.Href}}<a href="{{$it.Href}}">{{$it.Text}}</a>{{else}}<span>{{$it.Text}}</span>{{end}}
+        {{else}}
+          <p>Please fix the following:</p>
+          <ul>
+            {{range .ErrorItems}}
+            <li>{{if .Href}}<a href="{{.Href}}">{{.Text}}</a>{{else}}{{.Text}}{{end}}</li>
+            {{end}}
+          </ul>
+        {{end}}
+        {{else}}
+        <span>{{with errorHref .Error}}<a href="{{.}}">{{$.Error}}</a>{{else}}{{.Error}}{{end}}</span>
+        {{end}}
+      </div>
+    </div>
     {{end}}
     {{template "content" .}}
   </main>
