@@ -342,6 +342,7 @@ func (h *Handler) handleGoogleRemovePost(w http.ResponseWriter, r *http.Request)
 	if err := h.saveCalendarsConfig(w, r, &next, fh); err != nil {
 		return
 	}
+	_, _ = h.svc.Store.AbandonCalendarEvents(r.Context(), "google", "", "calendar removed")
 	_ = calendar.DeleteToken(h.svc.DataDir)
 	_ = os.Remove(filepath.Join(h.svc.DataDir, "secrets", "google_client_secret"))
 	h.fireSync()

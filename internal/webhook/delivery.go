@@ -19,6 +19,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Lipford-Dutch/penciled/internal/netguard"
 	"github.com/Lipford-Dutch/penciled/internal/store"
 )
 
@@ -35,19 +36,7 @@ func signature(secret, id, stamp, body string) (string, error) {
 var errBlocked = errors.New("blocked webhook destination")
 
 func allowed(ip netip.Addr) bool {
-	ip = ip.Unmap().WithZone("")
-	if ip.IsPrivate() || ip.IsLoopback() {
-		return os.Getenv("PENCILED_ALLOW_LOCAL_WEBHOOKS") == "1" && ip.String() != "fd00:ec2::254"
-	}
-	if !ip.IsGlobalUnicast() {
-		return false
-	}
-	for _, prefix := range []string{"0.0.0.0/8", "100.64.0.0/10", "168.63.129.16/32", "198.18.0.0/15", "240.0.0.0/4", "64:ff9b::/96", "64:ff9b:1::/48", "2002::/16", "::/96"} {
-		if netip.MustParsePrefix(prefix).Contains(ip) {
-			return false
-		}
-	}
-	return true
+	return netguard.Allowed(ip, os.Getenv("PENCILED_ALLOW_LOCAL_WEBHOOKS") == "1")
 }
 
 func ValidURL(raw string) bool {

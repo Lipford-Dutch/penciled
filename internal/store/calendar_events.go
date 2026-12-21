@@ -9,8 +9,9 @@ import (
 
 // Calendar event write-back states.
 const (
-	EventPending = "pending" // the calendar does not yet match the booking
-	EventDone    = "done"
+	EventPending   = "pending" // the calendar does not yet match the booking
+	EventDone      = "done"
+	EventAbandoned = "abandoned" // the calendar was removed before the write succeeded
 )
 
 // CalendarEvent links a booking to the event written for it on a calendar.
@@ -98,6 +99,25 @@ func (s *Store) MarkCalendarEventDone(ctx context.Context, bookingID int64, prov
 		return nil
 	})
 	return updated, err
+}
+
+// AbandonCalendarEvents marks every pending event row for provider and
+// calendarID (or every calendar of provider when calendarID is "") as
+// abandoned, returning the number of rows updated.
+func (s *Store) AbandonCalendarEvents(ctx context.Context, provider, calendarID, reason string) (int64, error) {
+	var n int64
+	err := s.WithTx(ctx, func(tx *Tx) error {
+		res, err := tx.q.ExecContext(ctx, `UPDATE calendar_events
+			SET state = ?, last_error = ?, next_attempt_at = ''
+			WHERE provider = ? AND (? = '' OR calendar_id = ?) AND state = ?`,
+			EventAbandoned, reason, provider, calendarID, calendarID, EventPending)
+		if err != nil {
+			return err
+		}
+		n, _ = res.RowsAffected()
+		return nil
+	})
+	return n, err
 }
 
 // CalendarEvents lists the event rows of provider (of every provider when

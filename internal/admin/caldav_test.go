@@ -8,8 +8,12 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/Lipford-Dutch/penciled/internal/booking"
+	"github.com/Lipford-Dutch/penciled/internal/calendar"
 	"github.com/Lipford-Dutch/penciled/internal/config"
+	"github.com/Lipford-Dutch/penciled/internal/store"
 	"github.com/Lipford-Dutch/penciled/internal/testutil/fakecaldav"
 )
 
@@ -141,7 +145,24 @@ func TestCalendarsCalDAVFlow(t *testing.T) {
 		t.Error("write not turned off")
 	}
 
-	// Remove: the entry and the password file go.
+	// Seed a pending write-back row for "icloud"; removing the calendar must abandon it.
+	b, err := env.svc.Book(t.Context(), booking.Request{
+		Type:  "intro-call",
+		Start: time.Date(2027, 3, 12, 14, 0, 0, 0, time.UTC),
+		Name:  "Ann",
+		Email: "ann@example.com",
+	}, time.Date(2027, 3, 10, 12, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := env.st.PutCalendarEvent(t.Context(), store.CalendarEvent{
+		BookingID: b.ID, Provider: "caldav", CalendarID: "icloud",
+		EventID: "penciled-orphan", State: store.EventPending, LastError: "503",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Remove: the entry, the password file, and pending write-back rows go.
 	_, fh = page()
 	rec = env.postForm("/admin/calendars/caldav/remove", url.Values{"csrf_token": {csrf}, "file_hash": {fh}, "caldav_name": {"icloud"}})
 	if rec.Code != http.StatusSeeOther {
@@ -152,5 +173,11 @@ func TestCalendarsCalDAVFlow(t *testing.T) {
 	}
 	if _, err := os.Stat(secretPath); !os.IsNotExist(err) {
 		t.Errorf("password file left after remove: %v", err)
+	}
+	if ev, ok, err := env.st.CalendarEvent(t.Context(), b.ID, "caldav"); err != nil || !ok || ev.State != store.EventAbandoned {
+		t.Errorf("caldav event after remove = %+v, ok=%v err=%v; want abandoned", ev, ok, err)
+	}
+	if pending, err := calendar.PendingWrites(t.Context(), env.st); err != nil || len(pending) != 0 {
+		t.Errorf("pending writes after remove = %+v, %v; want empty", pending, err)
 	}
 }

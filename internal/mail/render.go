@@ -34,16 +34,19 @@ const (
 // RenderInput holds everything needed to render the subject, plain-text, and HTML
 // parts of a booking email.
 type RenderInput struct {
-	Kind         Kind
-	Role         Role
-	Booking      booking.Booking
-	OldBooking   *booking.Booking // set for KindReschedule
-	StatusNote   string           // optional short note/ETA for KindOnTheWay
-	EventName    string
-	BusinessName string
-	BusinessZone string
-	TimeFormat   string // "24h" (default) or "12h"
-	BaseURL      string
+	Kind          Kind
+	Role          Role
+	Booking       booking.Booking
+	OldBooking    *booking.Booking // set for KindReschedule
+	StatusNote    string           // optional short note/ETA for KindOnTheWay
+	EventName     string
+	BusinessName  string
+	BusinessPhone string // shown instead of self-service links when Locked
+	BusinessEmail string // shown instead of self-service links when Locked
+	BusinessZone  string
+	TimeFormat    string // "24h" (default) or "12h"
+	BaseURL       string
+	Locked        bool // true inside cancel_cutoff; omits cancel/reschedule links
 }
 
 // Rendered is the output of Render: subject plus text/plain and text/html bodies.
@@ -54,26 +57,30 @@ type Rendered struct {
 }
 
 type tmplData struct {
-	BusinessName  string
-	Heading       string
-	StatusWord    string
-	StatusColor   string // light mode accent
-	StatusColorDk string // dark mode accent
-	Lead          string
-	EventName     string
-	TimeLine      string
-	OldTimeLine   string
-	VisitorName   string
-	VisitorEmail  string
-	Phone         string
-	Address       string
-	Note          string
-	StatusNote    string
-	Answers       []booking.Answer // the intake answers; owner mail only
-	CancelURL     string
-	RescheduleURL string
-	IsOwner       bool
-	IsCancelled   bool
+	BusinessName     string
+	BusinessPhone    string
+	BusinessPhoneURI template.URL
+	BusinessEmail    string
+	Heading          string
+	StatusWord       string
+	StatusColor      template.CSS // light mode accent
+	StatusColorDk    template.CSS // dark mode accent
+	Lead             string
+	EventName        string
+	TimeLine         string
+	OldTimeLine      string
+	VisitorName      string
+	VisitorEmail     string
+	Phone            string
+	Address          string
+	Note             string
+	StatusNote       string
+	Answers          []booking.Answer // the intake answers; owner mail only
+	CancelURL        string
+	RescheduleURL    string
+	Locked           bool
+	IsOwner          bool
+	IsCancelled      bool
 }
 
 // FormatDate formats t in loc as an absolute spelled-out date ("Thursday, December 10, 2026").
@@ -224,10 +231,19 @@ func Render(in RenderInput) (Rendered, error) {
 		d.Lead = fmt.Sprintf("Thank you for choosing %s. Your %s on %s is complete.", in.BusinessName, in.EventName, dateStr)
 	}
 
-	if in.Role == RoleVisitor && in.Kind != KindCancellation && in.Kind != KindOnTheWay && in.Kind != KindCompleted && in.BaseURL != "" {
-		base := strings.TrimRight(in.BaseURL, "/")
-		d.RescheduleURL = base + "/b/" + in.Booking.RescheduleToken
-		d.CancelURL = base + "/b/" + in.Booking.CancelToken
+	if in.Role == RoleVisitor && in.Kind != KindCancellation && in.Kind != KindOnTheWay && in.Kind != KindCompleted {
+		if in.Locked {
+			d.Locked = true
+			d.BusinessPhone = strings.TrimSpace(in.BusinessPhone)
+			d.BusinessEmail = strings.TrimSpace(in.BusinessEmail)
+			if d.BusinessPhone != "" {
+				d.BusinessPhoneURI = template.URL(config.PhoneURI(d.BusinessPhone))
+			}
+		} else if in.BaseURL != "" {
+			base := strings.TrimRight(in.BaseURL, "/")
+			d.RescheduleURL = base + "/b/" + in.Booking.RescheduleToken
+			d.CancelURL = base + "/b/" + in.Booking.CancelToken
+		}
 	}
 
 	text := renderPlain(d)
@@ -298,6 +314,18 @@ func renderPlain(d tmplData) string {
 		if d.CancelURL != "" {
 			fmt.Fprintf(&b, "Cancel: %s\n", d.CancelURL)
 		}
+	} else if d.Locked {
+		who := d.BusinessName
+		if who == "" {
+			who = "us"
+		}
+		fmt.Fprintf(&b, "\nNeed to make a change? Contact %s directly.\n", who)
+		if d.BusinessPhone != "" {
+			fmt.Fprintf(&b, "Phone: %s\n", d.BusinessPhone)
+		}
+		if d.BusinessEmail != "" {
+			fmt.Fprintf(&b, "Email: %s\n", d.BusinessEmail)
+		}
 	}
 	fmt.Fprintf(&b, "\n— %s\n", d.BusinessName)
 	return b.String()
@@ -318,6 +346,7 @@ var emailHTMLTmpl = template.Must(template.New("mail").Parse(`<!DOCTYPE html>
   .details { border-top: 1px solid #d8dde3; border-bottom: 1px solid #d8dde3; padding: 12px 0; margin: 16px 0; }
   .row { margin: 6px 0; }
   .label { color: #525b66; font-size: 14px; }
+  .status { color: {{.StatusColor}}; }
   .note { background-color: #edf0f3; border-left: 3px solid #7d8690; padding: 12px; margin: 16px 0; white-space: pre-wrap; }
   .links { margin: 16px 0 0 0; font-size: 14px; }
   .links a { color: #0c6b7d; }
@@ -326,6 +355,7 @@ var emailHTMLTmpl = template.Must(template.New("mail").Parse(`<!DOCTYPE html>
     body { background-color: #0f1113 !important; color: #edf0f2 !important; }
     .sheet { background-color: #171a1d !important; border-color: #2b3137 !important; }
     .biz, .label, .foot { color: #9ba4ae !important; }
+    .status { color: {{.StatusColorDk}} !important; }
     h1 { color: #edf0f2 !important; }
     .details { border-color: #2b3137 !important; }
     .note { background-color: #1e2226 !important; border-left-color: #6c757f !important; }
@@ -346,7 +376,7 @@ var emailHTMLTmpl = template.Must(template.New("mail").Parse(`<!DOCTYPE html>
       <div class="row"><span class="label">Visitor:</span> {{.VisitorName}} ({{.VisitorEmail}})</div>
       {{- end}}
       <div class="row"><span class="label">Event:</span> {{.EventName}}</div>
-      <div class="row"><span class="label">Status:</span> <strong style="color: {{.StatusColor}};">{{.StatusWord}}</strong></div>
+      <div class="row"><span class="label">Status:</span> <strong class="status">{{.StatusWord}}</strong></div>
       {{- if .IsCancelled}}
       <div class="row"><span class="label">Was scheduled:</span> {{.TimeLine}}</div>
       {{- else}}
@@ -376,6 +406,12 @@ var emailHTMLTmpl = template.Must(template.New("mail").Parse(`<!DOCTYPE html>
     <div class="links">
       {{- if .RescheduleURL}}<p><a href="{{.RescheduleURL}}">Reschedule booking</a></p>{{end}}
       {{- if .CancelURL}}<p><a href="{{.CancelURL}}">Cancel booking</a></p>{{end}}
+    </div>
+    {{- else if .Locked}}
+    <div class="links">
+      <p>Need to make a change? Contact {{if .BusinessName}}{{.BusinessName}}{{else}}us{{end}} directly.</p>
+      {{- if .BusinessPhone}}<p>Phone: {{if .BusinessPhoneURI}}<a href="{{.BusinessPhoneURI}}">{{.BusinessPhone}}</a>{{else}}{{.BusinessPhone}}{{end}}</p>{{end}}
+      {{- if .BusinessEmail}}<p>Email: <a href="mailto:{{.BusinessEmail}}">{{.BusinessEmail}}</a></p>{{end}}
     </div>
     {{- end}}
   </div>

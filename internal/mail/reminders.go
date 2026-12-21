@@ -131,14 +131,17 @@ func (n *Notifier) sendReminder(ctx context.Context, b booking.Booking, now time
 		return err
 	}
 	rendered, err := Render(RenderInput{
-		Kind:         KindReminder,
-		Role:         RoleVisitor,
-		Booking:      b,
-		EventName:    eventName,
-		BusinessName: cfg.Business.Name,
-		BusinessZone: cfg.Business.TimeZone,
-		TimeFormat:   cfg.Business.TimeFormat,
-		BaseURL:      cfg.Server.BaseURL,
+		Kind:          KindReminder,
+		Role:          RoleVisitor,
+		Booking:       b,
+		EventName:     eventName,
+		BusinessName:  cfg.Business.Name,
+		BusinessPhone: cfg.Business.Phone,
+		BusinessEmail: cfg.Business.Email,
+		BusinessZone:  cfg.Business.TimeZone,
+		TimeFormat:    cfg.Business.TimeFormat,
+		BaseURL:       cfg.Server.BaseURL,
+		Locked:        booking.CutoffPassed(et, b.Start, now),
 	})
 	if err != nil {
 		return err

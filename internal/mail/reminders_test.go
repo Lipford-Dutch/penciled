@@ -415,3 +415,115 @@ func TestOwnerMailListsAnswers(t *testing.T) {
 		t.Fatalf("visitor mail repeats the answer:\n%s", r.Text)
 	}
 }
+
+func TestDarkModeStatusColor(t *testing.T) {
+	b := booking.Booking{
+		ID: 1, EventType: "intro-call", Kind: "exact", Name: "Ann", Email: "ann@example.com",
+		Start: time.Date(2027, 3, 12, 14, 0, 0, 0, time.UTC), End: time.Date(2027, 3, 12, 14, 30, 0, 0, time.UTC),
+		TimeZone: "America/New_York",
+	}
+	for _, tc := range []struct {
+		kind        mail.Kind
+		light, dark string
+	}{
+		{mail.KindConfirmation, "#2a6936", "#6fcf87"},
+		{mail.KindCancellation, "#525b66", "#9ba4ae"},
+		{mail.KindOnTheWay, "#0c6b7d", "#5cc8dc"},
+		{mail.KindCompleted, "#2a6936", "#6fcf87"},
+	} {
+		r, err := mail.Render(mail.RenderInput{
+			Kind: tc.kind, Role: mail.RoleVisitor, Booking: b, EventName: "Intro call",
+			BusinessName: "Fixture", BusinessZone: "America/New_York",
+		})
+		if err != nil {
+			t.Fatalf("%s: %v", tc.kind, err)
+		}
+		if strings.Contains(r.HTML, "ZgotmplZ") {
+			t.Errorf("%s: template escaping error in HTML", tc.kind)
+		}
+		if !strings.Contains(r.HTML, `<strong class="status">`) {
+			t.Errorf("%s: status word does not use .status class", tc.kind)
+		}
+		if strings.Contains(r.HTML, `<strong style=`) {
+			t.Errorf("%s: status word still has inline style", tc.kind)
+		}
+		if !strings.Contains(r.HTML, ".status { color: "+tc.light+"; }") {
+			t.Errorf("%s: missing light status color %s", tc.kind, tc.light)
+		}
+		if !strings.Contains(r.HTML, ".status { color: "+tc.dark+" !important; }") {
+			t.Errorf("%s: missing dark status color %s", tc.kind, tc.dark)
+		}
+	}
+}
+
+func TestLockedReminderOmitsLinksAndShowsContact(t *testing.T) {
+	e := newReminderEnv(t)
+	// Add cancel_cutoff = "12h" to intro-call and business phone/email to config.toml.
+	typePath := filepath.Join(e.mn.DataDir, "types", "intro-call.toml")
+	rawType, err := os.ReadFile(typePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(typePath, append([]byte("cancel_cutoff = \"12h\"\n"), rawType...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfgPath := filepath.Join(e.mn.DataDir, "config.toml")
+	rawCfg, err := os.ReadFile(cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	updatedCfg := strings.Replace(string(rawCfg),
+		`name = "Fixture Plumbing"`,
+		"name = \"Fixture Plumbing\"\nphone = \"555 123 4567\"\nemail = \"shop@example.com\"", 1)
+	if updatedCfg == string(rawCfg) {
+		t.Fatalf("did not find business name in config.toml:\n%s", rawCfg)
+	}
+	if err := os.WriteFile(cfgPath, []byte(updatedCfg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	reminderBodies := func() []string {
+		var out []string
+		for _, m := range e.srv.Messages() {
+			msg, err := netmail.ReadMessage(bytes.NewReader(m.Raw))
+			if err != nil {
+				continue
+			}
+			subj, _ := new(mime.WordDecoder).DecodeHeader(msg.Header.Get("Subject"))
+			if strings.HasPrefix(subj, "Reminder:") {
+				// Unwrap quoted-printable soft line breaks so token checks work.
+				body := strings.ReplaceAll(string(m.Raw), "=\r\n", "")
+				out = append(out, body)
+			}
+		}
+		return out
+	}
+
+	b := e.book(t)
+
+	// 24h reminder is outside the 12h cutoff: keeps cancel/reschedule links.
+	e.at(e.start.Add(-24 * time.Hour))
+	e.process(t)
+	sent := reminderBodies()
+	if len(sent) != 1 {
+		t.Fatalf("24h sent = %d, want 1", len(sent))
+	}
+	if !strings.Contains(sent[0], b.RescheduleToken) || !strings.Contains(sent[0], b.CancelToken) {
+		t.Errorf("24h reminder outside cutoff lacks change links:\n%s", sent[0])
+	}
+
+	// 2h reminder is inside the 12h cutoff: drops links and shows business contact.
+	e.at(e.start.Add(-2 * time.Hour))
+	e.process(t)
+	sent = reminderBodies()
+	if len(sent) != 2 {
+		t.Fatalf("2h sent = %d, want 2", len(sent))
+	}
+	locked := sent[1]
+	if strings.Contains(locked, b.RescheduleToken) || strings.Contains(locked, b.CancelToken) || strings.Contains(locked, "/b/") {
+		t.Errorf("locked reminder still contains change links:\n%s", locked)
+	}
+	if !strings.Contains(locked, "555 123 4567") || !strings.Contains(locked, "shop@example.com") {
+		t.Errorf("locked reminder missing business contact:\n%s", locked)
+	}
+}
