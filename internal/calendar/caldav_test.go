@@ -427,9 +427,11 @@ func TestCalDAVClientRefusesMetadataAndPrivateAddresses(t *testing.T) {
 		blocked    bool
 	}{
 		{"169.254.169.254:80", true, true},
+		{"168.63.129.16:80", true, true},
+		{"100.100.100.200:80", true, true},
 		{"[fd00:ec2::254]:80", true, true},
 		{"[fe80::1]:80", true, true},
-		{"100.64.0.1:443", true, true},
+		{"100.64.0.1:443", true, false},
 		{"100.64.0.1:443", false, true},
 		{"0.1.2.3:80", false, true},
 		{"198.18.0.1:443", false, true},
@@ -457,9 +459,9 @@ func TestFeedAndCalDAVClientGuardAndIgnoreProxy(t *testing.T) {
 	t.Setenv("HTTP_PROXY", proxy.URL)
 	t.Setenv("HTTPS_PROXY", proxy.URL)
 
-	// Local mode on ICS feeds must still block link-local and CGNAT.
+	// Local mode on ICS feeds must still block link-local and cloud metadata.
 	feedLocal := NewFeedClientWithOptions(2*time.Second, true)
-	for _, raw := range []string{"http://169.254.169.254/latest/meta-data/", "http://100.64.0.1/cal.ics"} {
+	for _, raw := range []string{"http://169.254.169.254/latest/meta-data/", "http://168.63.129.16/machine/", "http://100.100.100.200/latest/meta-data/"} {
 		if _, err := feedLocal.Get(raw); !errors.Is(err, ErrBlockedAddress) {
 			t.Errorf("feedLocal.Get(%s) = %v, want ErrBlockedAddress", raw, err)
 		}

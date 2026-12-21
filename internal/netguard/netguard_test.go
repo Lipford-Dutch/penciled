@@ -34,9 +34,10 @@ func TestAllowed(t *testing.T) {
 		{"fd00:ec2::254", false, false},
 		{"168.63.129.16", false, false},
 
-		// CGNAT, 0.0.0.0/8, benchmark, reserved, NAT64, 6to4, multicast, unspecified: always blocked.
-		{"100.64.0.1", false, false},
+		// CGNAT (Tailscale): allowed only when allowLocal is true (except metadata 100.100.100.200).
+		{"100.64.0.1", false, true},
 		{"100.100.100.200", false, false},
+		// 0.0.0.0/8, benchmark, reserved, NAT64, 6to4, multicast, unspecified: always blocked.
 		{"0.0.0.0", false, false},
 		{"0.1.2.3", false, false},
 		{"198.18.0.1", false, false},
@@ -70,10 +71,12 @@ func TestControl(t *testing.T) {
 	sentinel := errors.New("blocked")
 	ctrl := Control(true, sentinel)
 
-	if err := ctrl("tcp", "127.0.0.1:443", nil); err != nil {
-		t.Errorf("loopback in local mode: %v", err)
+	for _, addr := range []string{"127.0.0.1:443", "100.64.0.1:443"} {
+		if err := ctrl("tcp", addr, nil); err != nil {
+			t.Errorf("local/CGNAT %q in local mode: %v", addr, err)
+		}
 	}
-	for _, addr := range []string{"169.254.169.254:80", "100.64.0.1:443", "[fd00:ec2::254]:80", "not-an-addr"} {
+	for _, addr := range []string{"169.254.169.254:80", "168.63.129.16:80", "100.100.100.200:80", "[fd00:ec2::254]:80", "not-an-addr"} {
 		if err := ctrl("tcp", addr, nil); !errors.Is(err, sentinel) {
 			t.Errorf("Control(%q) = %v, want sentinel", addr, err)
 		}
