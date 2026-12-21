@@ -36,8 +36,10 @@ type Writer struct {
 }
 
 var (
-	_ booking.Notifier   = (*Writer)(nil)
-	_ booking.TxNotifier = (*Writer)(nil)
+	_ booking.Notifier           = (*Writer)(nil)
+	_ booking.TxNotifier         = (*Writer)(nil)
+	_ booking.ReassignNotifier   = (*Writer)(nil)
+	_ booking.ReassignTxNotifier = (*Writer)(nil)
 )
 
 // CalDAV write retries wait retryBase after the first failure, doubling up
@@ -93,6 +95,11 @@ func (w *Writer) OnCancelledTx(ctx context.Context, tx *store.Tx, b booking.Book
 
 // OnRescheduledTx marks the write-back rows pending inside the reschedule tx.
 func (w *Writer) OnRescheduledTx(ctx context.Context, tx *store.Tx, _, b booking.Booking) error {
+	return w.enqueueTx(ctx, tx, b)
+}
+
+// OnReassignedTx marks the write-back rows pending inside the reassign tx.
+func (w *Writer) OnReassignedTx(ctx context.Context, tx *store.Tx, _, b booking.Booking) error {
 	return w.enqueueTx(ctx, tx, b)
 }
 
@@ -162,6 +169,11 @@ func (w *Writer) Cancelled(ctx context.Context, b booking.Booking) error { retur
 
 // Rescheduled moves the booking's event.
 func (w *Writer) Rescheduled(ctx context.Context, _, b booking.Booking) error {
+	return w.changed(ctx, b)
+}
+
+// Reassigned updates the booking's event with the new crew.
+func (w *Writer) Reassigned(ctx context.Context, _, b booking.Booking) error {
 	return w.changed(ctx, b)
 }
 

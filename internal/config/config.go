@@ -68,6 +68,11 @@ const (
 	TimeFormat12h = "12h"
 )
 
+// National holiday presets for [business] holidays.
+const (
+	HolidaysUS = "us"
+)
+
 // Business holds the [business] table from config.toml.
 type Business struct {
 	Name       string
@@ -75,6 +80,7 @@ type Business struct {
 	Email      string // optional; likewise
 	TimeZone   string
 	TimeFormat string // "12h" (default) or "24h"
+	Holidays   string // "" (none) or "us"
 	Location   *time.Location
 }
 

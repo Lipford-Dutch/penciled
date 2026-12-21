@@ -468,7 +468,12 @@ func (h *Handler) handleBookingCrewPost(w http.ResponseWriter, r *http.Request) 
 		case errors.Is(err, booking.ErrNotFound), errors.Is(err, store.ErrNoBooking):
 			h.renderAuthError(w, http.StatusNotFound, "Booking not found", "No booking with that ID exists.")
 		case errors.Is(err, booking.ErrSlotTaken):
-			h.renderBookingDetail(w, r, id, http.StatusConflict, "That crew is already busy during this booking.")
+			msg := "That crew is not available for this appointment."
+			var re *booking.ReassignError
+			if errors.As(err, &re) {
+				msg = re.Reason
+			}
+			h.renderBookingDetail(w, r, id, http.StatusConflict, msg)
 		default:
 			h.renderBookingDetail(w, r, id, http.StatusBadRequest, err.Error())
 		}
