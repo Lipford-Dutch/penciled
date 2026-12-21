@@ -132,6 +132,7 @@ type setupData struct {
 	Title        string
 	CSRFToken    string
 	NeedCode     bool
+	SetupCode    string // filled in for the desktop app only (see prefillSetupCode)
 	Error        string
 	BusinessName string
 	TimeZone     string
@@ -168,6 +169,7 @@ func (h *Handler) handleSetupGet(w http.ResponseWriter, r *http.Request) {
 			d.TimeZone = cfg.Business.TimeZone
 		}
 	}
+	d.SetupCode = h.prefillSetupCode(r)
 	d.Zones = web.ZoneOptions(d.TimeZone)
 	h.render(w, http.StatusOK, "setup.html", d)
 }
