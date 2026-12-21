@@ -11,6 +11,7 @@ import (
 	"github.com/Lipford-Dutch/penciled/internal/config"
 	"github.com/Lipford-Dutch/penciled/internal/mail"
 	"github.com/Lipford-Dutch/penciled/internal/store"
+	"github.com/Lipford-Dutch/penciled/internal/tz"
 )
 
 type bookingPageData struct {
@@ -26,10 +27,12 @@ type bookingPageData struct {
 	IsPast        bool // confirmed and over: shown, never changed
 	Emailed       bool // the visitor's mail has gone out or is about to
 	ShowZone      bool // offer the time zone switcher (meetings only)
+	DetectZone    bool // include tz.js on reschedule GET when no ?tz= was given
 	DateLabel     string
 	TimeLabel     string
 	Promise       string
 	TimeZone      string
+	TimeZoneLabel string
 	CanCancel     bool
 	CanReschedule bool
 	CanRebook     bool
@@ -57,7 +60,7 @@ func (s *Server) handleBookingGet(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.logf("web: get booking: %v", err)
-		s.renderError(w, http.StatusInternalServerError, "", "Something went wrong", "Please try again in a moment.")
+		s.renderError(w, r, http.StatusInternalServerError, "", "Something went wrong", "Please try again in a moment.")
 		return
 	}
 	q := r.URL.Query()
@@ -81,7 +84,7 @@ func (s *Server) handleBookingCancel(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.logf("web: get booking for cancel: %v", err)
-		s.renderError(w, http.StatusInternalServerError, "", "Something went wrong", "Please try again in a moment.")
+		s.renderError(w, r, http.StatusInternalServerError, "", "Something went wrong", "Please try again in a moment.")
 		return
 	}
 	if s.lockedByCutoff(b, s.now()) {
@@ -95,7 +98,7 @@ func (s *Server) handleBookingCancel(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.logf("web: cancel booking %d: %v", b.ID, err)
-		s.renderError(w, http.StatusInternalServerError, "", "Something went wrong", "We could not cancel your booking. Please try again.")
+		s.renderError(w, r, http.StatusInternalServerError, "", "Something went wrong", "We could not cancel your booking. Please try again.")
 		return
 	}
 	http.Redirect(w, r, withEmbed("/b/"+token, isEmbed(r)), http.StatusSeeOther)
@@ -113,7 +116,7 @@ func (s *Server) handleBookingReschedule(w http.ResponseWriter, r *http.Request)
 			return
 		}
 		s.logf("web: get booking for reschedule: %v", err)
-		s.renderError(w, http.StatusInternalServerError, "", "Something went wrong", "Please try again in a moment.")
+		s.renderError(w, r, http.StatusInternalServerError, "", "Something went wrong", "Please try again in a moment.")
 		return
 	}
 
@@ -141,7 +144,7 @@ func (s *Server) handleBookingReschedule(w http.ResponseWriter, r *http.Request)
 
 	_, err = s.svc.RescheduleWithLimit(r.Context(), booking.ByToken(b.RescheduleToken), newStart.UTC(), s.now(), maxReschedules)
 	if err != nil {
-		if s.paused(w, "", "reschedule booking", err) {
+		if s.paused(w, r, "", "reschedule booking", err) {
 			return
 		}
 		if errors.Is(err, booking.ErrBookingEnded) {
@@ -162,7 +165,7 @@ func (s *Server) handleBookingReschedule(w http.ResponseWriter, r *http.Request)
 			return
 		}
 		s.logf("web: reschedule booking %d: %v", b.ID, err)
-		s.renderError(w, http.StatusInternalServerError, "", "Something went wrong", "We could not move your booking. Please try again.")
+		s.renderError(w, r, http.StatusInternalServerError, "", "Something went wrong", "We could not move your booking. Please try again.")
 		return
 	}
 	http.Redirect(w, r, withEmbed("/b/"+token, isEmbed(r)), http.StatusSeeOther)
@@ -199,7 +202,7 @@ func (s *Server) handleBookingICS(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		s.logf("web: booking calendar file: %v", err)
-		s.renderError(w, http.StatusInternalServerError, "", "Something went wrong", "Please try again in a moment.")
+		s.renderError(w, r, http.StatusInternalServerError, "", "Something went wrong", "Please try again in a moment.")
 		return
 	}
 	name, zone := b.EventType, b.TimeZone
@@ -218,7 +221,7 @@ func (s *Server) handleBookingICS(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		s.logf("web: booking %d calendar file: %v", b.ID, err)
-		s.renderError(w, http.StatusInternalServerError, cfg.Business.Name, "Something went wrong", "Please try again in a moment.")
+		s.renderError(w, r, http.StatusInternalServerError, cfg.Business.Name, "Something went wrong", "Please try again in a moment.")
 		return
 	}
 	w.Header().Set("Content-Type", "text/calendar; charset=utf-8")
@@ -254,9 +257,9 @@ func (s *Server) renderBookingPage(
 		timeFormat = cfg.Business.TimeFormat
 	}
 
-	tz, loc := resolveZone(b.TimeZone, "UTC")
+	tzName, loc := resolveZone(b.TimeZone, "UTC")
 	if et != nil && et.NeedsAddress {
-		tz, loc = pickerZone(et, "")
+		tzName, loc = pickerZone(et, "")
 	}
 	st := b.Start.In(loc)
 	en := b.End.In(loc)
@@ -276,18 +279,18 @@ func (s *Server) renderBookingPage(
 
 	var pv pickerView
 	if showResched {
-		pickTZ, pickLoc := tz, loc
+		pickTZ, pickLoc := tzName, loc
 		if !et.NeedsAddress {
-			pickTZ, pickLoc = resolveZone(reqTZ, tz)
+			pickTZ, pickLoc = resolveZone(reqTZ, tzName)
 		}
 		to := now.Add(time.Duration(et.HowFarAhead+2) * 24 * time.Hour)
 		open, err := s.svc.OpenForMove(r.Context(), b, now, to, now)
-		if s.paused(w, bizName, "open slots for reschedule "+et.Slug, err) {
+		if s.paused(w, r, bizName, "open slots for reschedule "+et.Slug, err) {
 			return
 		}
 		if err != nil {
 			s.logf("web: open slots for reschedule %q: %v", et.Slug, err)
-			s.renderError(w, http.StatusInternalServerError, bizName, "Something went wrong", "Please try again in a moment.")
+			s.renderError(w, r, http.StatusInternalServerError, bizName, "Something went wrong", "Please try again in a moment.")
 			return
 		}
 		pv = buildPicker(et, open, pickerParams{
@@ -337,8 +340,10 @@ func (s *Server) renderBookingPage(
 		IsPast:        isConfirmed && isEnded,
 		Emailed:       s.emailed(r, b),
 		ShowZone:      et == nil || !et.NeedsAddress,
+		DetectZone:    showResched && (et == nil || !et.NeedsAddress) && reqTZ == "" && r.Method == http.MethodGet,
 		Promise:       promise,
-		TimeZone:      tz,
+		TimeZone:      tzName,
+		TimeZoneLabel: tz.Label(tzName),
 		CanCancel:     canCancel,
 		CanReschedule: canReschedule,
 		CanRebook:     et != nil && et.Enabled,

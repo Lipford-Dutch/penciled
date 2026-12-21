@@ -8,6 +8,7 @@ import (
 
 	"github.com/Lipford-Dutch/penciled/internal/config"
 	"github.com/Lipford-Dutch/penciled/internal/slots"
+	"github.com/Lipford-Dutch/penciled/internal/tz"
 )
 
 type dayCell struct {
@@ -46,8 +47,9 @@ type pickerView struct {
 	Slots            []slotOption
 	IsWindow         bool
 
-	TimeZone    string
-	ZoneOptions []string
+	TimeZone      string
+	TimeZoneLabel string
+	ZoneGroups    []tz.Group
 }
 
 type pickerParams struct {
@@ -67,11 +69,12 @@ type pickerParams struct {
 // buildPicker builds the month grid and day slot options from open UTC slots.
 func buildPicker(et *config.EventType, open []slots.Slot, p pickerParams) pickerView {
 	pv := pickerView{
-		BasePath:    p.BasePath,
-		ExtraQuery:  p.ActionParam,
-		IsWindow:    et.Kind == "window",
-		TimeZone:    p.Zone,
-		ZoneOptions: zoneOptions(et.TimeZone, p.Zone),
+		BasePath:      p.BasePath,
+		ExtraQuery:    p.ActionParam,
+		IsWindow:      et.Kind == "window",
+		TimeZone:      p.Zone,
+		TimeZoneLabel: tz.Label(p.Zone),
+		ZoneGroups:    tz.Groups(et.TimeZone, p.Zone),
 	}
 
 	// Group open slots by visitor-local date YYYY-MM-DD.

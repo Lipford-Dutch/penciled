@@ -21,6 +21,7 @@ import (
 	"github.com/Lipford-Dutch/penciled/internal/booking"
 	"github.com/Lipford-Dutch/penciled/internal/calendar"
 	"github.com/Lipford-Dutch/penciled/internal/config"
+	"github.com/Lipford-Dutch/penciled/internal/tz"
 )
 
 //go:embed templates/*.html
@@ -166,6 +167,7 @@ func (h *Handler) loadTemplates() error {
 		"iconSm":     iconSmFn,
 		"inc":        func(i int) int { return i + 1 },
 		"crewHasCal": crewHasCal,
+		"zoneLabel":  tz.Label,
 		// errorHref links an error message to the field it is about.
 		"errorHref": errorHref,
 	}

@@ -9,6 +9,7 @@ import (
 
 	"github.com/Lipford-Dutch/penciled/internal/booking"
 	"github.com/Lipford-Dutch/penciled/internal/config"
+	"github.com/Lipford-Dutch/penciled/internal/tz"
 )
 
 // Kind identifies the booking lifecycle email.
@@ -97,10 +98,11 @@ func formatBookingTime(b booking.Booking, zoneName string, loc *time.Location, t
 	startStr := formatClock(b.Start, loc, timeFormat)
 	endStr := formatClock(b.End, loc, timeFormat)
 	dateStr := FormatDate(b.Start, loc)
+	label := tz.Label(zoneName)
 	if b.Kind == "window" {
-		return fmt.Sprintf("between %s and %s on %s (%s)", startStr, endStr, dateStr, zoneName)
+		return fmt.Sprintf("between %s and %s on %s (%s)", startStr, endStr, dateStr, label)
 	}
-	return fmt.Sprintf("%s to %s on %s (%s)", startStr, endStr, dateStr, zoneName)
+	return fmt.Sprintf("%s to %s on %s (%s)", startStr, endStr, dateStr, label)
 }
 
 func resolveZone(name, fallback string) (string, *time.Location) {

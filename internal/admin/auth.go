@@ -18,7 +18,7 @@ import (
 	"github.com/Lipford-Dutch/penciled/internal/booking"
 	"github.com/Lipford-Dutch/penciled/internal/calendar"
 	"github.com/Lipford-Dutch/penciled/internal/config"
-	"github.com/Lipford-Dutch/penciled/internal/web"
+	"github.com/Lipford-Dutch/penciled/internal/tz"
 )
 
 func (h *Handler) clientKey(r *http.Request) string {
@@ -136,7 +136,7 @@ type setupData struct {
 	Error        string
 	BusinessName string
 	TimeZone     string
-	Zones        []string
+	Zones        []tz.Group
 	TypeName     string
 	TypeKind     string
 	TypeLength   string
@@ -170,7 +170,7 @@ func (h *Handler) handleSetupGet(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	d.SetupCode = h.prefillSetupCode(r)
-	d.Zones = web.ZoneOptions(d.TimeZone)
+	d.Zones = tz.Groups(d.TimeZone)
 	h.render(w, http.StatusOK, "setup.html", d)
 }
 
@@ -203,7 +203,7 @@ func (h *Handler) handleSetupPost(w http.ResponseWriter, r *http.Request) {
 	if d.TypeLength == "" {
 		d.TypeLength = "1h"
 	}
-	d.Zones = web.ZoneOptions(d.TimeZone)
+	d.Zones = tz.Groups(d.TimeZone)
 
 	fail := func(status int, msg string) {
 		d.Error = msg

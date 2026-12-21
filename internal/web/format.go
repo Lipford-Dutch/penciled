@@ -2,7 +2,6 @@ package web
 
 import (
 	"fmt"
-	"sort"
 	"time"
 
 	"github.com/Lipford-Dutch/penciled/internal/config"
@@ -23,9 +22,17 @@ func formatWindow(start, end time.Time, timeFormat string) string {
 	return formatClock(start, timeFormat) + " to " + formatClock(end, timeFormat)
 }
 
-// formatDuration formats a whole-minute duration for visitors ("30 min", "60 min").
+// formatDuration formats a whole-minute duration for visitors ("30 min", "1 hr", "1 hr 30 min").
 func formatDuration(d time.Duration) string {
-	return fmt.Sprintf("%d min", int(d/time.Minute))
+	mins := int(d / time.Minute)
+	if mins < 60 {
+		return fmt.Sprintf("%d min", mins)
+	}
+	h, m := mins/60, mins%60
+	if m == 0 {
+		return fmt.Sprintf("%d hr", h)
+	}
+	return fmt.Sprintf("%d hr %d min", h, m)
 }
 
 // windowLabel describes an event type's arrival window length when uniform.
@@ -86,30 +93,6 @@ func resolveZone(requested, defaultZone string) (string, *time.Location) {
 		}
 	}
 	return "UTC", time.UTC
-}
-
-// ZoneOptions returns a sorted list of all canonical IANA time zones,
-// including any extra zones passed in.
-func ZoneOptions(extra ...string) []string { return zoneOptions(extra...) }
-
-// zoneOptions returns a sorted list of all canonical IANA time zones plus extra.
-func zoneOptions(extra ...string) []string {
-	seen := make(map[string]bool, len(ianaZones)+len(extra))
-	out := make([]string, 0, len(ianaZones)+len(extra))
-	for _, z := range ianaZones {
-		if !seen[z] {
-			seen[z] = true
-			out = append(out, z)
-		}
-	}
-	for _, z := range extra {
-		if z != "" && !seen[z] {
-			seen[z] = true
-			out = append(out, z)
-		}
-	}
-	sort.Strings(out)
-	return out
 }
 
 // spanLabel says a whole-minute span the way a visitor reads it: "2 days",

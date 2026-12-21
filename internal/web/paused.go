@@ -16,11 +16,11 @@ const (
 
 // paused answers 503 with the paused page when err is booking.ErrUnavailable,
 // logging the cause once, and reports whether it did.
-func (s *Server) paused(w http.ResponseWriter, biz, what string, err error) bool {
+func (s *Server) paused(w http.ResponseWriter, r *http.Request, biz, what string, err error) bool {
 	if !errors.Is(err, booking.ErrUnavailable) {
 		return false
 	}
 	s.logf("web: %s: booking paused: %v", what, err)
-	s.renderError(w, http.StatusServiceUnavailable, biz, pausedHeading, pausedMessage)
+	s.renderError(w, r, http.StatusServiceUnavailable, biz, pausedHeading, pausedMessage)
 	return true
 }

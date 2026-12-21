@@ -53,7 +53,7 @@
     </div>
     <div class="summary__row">
       {{icon "globe"}}
-      <span>Times are shown in {{.TimeZone}}.</span>
+      <span>Times are shown in {{.TimeZoneLabel}}.</span>
     </div>
     <div class="summary__row">
       <span>{{.Booking.Name}} ({{.Booking.Email}})</span>
@@ -97,7 +97,7 @@
         <span class="reschedule-compare__label">Current time</span>
         <span>{{.DateLabel}}</span>
         <span class="time">{{.TimeLabel}}</span>
-        <span class="small">{{.TimeZone}}</span>
+        <span class="small">{{.TimeZoneLabel}}</span>
       </div>
       <div class="reschedule-compare__item reschedule-compare__item--new">
         <span class="reschedule-compare__label">New time</span>
@@ -106,7 +106,7 @@
         {{else}}
         <span>Pick a day below</span>
         {{end}}
-        <span class="small">{{.Picker.TimeZone}}</span>
+        <span class="small">{{.Picker.TimeZoneLabel}}</span>
       </div>
     </div>
 
@@ -187,7 +187,7 @@
 
         <div class="zone-note">
           {{icon "globe"}}
-          <span>Times are shown in {{.Picker.TimeZone}}.</span>
+          <span>Times are shown in {{.Picker.TimeZoneLabel}}.</span>
           {{if .ShowZone}}<a href="#change-zone">Change</a>{{end}}
         </div>
       </div>
@@ -208,13 +208,20 @@
       <div class="field">
         <label for="tz-select">Time zone</label>
         <select class="input" id="tz-select" name="tz">
-          {{range .Picker.ZoneOptions}}
-          <option value="{{.}}"{{if eq . $.Picker.TimeZone}} selected{{end}}>{{.}}</option>
+          {{range .Picker.ZoneGroups}}
+          <optgroup label="{{.Label}}">
+            {{range .Options}}
+            <option value="{{.Value}}"{{if eq .Value $.Picker.TimeZone}} selected{{end}}>{{.Label}}</option>
+            {{end}}
+          </optgroup>
           {{end}}
         </select>
       </div>
       <button class="button" type="submit">Change time zone</button>
     </form>
+    {{end}}
+    {{if .DetectZone}}
+    <script src="{{asset "tz.js"}}" data-tz="{{.Picker.TimeZone}}" defer></script>
     {{end}}
     {{else if .Locked}}
     <div class="notice notice--attention" role="status" id="cutoff-locked">
@@ -243,6 +250,7 @@
     {{with .CutoffNote}}<p class="small muted">{{.}}</p>{{end}}
     {{end}}
   {{else}}
+    {{if or .CanRebook (not .Embed)}}
     <div class="confirmation__actions">
       {{if .CanRebook}}
       <a class="button button--primary" href="/{{.Booking.EventType}}{{if .Embed}}?embed=1{{end}}">Book another time</a>
@@ -250,6 +258,7 @@
       <a class="button button--primary" href="/">See all services</a>
       {{end}}
     </div>
+    {{end}}
   {{end}}
 </main>
 {{end}}

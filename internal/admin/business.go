@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/Lipford-Dutch/penciled/internal/config"
-	"github.com/Lipford-Dutch/penciled/internal/web"
+	"github.com/Lipford-Dutch/penciled/internal/tz"
 )
 
 type zoneFormRow struct {
@@ -35,7 +35,7 @@ type businessFormData struct {
 	TimeFormat     string
 	Holidays       string
 	BaseURL        string
-	ZonesList      []string
+	ZonesList      []tz.Group
 	PostalCodes    string
 	OutsideMessage string
 	ServiceZones   []zoneFormRow
@@ -198,7 +198,7 @@ func configToBusinessForm(sh shellData, cfg *config.Config, hash string) busines
 		TimeFormat:     cfg.Business.TimeFormat,
 		Holidays:       cfg.Business.Holidays,
 		BaseURL:        cfg.Server.BaseURL,
-		ZonesList:      web.ZoneOptions(cfg.Business.TimeZone),
+		ZonesList:      tz.Groups(cfg.Business.TimeZone),
 		PostalCodes:    strings.Join(cfg.Service.PostalCodes, ", "),
 		OutsideMessage: cfg.Service.OutsideMessage,
 		ServiceZones:   sz,
@@ -207,7 +207,7 @@ func configToBusinessForm(sh shellData, cfg *config.Config, hash string) busines
 }
 
 func parseBusinessForm(r *http.Request, sh shellData) businessFormData {
-	tz := strings.TrimSpace(r.FormValue("time_zone"))
+	zone := strings.TrimSpace(r.FormValue("time_zone"))
 	tf := strings.TrimSpace(r.FormValue("time_format"))
 	if tf == "" {
 		tf = config.TimeFormat12h
@@ -261,11 +261,11 @@ func parseBusinessForm(r *http.Request, sh shellData) businessFormData {
 		MaxPerIP:       strings.TrimSpace(r.FormValue("max_bookings_per_ip")),
 		MaxPerEmail:    strings.TrimSpace(r.FormValue("max_upcoming_per_email")),
 		MaxReschedules: strings.TrimSpace(r.FormValue("max_reschedules_per_booking")),
-		TimeZone:       tz,
+		TimeZone:       zone,
 		TimeFormat:     tf,
 		Holidays:       strings.TrimSpace(r.FormValue("holidays")),
 		BaseURL:        strings.TrimSpace(r.FormValue("base_url")),
-		ZonesList:      web.ZoneOptions(tz),
+		ZonesList:      tz.Groups(zone),
 		PostalCodes:    strings.TrimSpace(r.FormValue("postal_codes")),
 		OutsideMessage: strings.TrimSpace(r.FormValue("outside_message")),
 		ServiceZones:   sz,

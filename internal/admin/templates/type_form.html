@@ -96,7 +96,11 @@
         <select class="input" id="time_zone" name="time_zone">
           <option value="">Use business default ({{.DefaultTZ}})</option>
           {{range .Zones}}
-          <option value="{{.}}"{{if eq . $.TimeZone}} selected{{end}}>{{.}}</option>
+          <optgroup label="{{.Label}}">
+            {{range .Options}}
+            <option value="{{.Value}}"{{if eq .Value $.TimeZone}} selected{{end}}>{{.Label}}</option>
+            {{end}}
+          </optgroup>
           {{end}}
         </select>
         <p class="hint">Leave on business default unless this service runs in another zone.</p>
