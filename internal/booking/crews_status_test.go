@@ -216,7 +216,7 @@ func TestMultiCrewPerCrewCalendarIsolation(t *testing.T) {
 }
 
 func TestJobStatusAndWebhooksAndDuplicateProtection(t *testing.T) {
-	svc, st, _ := setupMultiCrew(t, "", "")
+	svc, st, _ := setupMultiCrew(t, "", "needs_address = true")
 	ctx := t.Context()
 	now := time.Date(2027, 3, 8, 8, 0, 0, 0, time.UTC)
 	slot9 := time.Date(2027, 3, 8, 9, 0, 0, 0, time.UTC)
@@ -226,6 +226,7 @@ func TestJobStatusAndWebhooksAndDuplicateProtection(t *testing.T) {
 	}
 	b, err := svc.Book(ctx, booking.Request{
 		Type: "tune-up", Start: slot9, Name: "Ann", Email: "ann@example.com",
+		Phone: "555 123 4567", Street: "1 Main St", City: "Town", PostalCode: "32101",
 	}, now)
 	if err != nil {
 		t.Fatal(err)
@@ -259,8 +260,10 @@ func TestJobStatusAndWebhooksAndDuplicateProtection(t *testing.T) {
 		t.Fatalf("second MarkDone = %v, want ErrAlreadySent", err)
 	}
 
-	// Verify exactly two webhook jobs were queued: booking.on_the_way and booking.completed.
-	j1, err := st.ClaimWebhook(ctx, t2)
+	// Verify exactly two webhook jobs were queued: booking.on_the_way and
+	// booking.completed, each sent once its hold has passed.
+	t3 := t2.Add(booking.StatusHold)
+	j1, err := st.ClaimWebhook(ctx, t3)
 	if err != nil || j1.ID == 0 {
 		t.Fatalf("claim webhook 1: %+v, %v", j1, err)
 	}
@@ -278,7 +281,7 @@ func TestJobStatusAndWebhooksAndDuplicateProtection(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	j2, err := st.ClaimWebhook(ctx, t2)
+	j2, err := st.ClaimWebhook(ctx, t3)
 	if err != nil || j2.ID == 0 {
 		t.Fatalf("claim webhook 2: %+v, %v", j2, err)
 	}
@@ -297,7 +300,7 @@ func TestJobStatusAndWebhooksAndDuplicateProtection(t *testing.T) {
 	}
 
 	// No duplicate 3rd webhook.
-	if j3, err := st.ClaimWebhook(ctx, t2); err != nil || j3.ID != 0 {
+	if j3, err := st.ClaimWebhook(ctx, t3.Add(time.Hour)); err != nil || j3.ID != 0 {
 		t.Fatalf("unexpected 3rd webhook: %+v, %v", j3, err)
 	}
 }

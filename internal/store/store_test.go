@@ -28,7 +28,7 @@ func TestMigrateFromEmpty(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"0002_bookings.sql", "0004_calendar.sql", "0005_mail.sql", "0006_service.sql", "0007_admin.sql", "0008_source_origin.sql", "0009_review_fixes.sql", "0010_booking_phone.sql", "0011_booking_changed_by.sql", "0012_api_tokens.sql", "0013_instance_state.sql", "0014_webhooks.sql", "0015_reminders_answers.sql", "0016_calendar_event_retry.sql", "0017_crews_and_job_status.sql", "0018_calendar_event_abandoned.sql"}; !reflect.DeepEqual(got, want) {
+	if want := []string{"0002_bookings.sql", "0004_calendar.sql", "0005_mail.sql", "0006_service.sql", "0007_admin.sql", "0008_source_origin.sql", "0009_review_fixes.sql", "0010_booking_phone.sql", "0011_booking_changed_by.sql", "0012_api_tokens.sql", "0013_instance_state.sql", "0014_webhooks.sql", "0015_reminders_answers.sql", "0016_calendar_event_retry.sql", "0017_crews_and_job_status.sql", "0018_status_hold.sql", "0019_calendar_event_abandoned.sql"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("migrations = %v, want %v", got, want)
 	}
 	info, err := os.Stat(filepath.Join(dir, FileName))
@@ -57,8 +57,8 @@ func TestMigrateTwiceIsNoOp(t *testing.T) {
 		t.Fatalf("second migrate: %v", err)
 	}
 	names, _ := s2.Migrations(ctx)
-	if len(names) != 16 {
-		t.Fatalf("migrations = %v, want sixteen entries", names)
+	if len(names) != 17 {
+		t.Fatalf("migrations = %v, want seventeen entries", names)
 	}
 	list, err := s2.List(ctx, ListFilter{})
 	if err != nil || len(list) != 1 {
