@@ -65,48 +65,34 @@ func setBaseAndProxies(t *testing.T, env *testEnv, base string, proxies []string
 	}
 }
 
-// The desktop app reaches penciled over plain http on 127.0.0.1 even when the
-// owner's public address is https: its cookies must not be Secure, or the
-// webview drops them and sign-in never sticks.
-func TestCookiesNotSecureOnPlainHTTPLoopback(t *testing.T) {
+// Secure follows the request, not base_url. One environment serves every
+// case: each one only changes config.toml, and a password hash under -race
+// is the slow part of these tests.
+func TestCookieSecureFollowsTheRequest(t *testing.T) {
 	env := newTestEnv(t, true)
-	setBaseAndProxies(t, env, "https://book.example.com", nil)
-	pre, sess := signInCookies(t, env, "127.0.0.1:50000", nil, false)
-	if pre.Secure || sess.Secure {
-		t.Fatalf("plain-http loopback got Secure cookies: pre=%v sess=%v", pre.Secure, sess.Secure)
-	}
-}
-
-// An https deployment behind the documented proxies keeps Secure cookies.
-func TestCookiesSecureBehindHTTPSProxyOrTLS(t *testing.T) {
-	cases := map[string]struct {
+	cases := []struct {
+		name    string
+		base    string
+		proxies []string
 		remote  string
 		hdr     map[string]string
-		proxies []string
 		overTLS bool
+		want    bool
 	}{
-		"Caddy or cloudflared on loopback": {"127.0.0.1:50000", map[string]string{"X-Forwarded-Proto": "https", "X-Forwarded-For": "198.51.100.7"}, nil, false},
-		"Docker proxy in trusted_proxies":  {"172.17.0.2:50000", map[string]string{"X-Forwarded-Proto": "https", "X-Forwarded-For": "198.51.100.7"}, []string{"172.17.0.0/16"}, false},
-		"TLS on the connection":            {"198.51.100.7:50000", nil, nil, true},
+		// The desktop app reaches penciled over plain http on 127.0.0.1 even
+		// when the public address is https: Secure cookies would be dropped.
+		{"plain-http loopback, https base_url", "https://book.example.com", nil, "127.0.0.1:50000", nil, false, false},
+		{"untrusted peer sending X-Forwarded-Proto", "https://book.example.com", nil, "203.0.113.9:50000", map[string]string{"X-Forwarded-Proto": "https"}, false, false},
+		{"Caddy or cloudflared on loopback", "http://127.0.0.1:3003", nil, "127.0.0.1:50000", map[string]string{"X-Forwarded-Proto": "https", "X-Forwarded-For": "198.51.100.7"}, false, true},
+		{"Docker proxy in trusted_proxies", "http://127.0.0.1:3003", []string{"172.17.0.0/16"}, "172.17.0.2:50000", map[string]string{"X-Forwarded-Proto": "https", "X-Forwarded-For": "198.51.100.7"}, false, true},
+		{"TLS on the connection", "http://127.0.0.1:3003", nil, "198.51.100.7:50000", nil, true, true},
 	}
-	for name, tc := range cases {
-		t.Run(name, func(t *testing.T) {
-			env := newTestEnv(t, true)
-			setBaseAndProxies(t, env, "http://127.0.0.1:3003", tc.proxies)
-			pre, sess := signInCookies(t, env, tc.remote, tc.hdr, tc.overTLS)
-			if !pre.Secure || !sess.Secure {
-				t.Fatalf("https request got non-Secure cookies: pre=%v sess=%v", pre.Secure, sess.Secure)
-			}
-		})
-	}
-}
-
-// X-Forwarded-Proto from a peer that is not a trusted proxy is ignored.
-func TestCookiesIgnoreForwardedProtoFromUntrustedPeer(t *testing.T) {
-	env := newTestEnv(t, true)
-	setBaseAndProxies(t, env, "https://book.example.com", nil)
-	pre, sess := signInCookies(t, env, "203.0.113.9:50000", map[string]string{"X-Forwarded-Proto": "https"}, false)
-	if pre.Secure || sess.Secure {
-		t.Fatalf("untrusted X-Forwarded-Proto made cookies Secure: pre=%v sess=%v", pre.Secure, sess.Secure)
+	for _, tc := range cases {
+		env.cookies = nil // each case starts signed out
+		setBaseAndProxies(t, env, tc.base, tc.proxies)
+		pre, sess := signInCookies(t, env, tc.remote, tc.hdr, tc.overTLS)
+		if pre.Secure != tc.want || sess.Secure != tc.want {
+			t.Errorf("%s: Secure pre=%v sess=%v, want %v", tc.name, pre.Secure, sess.Secure, tc.want)
+		}
 	}
 }
