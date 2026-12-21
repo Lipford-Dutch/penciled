@@ -34,8 +34,11 @@ var (
 	_ booking.Notifier         = (*Notifier)(nil)
 	_ booking.TxNotifier       = (*Notifier)(nil)
 	_ booking.StatusTxNotifier = (*Notifier)(nil)
-	_ booking.StatusNotifier   = (*Notifier)(nil)
 )
+
+// errPaused means outbound delivery is paused: the job was not tried and
+// stays pending, with no attempt counted.
+var errPaused = errors.New("outbound delivery is paused")
 
 const maxMailAttempts = 5
 
@@ -84,29 +87,23 @@ func (n *Notifier) OnRescheduledTx(ctx context.Context, tx *store.Tx, old, updat
 }
 
 // OnStatusTx enqueues a visitor-only job-status email ("on_the_way" or
-// "completed") inside the booking status transaction when mail is configured.
+// "completed") inside the booking status transaction when mail is
+// configured. It is held for booking.StatusHold so the owner can undo it.
 func (n *Notifier) OnStatusTx(ctx context.Context, tx *store.Tx, kind string, b booking.Booking, note string) error {
 	cfg, err := config.LoadConfig(n.DataDir)
 	if err != nil || cfg.Mail == nil {
 		return nil
 	}
-	at := b.UpdatedAt
-	if at.IsZero() {
-		at = n.now()
-	}
+	at := n.stamp(b)
 	_, err = tx.EnqueueMail(ctx, store.MailOutboxJob{
-		BookingID: b.ID,
-		Kind:      kind,
-		Note:      note,
-		CreatedAt: at,
-		NextTryAt: at,
+		BookingID:    b.ID,
+		Kind:         kind,
+		Note:         note,
+		BookingStart: b.Start,
+		CreatedAt:    at,
+		NextTryAt:    at.Add(booking.StatusHold),
 	})
 	return err
-}
-
-// StatusSent delivers a job-status email synchronously when AsyncNotify is false.
-func (n *Notifier) StatusSent(ctx context.Context, kind string, b booking.Booking, note string) error {
-	return n.deliverStatusSync(ctx, Kind(kind), b, note)
 }
 
 // scheduleRemindersTx queues b's reminders when mail is on and its event
@@ -171,7 +168,11 @@ func (n *Notifier) ProcessPending(ctx context.Context, limit int) (int, error) {
 		if ctx.Err() != nil {
 			break
 		}
-		if err := n.processJob(ctx, job); err != nil {
+		err := n.processJob(ctx, job)
+		if errors.Is(err, errPaused) {
+			break // paused mid-batch: the rest stay pending
+		}
+		if err != nil {
 			errs = append(errs, fmt.Errorf("mail job %d (booking %d): %w", job.ID, job.BookingID, err))
 		}
 	}
@@ -187,6 +188,9 @@ func (n *Notifier) processJob(ctx context.Context, job store.MailOutboxJob) erro
 	}
 	var sendErr error
 	if job.Kind == string(KindOnTheWay) || job.Kind == string(KindCompleted) {
+		if reason := staleStatus(job, b); reason != "" {
+			return n.Store.MarkMailOutboxSkipped(ctx, job.ID, reason, now)
+		}
 		sendErr = n.sendStatusEvent(ctx, Kind(job.Kind), b, job.Note)
 	} else {
 		var old *booking.Booking
@@ -197,6 +201,9 @@ func (n *Notifier) processJob(ctx context.Context, job store.MailOutboxJob) erro
 			old = &o
 		}
 		sendErr = n.sendEvent(ctx, Kind(job.Kind), b, old)
+	}
+	if errors.Is(sendErr, errPaused) {
+		return sendErr
 	}
 	if sendErr == nil {
 		return n.Store.MarkMailOutboxSent(ctx, job.ID, now)
@@ -249,34 +256,36 @@ func (n *Notifier) deliverSync(ctx context.Context, kind Kind, b booking.Booking
 		if jobs, err := n.Store.DueMailOutbox(ctx, at.Add(time.Second), 50); err == nil {
 			for _, j := range jobs {
 				if j.BookingID == b.ID && j.Kind == string(kind) {
-					return n.processJob(ctx, j)
+					return ignorePaused(n.processJob(ctx, j))
 				}
 			}
 		}
 	}
-	return n.sendEvent(ctx, kind, b, old)
+	return ignorePaused(n.sendEvent(ctx, kind, b, old))
 }
 
-func (n *Notifier) deliverStatusSync(ctx context.Context, kind Kind, b booking.Booking, note string) error {
-	if n.Store != nil {
-		if paused, err := n.Store.IsOutboundPaused(ctx); err != nil {
-			return err
-		} else if paused {
-			return nil
-		}
-		at := b.UpdatedAt
-		if at.IsZero() {
-			at = n.now()
-		}
-		if jobs, err := n.Store.DueMailOutbox(ctx, at.Add(time.Second), 50); err == nil {
-			for _, j := range jobs {
-				if j.BookingID == b.ID && j.Kind == string(kind) {
-					return n.processJob(ctx, j)
-				}
-			}
-		}
+// ignorePaused treats a paused send as no error: the job stays queued.
+func ignorePaused(err error) error {
+	if errors.Is(err, errPaused) {
+		return nil
 	}
-	return n.sendStatusEvent(ctx, kind, b, note)
+	return err
+}
+
+// staleStatus says why a job-status mail no longer applies to b, or "" when
+// it does: the booking must still be confirmed, start when it did when the
+// mail was queued, and carry the status (an undo clears it).
+func staleStatus(job store.MailOutboxJob, b booking.Booking) string {
+	switch {
+	case b.Status != booking.StatusConfirmed:
+		return "the booking was cancelled"
+	case !job.BookingStart.IsZero() && !b.Start.Equal(job.BookingStart):
+		return "the booking was moved"
+	case job.Kind == string(KindOnTheWay) && b.OnTheWaySent.IsZero(),
+		job.Kind == string(KindCompleted) && b.CompletedAt.IsZero():
+		return "the status was undone"
+	}
+	return ""
 }
 
 func (n *Notifier) sendStatusEvent(ctx context.Context, kind Kind, b booking.Booking, note string) error {
@@ -284,7 +293,7 @@ func (n *Notifier) sendStatusEvent(ctx context.Context, kind Kind, b booking.Boo
 		if paused, err := n.Store.IsOutboundPaused(ctx); err != nil {
 			return err
 		} else if paused {
-			return nil
+			return errPaused
 		}
 	}
 	cfg, et, err := config.LoadType(n.DataDir, b.EventType)
@@ -372,7 +381,7 @@ func (n *Notifier) sendEvent(ctx context.Context, kind Kind, b booking.Booking, 
 		if paused, err := n.Store.IsOutboundPaused(ctx); err != nil {
 			return err
 		} else if paused {
-			return nil
+			return errPaused
 		}
 	}
 	cfg, et, err := config.LoadType(n.DataDir, b.EventType)

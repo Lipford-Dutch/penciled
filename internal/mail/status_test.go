@@ -27,6 +27,7 @@ func TestJobStatusEmailsAndOutboundPauseGating(t *testing.T) {
 	if err := os.CopyFS(dir, os.DirFS(filepath.Join("..", "..", "testdata", "data"))); err != nil {
 		t.Fatal(err)
 	}
+	makeVisit(t, dir, "estimate-visit")
 	if err := os.MkdirAll(filepath.Join(dir, "secrets"), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -70,12 +71,13 @@ owner_to = "owner@example.com"
 		AsyncNotify: true,
 	}
 
-	slot := time.Date(2027, 3, 12, 14, 0, 0, 0, time.UTC)
+	slot := time.Date(2027, 3, 12, 13, 0, 0, 0, time.UTC) // 08:00 in New York
 	b, err := svc.Book(ctx, booking.Request{
-		Type:  "intro-call",
+		Type:  "estimate-visit",
 		Start: slot,
 		Name:  "Ann Customer",
 		Email: "ann@example.com",
+		Phone: "555 123 4567", Street: "1 Main St", City: "Town", PostalCode: "32101",
 	}, now)
 	if err != nil {
 		t.Fatalf("Book: %v", err)
@@ -85,6 +87,7 @@ owner_to = "owner@example.com"
 		t.Fatalf("ProcessPending confirmation: %v", err)
 	}
 	baseCount := len(smtpSrv.Messages())
+	now = time.Date(2027, 3, 12, 12, 0, 0, 0, time.UTC) // the visit's day
 
 	// Pause outbound delivery: "On the way" must enqueue but NOT send.
 	if _, err := st.PauseOutbound(ctx, "restore test", now); err != nil {
@@ -109,7 +112,7 @@ owner_to = "owner@example.com"
 	if _, err := st.ResumeOutbound(ctx, "test", now.Add(3*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
-	now = now.Add(4 * time.Minute)
+	now = now.Add(4 * time.Minute) // past the hold
 	if n, err := notif.ProcessPending(ctx, 10); err != nil || n != 1 {
 		t.Fatalf("ProcessPending after resume = %d, %v; want 1", n, err)
 	}
@@ -134,6 +137,10 @@ owner_to = "owner@example.com"
 	if _, err := svc.MarkDone(ctx, b.ID, now); err != nil {
 		t.Fatalf("MarkDone: %v", err)
 	}
+	if n, err := notif.ProcessPending(ctx, 10); err != nil || n != 0 {
+		t.Fatalf("ProcessPending inside the hold = %d, %v; want 0", n, err)
+	}
+	now = now.Add(booking.StatusHold)
 	if n, err := notif.ProcessPending(ctx, 10); err != nil || n != 1 {
 		t.Fatalf("ProcessPending done = %d, %v; want 1", n, err)
 	}
@@ -161,5 +168,18 @@ owner_to = "owner@example.com"
 	}
 	if !seenOTW || !seenDone {
 		t.Fatalf("mail_log missing status records: %+v", logs)
+	}
+}
+
+// makeVisit turns the event type slug in dir into a visit (needs_address).
+func makeVisit(t *testing.T, dir, slug string) {
+	t.Helper()
+	p := filepath.Join(dir, "types", slug+".toml")
+	old, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, append([]byte("needs_address = true\n"), old...), 0o644); err != nil {
+		t.Fatal(err)
 	}
 }
