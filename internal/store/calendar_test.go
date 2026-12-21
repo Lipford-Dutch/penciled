@@ -111,3 +111,45 @@ func TestCalendarEvents(t *testing.T) {
 		t.Error("event for a missing booking accepted")
 	}
 }
+
+func TestAbandonCalendarEvents(t *testing.T) {
+	ctx := context.Background()
+	s := openTemp(t, t.TempDir())
+	var b1, b2 Booking
+	if err := s.WithTx(ctx, func(tx *Tx) error {
+		var err error
+		b1, err = tx.Insert(ctx, sample("c1", "r1"))
+		if err != nil {
+			return err
+		}
+		b2, err = tx.Insert(ctx, sample("c2", "r2"))
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	rows := []CalendarEvent{
+		{BookingID: b1.ID, Provider: "caldav", CalendarID: "icloud", EventID: "e1", State: EventPending, LastError: "503"},
+		{BookingID: b2.ID, Provider: "caldav", CalendarID: "icloud", EventID: "e2", State: EventDone},
+		{BookingID: b1.ID, Provider: "google", CalendarID: "primary", EventID: "e3", State: EventPending},
+	}
+	for _, r := range rows {
+		if err := s.PutCalendarEvent(ctx, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	n, err := s.AbandonCalendarEvents(ctx, "caldav", "icloud", "calendar removed")
+	if err != nil || n != 1 {
+		t.Fatalf("AbandonCalendarEvents = %d, %v; want 1", n, err)
+	}
+	got, ok, err := s.CalendarEvent(ctx, b1.ID, "caldav")
+	if err != nil || !ok || got.State != EventAbandoned || got.LastError != "calendar removed" {
+		t.Errorf("b1 caldav = %+v, %v, %v", got, ok, err)
+	}
+	// Done row and other provider's pending row are untouched.
+	if r, _, _ := s.CalendarEvent(ctx, b2.ID, "caldav"); r.State != EventDone {
+		t.Errorf("b2 caldav = %+v, want done", r)
+	}
+	if pending, _ := s.CalendarEvents(ctx, "", EventPending); len(pending) != 1 || pending[0].Provider != "google" {
+		t.Errorf("pending = %+v, want only google", pending)
+	}
+}

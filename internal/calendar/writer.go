@@ -17,6 +17,8 @@ import (
 
 const providerGoogle = "google"
 
+var errCalendarRemoved = errors.New("calendar removed")
+
 // Writer is the booking.Notifier that writes bookings to the Google
 // calendar named by [calendar.google] write and to the [[calendar.caldav]]
 // calendar with write = true. Each change marks the booking's event row of
@@ -129,6 +131,9 @@ func (w *Writer) pendingRows(ctx context.Context, b booking.Booking, get func(co
 		if err != nil {
 			return nil, err
 		}
+		if ok && ev.State == store.EventAbandoned {
+			continue
+		}
 		if !ok {
 			if !loaded {
 				cfg, _ = config.LoadConfig(w.DataDir)
@@ -240,6 +245,11 @@ func (w *Writer) apply(ctx context.Context, cfg *config.Config, ev store.Calenda
 
 	updatedAt, err := w.push(ctx, cfg, ev)
 	if err != nil {
+		if errors.Is(err, errCalendarRemoved) {
+			ev.State, ev.LastError, ev.NextTry = store.EventAbandoned, err.Error(), time.Time{}
+			_ = w.Store.PutCalendarEvent(ctx, ev)
+			return nil
+		}
 		ev.State, ev.LastError = store.EventPending, err.Error()
 		if ev.Provider == providerCalDAV {
 			ev.Attempts++
@@ -258,11 +268,11 @@ func (w *Writer) push(ctx context.Context, cfg *config.Config, ev store.Calendar
 	switch ev.Provider {
 	case providerGoogle:
 		if cfg.Calendar.Google == nil {
-			return time.Time{}, errors.New("[calendar.google] is not configured")
+			return time.Time{}, fmt.Errorf("[calendar.google] is not configured: %w", errCalendarRemoved)
 		}
 	case providerCalDAV:
 		if cfg.Calendar.CalDAVByName(ev.CalendarID) == nil {
-			return time.Time{}, fmt.Errorf("[[calendar.caldav]] %q is not configured", ev.CalendarID)
+			return time.Time{}, fmt.Errorf("[[calendar.caldav]] %q is not configured: %w", ev.CalendarID, errCalendarRemoved)
 		}
 	default:
 		return time.Time{}, fmt.Errorf("unknown calendar provider %q", ev.Provider)

@@ -180,6 +180,7 @@ func (h *Handler) handleCalDAVRemovePost(w http.ResponseWriter, r *http.Request)
 	if err := h.saveCalendarsConfig(w, r, &next, fh); err != nil {
 		return
 	}
+	_, _ = h.svc.Store.AbandonCalendarEvents(r.Context(), "caldav", name, "calendar removed")
 	if removed != nil && removed.PasswordFile == "secrets/"+caldavSecretName(name) {
 		_ = os.Remove(filepath.Join(h.svc.DataDir, "secrets", caldavSecretName(name)))
 	}

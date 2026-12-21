@@ -7,12 +7,12 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"net/netip"
 	"net/url"
 	"os"
 	"strings"
-	"syscall"
 	"time"
+
+	"github.com/Lipford-Dutch/penciled/internal/netguard"
 )
 
 // Limits on reading an ICS feed.
@@ -41,17 +41,16 @@ func NewFeedClient(timeout time.Duration) *http.Client {
 }
 
 // NewFeedClientWithOptions returns a feed HTTP client with explicit control
-// over whether local/private IP addresses are permitted.
+// over whether local/private IP addresses are permitted. Link-local, metadata,
+// CGNAT, NAT64, and other non-public ranges are always blocked, and
+// environment proxies are ignored so the dial guard always sees the real peer.
 func NewFeedClientWithOptions(timeout time.Duration, allowLocal bool) *http.Client {
 	dialer := &net.Dialer{
 		Timeout:   10 * time.Second,
 		KeepAlive: 30 * time.Second,
-	}
-	if !allowLocal {
-		dialer.Control = validateFeedPeer
+		Control:   netguard.Control(allowLocal, ErrBlockedAddress),
 	}
 	transport := &http.Transport{
-		Proxy:                 http.ProxyFromEnvironment,
 		DialContext:           dialer.DialContext,
 		ForceAttemptHTTP2:     true,
 		MaxIdleConns:          10,
@@ -73,34 +72,6 @@ func NewFeedClientWithOptions(timeout time.Duration, allowLocal bool) *http.Clie
 			return nil
 		},
 	}
-}
-
-// validateFeedPeer rejects connections to non-global IP addresses before the
-// socket connects (preventing DNS-rebinding and redirect SSRF to metadata or
-// internal services).
-func validateFeedPeer(_, address string, _ syscall.RawConn) error {
-	host, _, err := net.SplitHostPort(address)
-	if err != nil {
-		return ErrBlockedAddress
-	}
-	addr, err := netip.ParseAddr(host)
-	if err != nil {
-		return ErrBlockedAddress
-	}
-	addr = addr.Unmap()
-	if isBlockedFeedIP(addr) {
-		return ErrBlockedAddress
-	}
-	return nil
-}
-
-func isBlockedFeedIP(addr netip.Addr) bool {
-	return addr.IsLoopback() ||
-		addr.IsLinkLocalUnicast() ||
-		addr.IsLinkLocalMulticast() ||
-		addr.IsMulticast() ||
-		addr.IsUnspecified() ||
-		addr.IsPrivate()
 }
 
 // fetchFeed GETs an ICS feed and returns its body, at most 10 MB. Errors

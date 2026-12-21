@@ -13,10 +13,10 @@ import (
 	"net/url"
 	"os"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/Lipford-Dutch/penciled/internal/config"
+	"github.com/Lipford-Dutch/penciled/internal/netguard"
 	"github.com/Lipford-Dutch/penciled/internal/slots"
 )
 
@@ -38,20 +38,19 @@ var ErrNotCalendar = errors.New("that address is not a calendar; use the address
 
 // NewCalDAVHTTPClient returns the HTTP client used for CalDAV: a
 // whole-request timeout, at most five redirects that never leave https, and
-// the same address guard as ICS feeds (loopback and private addresses only
-// with PENCILED_ALLOW_LOCAL_FEEDS=1). Link-local addresses, where cloud
-// metadata services live, are refused even then.
+// the shared address guard (loopback and private addresses only with
+// PENCILED_ALLOW_LOCAL_FEEDS=1; link-local, metadata, CGNAT, NAT64, and
+// other non-public ranges are always refused, and environment proxies are
+// ignored).
 func NewCalDAVHTTPClient(timeout time.Duration, allowLocal bool) *http.Client {
-	dialer := &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
-	if allowLocal {
-		dialer.Control = validateLocalPeer
-	} else {
-		dialer.Control = validateFeedPeer
+	dialer := &net.Dialer{
+		Timeout:   10 * time.Second,
+		KeepAlive: 30 * time.Second,
+		Control:   netguard.Control(allowLocal, ErrBlockedAddress),
 	}
 	return &http.Client{
 		Timeout: timeout,
 		Transport: &http.Transport{
-			Proxy:                 http.ProxyFromEnvironment,
 			DialContext:           dialer.DialContext,
 			ForceAttemptHTTP2:     true,
 			MaxIdleConns:          10,
@@ -65,27 +64,6 @@ func NewCalDAVHTTPClient(timeout time.Duration, allowLocal bool) *http.Client {
 func defaultCalDAVHTTPClient() *http.Client {
 	return NewCalDAVHTTPClient(caldavTimeout, os.Getenv(EnvAllowLocalFeeds) == "1")
 }
-
-// validateLocalPeer allows loopback and private addresses but still refuses
-// link-local (169.254.169.254 and the like), multicast and unspecified ones.
-func validateLocalPeer(_, address string, _ syscall.RawConn) error {
-	host, _, err := net.SplitHostPort(address)
-	if err != nil {
-		return ErrBlockedAddress
-	}
-	addr, err := netip.ParseAddr(host)
-	if err != nil {
-		return ErrBlockedAddress
-	}
-	addr = addr.Unmap()
-	if addr.IsLinkLocalUnicast() || addr.IsLinkLocalMulticast() || addr.IsMulticast() ||
-		addr.IsUnspecified() || addr == awsIMDSv6 {
-		return ErrBlockedAddress
-	}
-	return nil
-}
-
-var awsIMDSv6 = netip.MustParseAddr("fd00:ec2::254")
 
 // CalDAV is a client for one calendar collection.
 type CalDAV struct {
@@ -143,24 +121,39 @@ func (c *CalDAV) redact(err error) error {
 	return errors.New(msg)
 }
 
-// do sends one request with basic auth and follows at most five redirects
-// itself, keeping the method and body (net/http would turn a PROPFIND or
-// REPORT into a GET on a 301 or 302). A redirect never leaves https, and the
-// credentials go along only to the same host or a sibling of it
-// (caldav.icloud.com to p12-caldav.icloud.com).
+// do sends one request and follows at most five redirects itself, keeping
+// the method and body (net/http would turn a PROPFIND or REPORT into a GET
+// on a 301 or 302). Credentials are sent only to c.URL's host or a sibling
+// under the same registrable host over https (caldav.icloud.com to
+// p12-caldav.icloud.com). Cross-host targets (such as discovery hrefs) are
+// followed only over https, and without credentials unless same-site.
 func (c *CalDAV) do(ctx context.Context, method, target, depth string, body []byte, hdr map[string]string) (*http.Response, error) {
+	orig, err := url.Parse(c.URL)
+	if err != nil || orig.Host == "" {
+		return nil, errors.New("invalid CalDAV address")
+	}
+	origHost := orig.Hostname()
+	origHTTPS := strings.EqualFold(orig.Scheme, "https")
+
 	u, err := url.Parse(target)
 	if err != nil || u.Host == "" {
 		return nil, errors.New("invalid CalDAV address")
 	}
-	if s := strings.ToLower(u.Scheme); s != "https" && s != "http" {
+	scheme := strings.ToLower(u.Scheme)
+	if scheme != "https" && scheme != "http" {
 		return nil, errors.New("invalid CalDAV address scheme")
 	}
-	origHost := u.Hostname()
-	origHTTPS := strings.EqualFold(u.Scheme, "https")
+	sameHost := strings.EqualFold(u.Hostname(), origHost)
+	if !sameHost {
+		if scheme != "https" {
+			return nil, errors.New("CalDAV cross-host address must use https")
+		}
+	} else if origHTTPS && scheme != "https" {
+		return nil, errors.New("CalDAV redirect away from https refused")
+	}
 	hc := *c.HTTP
 	hc.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	auth := true
+	auth := sameHost || (scheme == "https" && sameSite(origHost, u.Hostname()))
 	for hop := 0; ; hop++ {
 		var rd io.Reader
 		if body != nil {

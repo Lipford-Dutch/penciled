@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Lipford-Dutch/penciled/internal/booking"
+	"github.com/Lipford-Dutch/penciled/internal/netguard"
 	"github.com/Lipford-Dutch/penciled/internal/store"
 	"github.com/Lipford-Dutch/penciled/internal/testutil/fakecaldav"
 )
@@ -428,19 +429,165 @@ func TestCalDAVClientRefusesMetadataAndPrivateAddresses(t *testing.T) {
 		{"169.254.169.254:80", true, true},
 		{"[fd00:ec2::254]:80", true, true},
 		{"[fe80::1]:80", true, true},
+		{"100.64.0.1:443", true, true},
+		{"100.64.0.1:443", false, true},
+		{"0.1.2.3:80", false, true},
+		{"198.18.0.1:443", false, true},
+		{"[64:ff9b::127.0.0.1]:443", false, true},
 		{"127.0.0.1:80", true, false},
 		{"10.0.0.5:443", true, false},
 		{"127.0.0.1:80", false, true},
 		{"10.0.0.5:443", false, true},
 		{"169.254.169.254:80", false, true},
 	} {
-		check := validateFeedPeer
-		if tc.allowLocal {
-			check = validateLocalPeer
-		}
+		check := netguard.Control(tc.allowLocal, ErrBlockedAddress)
 		if err := check("tcp", tc.addr, nil); (err != nil) != tc.blocked {
 			t.Errorf("%s allowLocal=%v: err = %v, want blocked=%v", tc.addr, tc.allowLocal, err, tc.blocked)
 		}
+	}
+}
+
+func TestFeedAndCalDAVClientGuardAndIgnoreProxy(t *testing.T) {
+	var proxyHits int
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		proxyHits++
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(proxy.Close)
+	t.Setenv("HTTP_PROXY", proxy.URL)
+	t.Setenv("HTTPS_PROXY", proxy.URL)
+
+	// Local mode on ICS feeds must still block link-local and CGNAT.
+	feedLocal := NewFeedClientWithOptions(2*time.Second, true)
+	for _, raw := range []string{"http://169.254.169.254/latest/meta-data/", "http://100.64.0.1/cal.ics"} {
+		if _, err := feedLocal.Get(raw); !errors.Is(err, ErrBlockedAddress) {
+			t.Errorf("feedLocal.Get(%s) = %v, want ErrBlockedAddress", raw, err)
+		}
+	}
+
+	// Non-local feed and CalDAV clients ignore HTTP_PROXY and block loopback/CGNAT.
+	for name, hc := range map[string]*http.Client{
+		"feed":   NewFeedClientWithOptions(2*time.Second, false),
+		"caldav": NewCalDAVHTTPClient(2*time.Second, false),
+	} {
+		for _, raw := range []string{"http://127.0.0.1:80/cal.ics", "http://100.64.0.1/cal.ics"} {
+			if _, err := hc.Get(raw); !errors.Is(err, ErrBlockedAddress) {
+				t.Errorf("%s.Get(%s) = %v, want ErrBlockedAddress", name, raw, err)
+			}
+		}
+	}
+	if proxyHits != 0 {
+		t.Errorf("proxy received %d requests, want 0", proxyHits)
+	}
+}
+
+func TestCalDAVDiscoverCrossHostAuthScope(t *testing.T) {
+	var httpHits, httpsHits int
+	var sawHTTPSAuth bool
+
+	otherHTTP := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		httpHits++
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	t.Cleanup(otherHTTP.Close)
+	otherHTTPURL := strings.Replace(otherHTTP.URL, "127.0.0.1", "localhost", 1)
+
+	otherHTTPS := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		httpsHits++
+		if _, _, ok := r.BasicAuth(); ok {
+			sawHTTPSAuth = true
+		}
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	t.Cleanup(otherHTTPS.Close)
+
+	// 1. Cross-host plain HTTP current-user-principal is refused before dialing.
+	frontHTTP := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/xml")
+		w.WriteHeader(http.StatusMultiStatus)
+		_, _ = w.Write([]byte(`<?xml version="1.0"?><D:multistatus xmlns:D="DAV:"><D:response><D:propstat><D:prop><D:current-user-principal><D:href>` + otherHTTPURL + `/principal/</D:href></D:current-user-principal></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response></D:multistatus>`))
+	}))
+	t.Cleanup(frontHTTP.Close)
+
+	c := &CalDAV{HTTP: NewCalDAVHTTPClient(caldavTimeout, true), URL: frontHTTP.URL + "/", Username: davUser, Password: davPass}
+	if _, err := c.Discover(ctx); err == nil || !strings.Contains(err.Error(), "https") {
+		t.Fatalf("Discover cross-host HTTP = %v, want https error", err)
+	}
+	if httpHits != 0 {
+		t.Errorf("cross-host HTTP server got %d requests, want 0", httpHits)
+	}
+
+	// 2. Cross-host HTTPS calendar-home-set is followed over HTTPS without credentials.
+	// Use localhost for front and 127.0.0.1 for otherHTTPS (whose test cert is valid for 127.0.0.1).
+	frontHTTPS := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/xml")
+		w.WriteHeader(http.StatusMultiStatus)
+		if r.URL.Path == "/principal/" {
+			_, _ = w.Write([]byte(`<?xml version="1.0"?><D:multistatus xmlns:D="DAV:"><D:response><D:propstat><D:prop><C:calendar-home-set xmlns:C="urn:ietf:params:xml:ns:caldav"><D:href>` + otherHTTPS.URL + `/home/</D:href></C:calendar-home-set></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response></D:multistatus>`))
+			return
+		}
+		_, _ = w.Write([]byte(`<?xml version="1.0"?><D:multistatus xmlns:D="DAV:"><D:response><D:propstat><D:prop><D:current-user-principal><D:href>/principal/</D:href></D:current-user-principal></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response></D:multistatus>`))
+	}))
+	t.Cleanup(frontHTTPS.Close)
+	frontHTTPSURL := strings.Replace(frontHTTPS.URL, "127.0.0.1", "localhost", 1)
+
+	tlsClient := otherHTTPS.Client()
+	c2 := &CalDAV{HTTP: tlsClient, URL: frontHTTPSURL + "/", Username: davUser, Password: davPass}
+	if _, err := c2.Discover(ctx); err == nil || !strings.Contains(err.Error(), "401") {
+		t.Fatalf("Discover cross-host HTTPS = %v, want 401", err)
+	}
+	if httpsHits != 1 {
+		t.Errorf("cross-host HTTPS server got %d requests, want 1", httpsHits)
+	}
+	if sawHTTPSAuth {
+		t.Error("credentials were sent to cross-host HTTPS calendar-home-set")
+	}
+}
+
+func TestCalDAVRemovedCalendarAbandonsPendingWrites(t *testing.T) {
+	d := newDAVEnv(t, false, true, "")
+	w := d.writer()
+	svc := d.svc(t, w)
+	d.fake.FailNext(1, http.StatusServiceUnavailable)
+	b, err := svc.Book(ctx, req("intro-call", call9, "a"), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := PendingWrites(ctx, d.st); len(p) != 1 {
+		t.Fatalf("pending before removal = %v, want 1", p)
+	}
+
+	// Remove the CalDAV calendar from config.toml (simulating manual edit or rename).
+	cfgPath := filepath.Join(d.dir, "config.toml")
+	raw, err := os.ReadFile(cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	trimmed := strings.Split(string(raw), "[[calendar.caldav]]")[0]
+	if err := os.WriteFile(cfgPath, []byte(trimmed), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	d.advance(retryBase)
+	if left, err := w.Retry(ctx); err != nil || left != 0 {
+		t.Fatalf("Retry after calendar removal = %d, %v; want 0, nil", left, err)
+	}
+	if r := d.davRow(t, b.ID); r.State != store.EventAbandoned {
+		t.Errorf("row after removal = %+v, want abandoned", r)
+	}
+	if p, _ := PendingWrites(ctx, d.st); len(p) != 0 {
+		t.Errorf("pending after removal = %v, want 0", p)
+	}
+
+	// Cancelling the booking later must not resurrect the abandoned row.
+	if _, err := svc.Cancel(ctx, booking.ByID(b.ID), now); err != nil {
+		t.Fatal(err)
+	}
+	if r := d.davRow(t, b.ID); r.State != store.EventAbandoned {
+		t.Errorf("row after cancel = %+v, want still abandoned", r)
+	}
+	if p, _ := PendingWrites(ctx, d.st); len(p) != 0 {
+		t.Errorf("pending after cancel = %v, want 0", p)
 	}
 }
 
