@@ -184,8 +184,11 @@ func (h *Handler) loadTemplates() error {
 		"bookings.html", "booking_detail.html", "day.html", "tokens.html", "webhooks.html", "hub.html",
 		"outbound_resume.html",
 	}
+	// Partials a page uses besides layout.html.
+	extras := map[string][]string{"day.html": {"templates/day_close.html"}}
 	for _, p := range shellPages {
-		t, err := template.New("layout.html").Funcs(funcs).ParseFS(templateFS, "templates/layout.html", "templates/"+p)
+		files := append([]string{"templates/layout.html", "templates/" + p}, extras[p]...)
+		t, err := template.New("layout.html").Funcs(funcs).ParseFS(templateFS, files...)
 		if err != nil {
 			return fmt.Errorf("parse admin template %s: %w", p, err)
 		}
@@ -253,6 +256,7 @@ func (h *Handler) registerRoutes() {
 	h.addRoute("POST", "/admin/bookings/{id}/on-the-way/undo", false, h.handleBookingOnTheWayUndoPost)
 	h.addRoute("POST", "/admin/bookings/{id}/done/undo", false, h.handleBookingDoneUndoPost)
 	h.addRoute("GET", "/admin/day", false, h.handleDaySheetGet)
+	h.addRoute("POST", "/admin/day/close", false, h.handleDayClosePost)
 	h.addRoute("GET", "/admin/webhooks", false, h.handleWebhooks)
 	h.addRoute("POST", "/admin/webhooks", false, h.handleWebhooks)
 	h.addRoute("POST", "/admin/webhooks/{id}", false, h.handleWebhookAction)

@@ -67,7 +67,7 @@ func TestAdminCancelTakesTwoSteps(t *testing.T) {
 	wantNone(t, "detail", first, path+`/cancel"`, "Confirm cancellation")
 
 	step := env.get(path + "?action=cancel").Body.String()
-	wantAll(t, "confirm step", step, `action="`+path+`/cancel"`, "Confirm cancellation", "Keep booking", "Ann North", "2027-03-08", "Mail is off")
+	wantAll(t, "confirm step", step, `action="`+path+`/cancel"`, "Confirm cancellation", "Keep appointment", "Ann North", "2027-03-08", "Mail is off")
 	if got := status(); got.Status != booking.StatusConfirmed {
 		t.Fatalf("opening the confirmation cancelled the booking")
 	}
@@ -88,7 +88,7 @@ func TestAdminPastBookingIsReadOnly(t *testing.T) {
 	env.now = b.End
 	for _, q := range []string{"", "?action=cancel"} {
 		body := env.get(fmt.Sprintf("/admin/bookings/%d%s", b.ID, q)).Body.String()
-		wantAll(t, "past"+q, body, "This booking has passed")
+		wantAll(t, "past"+q, body, "This appointment has passed")
 		wantNone(t, "past"+q, body, "Confirm cancellation", "Reschedule on customer", "action=cancel")
 	}
 }
