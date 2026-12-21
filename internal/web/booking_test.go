@@ -58,7 +58,7 @@ func TestBookConfirmCancelRescheduleFlow(t *testing.T) {
 			"Confirmed",
 			"Friday, March 12, 2027",
 			"2:00 PM",
-			"Times are shown in Europe/London.",
+			"Times are shown in UK Time (London).",
 			"Hannah Brooks",
 		} {
 			if !strings.Contains(body, want) {

@@ -13,10 +13,6 @@
     <header class="brand-bar">
       <a class="brand-bar__home" href="/"><img class="brand-logo" src="{{.LogoURL}}" alt="{{.LogoAlt}}"></a>
     </header>
-    {{else if .LogoURL}}
-    <header class="brand-bar">
-      <img class="brand-logo" src="{{.LogoURL}}" alt="{{.LogoAlt}}">
-    </header>
     {{end}}
     {{block "content" .}}{{end}}
     {{if not .Embed}}<footer class="powered">Scheduled with penciled</footer>{{end}}

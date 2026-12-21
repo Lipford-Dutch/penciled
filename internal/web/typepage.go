@@ -57,6 +57,7 @@ type pickerPageData struct {
 	LengthLabel  string
 	Picker       pickerView
 	ShowZone     bool // offer the time zone switcher (meetings only)
+	DetectZone   bool // include tz.js when no ?tz= was given on GET
 	Form         formValues
 	FieldErrors  map[string]string
 	BannerError  string
@@ -88,7 +89,7 @@ func (s *Server) loadEnabledType(w http.ResponseWriter, r *http.Request) (*confi
 			return nil, nil, false
 		}
 		s.logf("web: load type %q: %v", slug, err)
-		s.renderError(w, http.StatusInternalServerError, "", "Something went wrong", "Please try again in a moment.")
+		s.renderError(w, r, http.StatusInternalServerError, "", "Something went wrong", "Please try again in a moment.")
 		return nil, nil, false
 	}
 	if !et.Enabled {
@@ -208,7 +209,7 @@ func (s *Server) handleEventTypePost(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		var ve *booking.ValidationError
 		switch {
-		case s.paused(w, cfg.Business.Name, "book "+et.Slug, err):
+		case s.paused(w, r, cfg.Business.Name, "book "+et.Slug, err):
 			refund()
 		case errors.Is(err, booking.ErrOutsideArea):
 			refund()
@@ -225,7 +226,7 @@ func (s *Server) handleEventTypePost(w http.ResponseWriter, r *http.Request) {
 		default:
 			refund()
 			s.logf("web: book %q: %v", et.Slug, err)
-			s.renderError(w, http.StatusInternalServerError, cfg.Business.Name, "Something went wrong", "We could not save your booking. Please try again.")
+			s.renderError(w, r, http.StatusInternalServerError, cfg.Business.Name, "Something went wrong", "We could not save your booking. Please try again.")
 		}
 		return
 	}
@@ -263,6 +264,7 @@ func (s *Server) renderPicker(
 		NeedsAddress: et.NeedsAddress,
 		Postal:       postal,
 		ShowZone:     !et.NeedsAddress,
+		DetectZone:   !et.NeedsAddress && reqTZ == "" && r.Method == http.MethodGet,
 		ErrorLinks:   errorLinks(fieldErrs, et.Questions),
 		Questions:    questionViews(et.Questions, fv.Answers, fieldErrs),
 		Typed:        fv.Name+fv.Email+fv.Phone+fv.Street+fv.City+fv.Note != "" || typedAnswers(fv.Answers),
@@ -284,7 +286,7 @@ func (s *Server) renderPicker(
 		var oa *booking.OutsideAreaError
 		var ve *booking.ValidationError
 		switch {
-		case s.paused(w, cfg.Business.Name, "open slots "+et.Slug, err):
+		case s.paused(w, r, cfg.Business.Name, "open slots "+et.Slug, err):
 			return
 		case errors.As(err, &oa):
 			data.Outside, data.ShowPicker = oa.Message, false
@@ -295,7 +297,7 @@ func (s *Server) renderPicker(
 			data.PostalError, data.ShowPicker = "Enter a postal code (letters and digits).", false
 		case err != nil:
 			s.logf("web: open slots %q: %v", et.Slug, err)
-			s.renderError(w, http.StatusInternalServerError, cfg.Business.Name, "Something went wrong", "Please try again in a moment.")
+			s.renderError(w, r, http.StatusInternalServerError, cfg.Business.Name, "Something went wrong", "Please try again in a moment.")
 			return
 		}
 		data.Picker = buildPicker(et, open, pickerParams{

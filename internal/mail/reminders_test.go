@@ -184,7 +184,7 @@ func TestRemindersScheduledAndSentOnce(t *testing.T) {
 		t.Fatalf("reminder to %v", last.To)
 	}
 	text := plainText(t, last.Raw)
-	for _, want := range []string{"Your booking is coming up", "9:00 AM to 9:30 AM on Friday, March 12, 2027 (America/New_York)",
+	for _, want := range []string{"Your booking is coming up", "9:00 AM to 9:30 AM on Friday, March 12, 2027 (Eastern Time (New York))",
 		"https://book.example.com/b/" + b.RescheduleToken, "https://book.example.com/b/" + b.CancelToken} {
 		if !strings.Contains(text, want) {
 			t.Errorf("reminder text lacks %q:\n%s", want, text)

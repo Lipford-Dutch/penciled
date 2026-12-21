@@ -11,6 +11,7 @@ import (
 	"github.com/Lipford-Dutch/penciled/internal/config"
 	"github.com/Lipford-Dutch/penciled/internal/ops"
 	"github.com/Lipford-Dutch/penciled/internal/store"
+	"github.com/Lipford-Dutch/penciled/internal/tz"
 )
 
 type tokenRow struct {
@@ -70,6 +71,7 @@ func (h *Handler) buildTokensData(r *http.Request) (tokensPageData, error) {
 	if d.TimeZone == "" {
 		d.TimeZone = "UTC"
 	}
+	d.TimeZone = tz.Label(d.TimeZone)
 
 	list, err := h.svc.Store.APITokens(r.Context())
 	if err != nil {

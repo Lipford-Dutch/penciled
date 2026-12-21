@@ -164,7 +164,7 @@ func TestPickerExactWindowAndZone(t *testing.T) {
 	for _, want := range []string{
 		"Intro call",
 		"Friday, March 12, 2027",
-		"Times are shown in America/New_York.",
+		"Times are shown in Eastern Time (New York).",
 		`value="2027-03-12T14:00:00Z"`,
 		">9:00 AM<",
 		`#slots"`,
@@ -181,7 +181,7 @@ func TestPickerExactWindowAndZone(t *testing.T) {
 	}
 	bodyLon := recLon.Body.String()
 	for _, want := range []string{
-		"Times are shown in Europe/London.",
+		"Times are shown in UK Time (London).",
 		`value="2027-03-12T14:00:00Z"`,
 		">2:00 PM<",
 	} {
@@ -192,7 +192,7 @@ func TestPickerExactWindowAndZone(t *testing.T) {
 
 	// Invalid tz falls back to event type default.
 	recBadTZ := env.get("/intro-call?day=2027-03-12&tz=Mars/Phobos")
-	if !strings.Contains(recBadTZ.Body.String(), "Times are shown in America/New_York.") {
+	if !strings.Contains(recBadTZ.Body.String(), "Times are shown in Eastern Time (New York).") {
 		t.Errorf("invalid tz did not fall back to America/New_York")
 	}
 

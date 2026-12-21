@@ -32,6 +32,9 @@ type indexData struct {
 	Title        string
 	BusinessName string
 	Items        []indexItem
+	Phone        string
+	PhoneURI     template.URL
+	Email        string
 }
 
 type errorPageData struct {
@@ -51,7 +54,7 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 	cfg, types, err := config.Load(s.svc.DataDir)
 	if err != nil {
 		s.logf("web: load config: %v", err)
-		s.renderError(w, http.StatusInternalServerError, "", "Something went wrong", "Please try again in a moment.")
+		s.renderError(w, r, http.StatusInternalServerError, "", "Something went wrong", "Please try again in a moment.")
 		return
 	}
 	items := make([]indexItem, 0, len(types))
@@ -73,6 +76,9 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 		Title:        cfg.Business.Name,
 		BusinessName: cfg.Business.Name,
 		Items:        items,
+		Phone:        cfg.Business.Phone,
+		PhoneURI:     template.URL(config.PhoneURI(cfg.Business.Phone)), // digits only
+		Email:        cfg.Business.Email,
 	})
 }
 
@@ -81,7 +87,7 @@ func (s *Server) handleNotFound(w http.ResponseWriter, r *http.Request) {
 	if cfg, _, err := config.Load(s.svc.DataDir); err == nil {
 		biz = cfg.Business.Name
 	}
-	s.renderError(w, http.StatusNotFound, biz, "Page not found", "Check the link or go back to the booking list.")
+	s.renderError(w, r, http.StatusNotFound, biz, "Page not found", "Check the link or go back to the booking list.")
 }
 
 func (s *Server) parseBody(w http.ResponseWriter, r *http.Request, biz string) bool {
@@ -89,10 +95,10 @@ func (s *Server) parseBody(w http.ResponseWriter, r *http.Request, biz string) b
 	if err := r.ParseForm(); err != nil {
 		var mbe *http.MaxBytesError
 		if errors.As(err, &mbe) {
-			s.renderError(w, http.StatusRequestEntityTooLarge, biz, "Request too large", "Shorten your note and try again.")
+			s.renderError(w, r, http.StatusRequestEntityTooLarge, biz, "Request too large", "Shorten your note and try again.")
 			return false
 		}
-		s.renderError(w, http.StatusBadRequest, biz, "Could not read form", "Please go back and try again.")
+		s.renderError(w, r, http.StatusBadRequest, biz, "Could not read form", "Please go back and try again.")
 		return false
 	}
 	return true
@@ -124,7 +130,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, name
 	_, _ = buf.WriteTo(w)
 }
 
-func (s *Server) renderError(w http.ResponseWriter, status int, biz, heading, message string) {
+func (s *Server) renderError(w http.ResponseWriter, r *http.Request, status int, biz, heading, message string) {
 	title := heading
 	if biz != "" {
 		title = heading + " — " + biz
@@ -140,5 +146,5 @@ func (s *Server) renderError(w http.ResponseWriter, status int, biz, heading, me
 		data.Phone = cfg.Business.Phone
 		data.PhoneURI = template.URL(config.PhoneURI(cfg.Business.Phone)) // digits only
 	}
-	s.render(w, nil, status, "error.html", &data)
+	s.render(w, r, status, "error.html", &data)
 }

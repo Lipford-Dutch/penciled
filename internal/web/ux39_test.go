@@ -154,7 +154,7 @@ func TestPostalChangeKeepsTypedFields(t *testing.T) {
 func TestVisitTimesStayInTheBusinessZone(t *testing.T) {
 	env := newEnvFrom(t, "service")
 	body := env.get("/service-visit?postal=32101&tz=Asia/Tokyo").Body.String()
-	wantAll(t, "visit", body, "Times are shown in America/New_York.", "8:00 AM to 10:00 AM")
+	wantAll(t, "visit", body, "Times are shown in Eastern Time (New York).", "8:00 AM to 10:00 AM")
 	wantNone(t, "visit", body, "change-zone", "Asia/Tokyo")
 	form := visitForm(sv8, "32101")
 	form.Set("tz", "Asia/Tokyo")
@@ -163,7 +163,7 @@ func TestVisitTimesStayInTheBusinessZone(t *testing.T) {
 		t.Errorf("visit stored in zone %q", b.TimeZone)
 	}
 	wantNone(t, "move", env.get(loc+"?action=reschedule&tz=Asia/Tokyo").Body.String(), "change-zone", "Asia/Tokyo")
-	wantAll(t, "meeting", env.get("/intro-call?tz=Asia/Tokyo").Body.String(), `id="change-zone"`, "Times are shown in Asia/Tokyo.")
+	wantAll(t, "meeting", env.get("/intro-call?tz=Asia/Tokyo").Body.String(), `id="change-zone"`, "Times are shown in Japan Time (Tokyo).")
 }
 
 func TestCalendarMarkup(t *testing.T) {
@@ -180,7 +180,10 @@ func TestCalendarMarkup(t *testing.T) {
 	for _, p := range []string{"/service-visit?postal=32101", "/intro-call", rec.Header().Get("Location") + "?action=reschedule"} {
 		body := env.get(p).Body.String()
 		wantAll(t, p, body, `<section class="month" id="month"`, `#month" aria-label="Next month"`)
-		wantNone(t, p, body, `role="grid"`, "<script")
+		wantNone(t, p, body, `role="grid"`, "<script>")
+		if regexp.MustCompile(`<script[^>]*>[^<]`).MatchString(body) {
+			t.Errorf("%s: contains inline script", p)
+		}
 		if regexp.MustCompile(`<span class="day[^>]*aria-label`).MatchString(body) {
 			t.Errorf("%s: a plain span carries aria-label", p)
 		}
