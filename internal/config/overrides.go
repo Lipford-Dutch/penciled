@@ -61,6 +61,12 @@ func validateOverrides(rel string, overrides []DateOverride) []FieldError {
 	return errs
 }
 
+// Ranges returns the validated local wall-clock ranges for this override, or
+// nil when the date is closed.
+func (o DateOverride) Ranges() []slots.TimeRange {
+	return o.ranges
+}
+
 func (c *Config) OverrideHours() map[string][]slots.TimeRange {
 	out := make(map[string][]slots.TimeRange, len(c.Overrides))
 	for _, o := range c.Overrides {

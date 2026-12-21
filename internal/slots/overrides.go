@@ -1,6 +1,43 @@
 package slots
 
-import "time"
+import (
+	"slices"
+	"time"
+)
+
+// IntersectRanges returns the sorted overlap of two sets of local wall-clock
+// ranges. If either side is empty (a closed day), the result is nil.
+func IntersectRanges(a, b []TimeRange) []TimeRange {
+	if len(a) == 0 || len(b) == 0 {
+		return nil
+	}
+	var out []TimeRange
+	for _, ra := range a {
+		for _, rb := range b {
+			s := max(ra.Start, rb.Start)
+			e := min(ra.End, rb.End)
+			if s < e {
+				out = append(out, TimeRange{Start: s, End: e})
+			}
+		}
+	}
+	slices.SortFunc(out, func(x, y TimeRange) int {
+		if x.Start != y.Start {
+			return int(x.Start - y.Start)
+		}
+		return int(x.End - y.End)
+	})
+	return out
+}
+
+// IntersectHours intersects two weekly hour tables day by day.
+func IntersectHours(a, b [7][]TimeRange) [7][]TimeRange {
+	var out [7][]TimeRange
+	for wd := range out {
+		out[wd] = IntersectRanges(a[wd], b[wd])
+	}
+	return out
+}
 
 type workSpan struct {
 	Interval
@@ -37,18 +74,24 @@ func (r Rules) overridden(start, end time.Time) bool {
 
 // An override can enable an otherwise idle weekday, but cannot change
 // explicit weekday restrictions or truncate a promised arrival window.
+// Without an override, the window must fit entirely inside one of that
+// weekday's working-hour ranges.
 func (r Rules) windowAllowed(w WindowRule, wd time.Weekday, start, end time.Time) bool {
-	active := windowActiveOnDay(w, wd, r.Hours)
-	if !r.overridden(start, end) {
-		return active
-	}
-	if len(w.Days) > 0 && !active {
+	if len(w.Days) > 0 && !slices.Contains(w.Days, wd) {
 		return false
 	}
-	local := start.In(r.BusinessZone)
-	y, m, d := local.Date()
-	for _, h := range r.Overrides[local.Format(time.DateOnly)] {
-		if !start.Before(resolveLocalCeiling(y, m, d, h.Start, r.BusinessZone)) && !end.After(resolveLocalCeiling(y, m, d, h.End, r.BusinessZone)) {
+	if r.overridden(start, end) {
+		local := start.In(r.BusinessZone)
+		y, m, d := local.Date()
+		for _, h := range r.Overrides[local.Format(time.DateOnly)] {
+			if !start.Before(resolveLocalCeiling(y, m, d, h.Start, r.BusinessZone)) && !end.After(resolveLocalCeiling(y, m, d, h.End, r.BusinessZone)) {
+				return true
+			}
+		}
+		return false
+	}
+	for _, h := range r.Hours[wd] {
+		if w.Start >= h.Start && w.End <= h.End {
 			return true
 		}
 	}

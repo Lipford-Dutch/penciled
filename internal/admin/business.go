@@ -33,6 +33,7 @@ type businessFormData struct {
 	MaxReschedules string
 	TimeZone       string
 	TimeFormat     string
+	Holidays       string
 	BaseURL        string
 	ZonesList      []string
 	PostalCodes    string
@@ -80,6 +81,9 @@ func (h *Handler) handleBusinessPost(w http.ResponseWriter, r *http.Request) {
 	nextCfg.Business.Name = d.BusinessName
 	nextCfg.Business.TimeZone = d.TimeZone
 	nextCfg.Business.TimeFormat = d.TimeFormat
+	if _, sent := r.PostForm["holidays"]; sent {
+		nextCfg.Business.Holidays = d.Holidays
+	}
 	// An emptied field clears the address (links then use the address the
 	// request came in on); a form without the field leaves it alone.
 	if _, sent := r.PostForm["base_url"]; sent {
@@ -192,6 +196,7 @@ func configToBusinessForm(sh shellData, cfg *config.Config, hash string) busines
 		MaxReschedules: strconv.Itoa(cfg.Server.MaxReschedulesPerBooking),
 		TimeZone:       cfg.Business.TimeZone,
 		TimeFormat:     cfg.Business.TimeFormat,
+		Holidays:       cfg.Business.Holidays,
 		BaseURL:        cfg.Server.BaseURL,
 		ZonesList:      web.ZoneOptions(cfg.Business.TimeZone),
 		PostalCodes:    strings.Join(cfg.Service.PostalCodes, ", "),
@@ -258,6 +263,7 @@ func parseBusinessForm(r *http.Request, sh shellData) businessFormData {
 		MaxReschedules: strings.TrimSpace(r.FormValue("max_reschedules_per_booking")),
 		TimeZone:       tz,
 		TimeFormat:     tf,
+		Holidays:       strings.TrimSpace(r.FormValue("holidays")),
 		BaseURL:        strings.TrimSpace(r.FormValue("base_url")),
 		ZonesList:      web.ZoneOptions(tz),
 		PostalCodes:    strings.TrimSpace(r.FormValue("postal_codes")),

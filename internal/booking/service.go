@@ -64,6 +64,15 @@ type ValidationError struct {
 
 func (e *ValidationError) Error() string { return e.Field + ": " + e.Msg }
 
+// ReassignError is returned when a crew cannot take an existing appointment.
+// It wraps ErrSlotTaken so callers checking errors.Is(err, ErrSlotTaken) match.
+type ReassignError struct {
+	Reason string
+}
+
+func (e *ReassignError) Error() string { return e.Reason }
+func (e *ReassignError) Unwrap() error { return ErrSlotTaken }
+
 // BusySource reports busy time from outside penciled, such as a calendar.
 type BusySource interface {
 	Busy(ctx context.Context, from, to time.Time) ([]slots.Interval, error)
@@ -98,6 +107,19 @@ type TxNotifier interface {
 // transaction. The email is held for StatusHold so the owner can undo it.
 type StatusTxNotifier interface {
 	OnStatusTx(ctx context.Context, tx *store.Tx, kind string, b Booking, note string) error
+}
+
+// ReassignTxNotifier is an optional interface a Notifier may implement to
+// persist durable work (such as a calendar event update) inside the reassign
+// transaction before commit.
+type ReassignTxNotifier interface {
+	OnReassignedTx(ctx context.Context, tx *store.Tx, old, updated Booking) error
+}
+
+// ReassignNotifier is an optional interface a Notifier may implement to react
+// synchronously when a booking is reassigned and AsyncNotify is false.
+type ReassignNotifier interface {
+	Reassigned(ctx context.Context, old, updated Booking) error
 }
 
 // Service runs the booking lifecycle for one data folder. Event types are
