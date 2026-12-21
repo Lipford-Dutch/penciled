@@ -172,7 +172,7 @@ func (s *Store) VisitorMail(ctx context.Context, bookingID int64) (string, error
 	var kind, status string
 	var attempts int
 	err := s.db.QueryRowContext(ctx, `SELECT kind, status, attempts FROM mail_outbox
-		WHERE booking_id = ? ORDER BY id DESC LIMIT 1`, bookingID).Scan(&kind, &status, &attempts)
+		WHERE booking_id = ? AND status <> ? ORDER BY id DESC LIMIT 1`, bookingID, MailStatusSkipped).Scan(&kind, &status, &attempts)
 	if errors.Is(err, sql.ErrNoRows) {
 		return MailStatusOff, nil
 	}
