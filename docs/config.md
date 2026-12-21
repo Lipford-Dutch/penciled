@@ -18,6 +18,7 @@ Run `penciled init <dir>` to create a starter folder with samples, and `penciled
 name = "Fixture Plumbing & Heating"
 time_zone = "America/New_York"
 time_format = "12h"
+mode = "both"
 ```
 
 | Key | Required | Description |
@@ -27,6 +28,7 @@ time_format = "12h"
 | `business.email` | no | Your public email address, shown in the same places. |
 | `business.time_zone` | yes | Default IANA time zone (for example `America/New_York`, `Europe/London`, `UTC`). `"Local"` is rejected. |
 | `business.time_format` | no | `"12h"` (default, e.g. `1:30 PM`) or `"24h"` (e.g. `13:30`). Used on public pages, mail, the day sheet (`penciled day` text output and `/admin/day`) and the admin. Other CLI text output stays 24-hour, and `--json` output is unaffected. |
+| `business.mode` | no | How you meet customers: `"meetings"` (video, phone or your office), `"visits"` (at the customer's address) or `"both"`. A missing value means `"both"`, so older files load unchanged. With `"meetings"` the web admin hides the service area, zones and travel, crews, the "Visit at the customer's address" option and the On the way and Done actions; nothing is removed, and booking pages, the CLI and the API work the same in every mode. First-run setup sets it; change it under Settings → Business. |
 | `business.holidays` | no | National holiday preset to treat as closed days: `""` (default, none) or `"us"` (US federal holidays computed by rule for any year, including Saturday-to-Friday and Sunday-to-Monday observed-day shifts). Holidays close every service and crew like a closed `[[override]]`; an explicit `[[override]]` for the same date wins. |
 
 ### `[[override]]` (optional)

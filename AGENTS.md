@@ -2,9 +2,10 @@
 
 Self-hosted scheduling and booking: one Go binary that serves booking pages,
 reads free time from the owner's calendars (Google Calendar, CalDAV such as iCloud, and ICS feeds) and writes confirmed appointments
-back. It leads with service businesses (arrival windows, service areas, travel
-time between jobs) and also does plain meeting links. For one person or a small
-shop who would otherwise pay for Calendly.
+back. It is for small businesses and freelancers (consultants, advisers,
+attorneys, trades, anyone with one calendar or a small team) who would
+otherwise pay for Calendly. Going to the customer's address (arrival windows,
+service areas, travel time, crews) is one option, chosen by `[business] mode`.
 "Done" for v1 is every row marked v1 in `docs/PLAN.md` §3 passing
 `scripts/accept.sh` on Linux and macOS.
 
@@ -37,6 +38,16 @@ event types, business/service-area settings, `[business] time_format`
 send, bookings management, and day sheet moved to `/admin/day` (old
 `/day/<secret>` and `day --link` removed).
 Issues #1 to #9 are M0 to M8.
+Small-business repositioning (#65): `[business] mode` (`meetings`, `visits`,
+`both`; missing means `both`) hides service area, zones, travel, crews, the
+visit option and On the way / Done from the owner UI in `meetings` mode only
+(config, CLI and API are unchanged). Setup asks "How do you meet customers?"
+and creates an Intro call or an Estimate visit. Admin nav: Today, Appointments,
+Services, Calendars & email (`/admin/connect`), Settings (sub-nav: Business,
+Days off, Crews, Brand & embed, Integrations at `/admin/integrations`,
+Password). Close this day on the schedule (`POST /admin/day/close`). Owner
+words: appointment, customer, service, schedule; URLs, CLI, config keys and
+the API keep their names.
 
 ## Commands
 ```bash

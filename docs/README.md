@@ -8,10 +8,10 @@ For owners:
 
 | Guide | What is in it |
 |---|---|
-| [install.md](install.md) | Install (download or Docker), first-run setup, event types, service area, calendars, mail, putting it on the internet, backup and restore, updating; then the same by files and commands |
-| [admin.md](admin.md) | The web admin: setup, signing in, passwords, sessions, what each page does |
+| [install.md](install.md) | Install (download or Docker), first-run setup, services, service area, calendars, email, putting it on the internet, backup and restore, updating; then the same by files and commands |
+| [admin.md](admin.md) | The web admin: setup and business mode, signing in, passwords, sessions, what each page does |
 | [DESKTOP.md](DESKTOP.md) | The desktop app: local workspace, remote server profiles, and security model |
-| [service-business.md](service-business.md) | Visits, arrival windows, service areas, travel time and the day sheet |
+| [service-business.md](service-business.md) | Going to your customers: visits, arrival windows, service areas, travel time and the schedule |
 | [google-calendar.md](google-calendar.md) | Creating your own Google sign-in key and connecting your calendar |
 | [caldav.md](caldav.md) | Connecting Apple iCloud, Fastmail, Nextcloud and other CalDAV calendars |
 | [config.md](config.md) | Every setting in `config.toml` and `types/<slug>.toml`, environment variables and secrets |
