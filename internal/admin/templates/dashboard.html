@@ -16,14 +16,14 @@
 {{if .MailOff}}
 <div class="notice notice--attention" role="status">
   {{iconSm "circle-alert"}}
-  <span>Mail is off. Customers can still book, but neither you nor they get an email about it. <a href="/admin/mail">Set up mail</a>.</span>
+  <span>Email is off. Customers can still book, but neither you nor they get an email about it. <a href="/admin/mail">Set up email</a>.</span>
 </div>
 {{end}}
 
 {{if .MailWarning}}
 <div class="notice notice--attention" role="status">
   {{iconSm "circle-alert"}}
-  <span>{{.MailWarning}} <a href="/admin/mail">Review Mail settings</a>.</span>
+  <span>{{.MailWarning}} <a href="/admin/mail">Review email settings</a>.</span>
 </div>
 {{end}}
 

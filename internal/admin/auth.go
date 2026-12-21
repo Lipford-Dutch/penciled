@@ -195,7 +195,7 @@ type checkItem struct {
 // do without, is done; just after setup it always shows.
 func setupChecklist(cfg *config.Config, calendarOK, booked, justSetUp bool) []checkItem {
 	items := []checkItem{
-		{cfg.Mail != nil, "Turn on mail", "So you and your customers hear about each booking.", "/admin/mail", "Set up mail"},
+		{cfg.Mail != nil, "Turn on email", "So you and your customers hear about each appointment.", "/admin/mail", "Set up email"},
 		{calendarOK, "Connect a calendar (optional)", "So nobody can book a time you are already busy.", "/admin/calendars", "Connect a calendar"},
 		{!isLoopbackBaseURL(cfg.Server.BaseURL), "Set your public address", "So links in mail open on your customers' phones.", "/admin/business#base_url", "Set the address"},
 		{booked, "Make a test appointment", "Book yourself once, then cancel it, to see what customers see.", cfg.Server.BaseURL, "Open your booking page"},
