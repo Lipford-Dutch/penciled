@@ -60,7 +60,7 @@ func cmdMail(gf globalFlags, args []string, stdout, stderr io.Writer) int {
 		return exitError
 	}
 	defer st.Close()
-	inst, _, err := reconcileOutbound(ctx, dir, st, time.Now().UTC())
+	inst, err := st.InstanceState(ctx)
 	if err != nil {
 		fmt.Fprintf(stderr, "penciled: mail test: %v\n", err)
 		return exitError

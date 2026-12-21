@@ -6,7 +6,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"net/url"
 	"strings"
 	"time"
 )
@@ -21,34 +20,6 @@ type InstanceState struct {
 	OutboundPausedAt     time.Time
 	CreatedAt            time.Time
 	UpdatedAt            time.Time
-}
-
-// NormalizeOrigin canonicalizes an http(s) origin for comparison: lowercase
-// scheme and host, strip default port (:80 for http, :443 for https), and drop
-// any trailing slash. Returns "" for empty input.
-func NormalizeOrigin(raw string) string {
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return ""
-	}
-	u, err := url.Parse(raw)
-	if err != nil || u.Scheme == "" || u.Host == "" {
-		return strings.TrimRight(strings.ToLower(raw), "/")
-	}
-	scheme := strings.ToLower(u.Scheme)
-	host := strings.ToLower(u.Hostname())
-	port := u.Port()
-	if (scheme == "http" && port == "80") || (scheme == "https" && port == "443") {
-		port = ""
-	}
-	if strings.Contains(host, ":") {
-		// IPv6 literal.
-		host = "[" + host + "]"
-	}
-	if port != "" {
-		return scheme + "://" + host + ":" + port
-	}
-	return scheme + "://" + host
 }
 
 // newUUIDv4 generates a random RFC 4122 version 4 UUID string using crypto/rand.
@@ -152,8 +123,11 @@ func (s *Store) IsOutboundPaused(ctx context.Context) (bool, error) {
 }
 
 // ReconcileOrigin compares currentOrigin against the persisted last_origin.
-//   - If last_origin is empty and currentOrigin is non-empty, last_origin is
-//     recorded and outbound remains unpaused (first run or migration).
+// Only `penciled serve` (and the admin it serves) calls it.
+//   - A loopback or localhost origin (the built-in default, the desktop app)
+//     is never a home: it is not recorded and never pauses anything.
+//   - If last_origin is empty or local and currentOrigin is a real origin,
+//     last_origin is recorded and outbound remains unpaused (first setup).
 //   - If last_origin is non-empty, currentOrigin is non-empty, and they differ,
 //     outbound delivery is automatically paused (preserving last_origin until
 //     ResumeOutbound is called). newlyPaused is true when this call transitioned
@@ -169,12 +143,12 @@ func (s *Store) ReconcileOrigin(ctx context.Context, currentOrigin string, now t
 		if err != nil {
 			return err
 		}
-		if norm == "" {
+		if norm == "" || IsLocalOrigin(norm) {
 			state = st
 			return nil
 		}
 		persisted := NormalizeOrigin(st.LastOrigin)
-		if persisted == "" {
+		if persisted == "" || IsLocalOrigin(persisted) {
 			_, err := tx.q.ExecContext(ctx, `UPDATE instance_state SET last_origin = ?, updated_at = ? WHERE id = 1`,
 				norm, formatTime(now))
 			if err != nil {
@@ -247,7 +221,7 @@ func (s *Store) PauseOutbound(ctx context.Context, reason string, now time.Time)
 
 // ResumeOutbound clears the outbound pause flag and updates last_origin to
 // currentOrigin (when non-empty) so subsequent restarts on this origin stay
-// unpaused.
+// unpaused. A local origin is stored as "" (no home yet).
 func (s *Store) ResumeOutbound(ctx context.Context, currentOrigin string, now time.Time) (InstanceState, error) {
 	norm := NormalizeOrigin(currentOrigin)
 	if now.IsZero() {
@@ -262,6 +236,9 @@ func (s *Store) ResumeOutbound(ctx context.Context, currentOrigin string, now ti
 		lastOrigin := st.LastOrigin
 		if norm != "" {
 			lastOrigin = norm
+		}
+		if IsLocalOrigin(lastOrigin) {
+			lastOrigin = ""
 		}
 		ts := formatTime(now)
 		_, err = tx.q.ExecContext(ctx, `UPDATE instance_state

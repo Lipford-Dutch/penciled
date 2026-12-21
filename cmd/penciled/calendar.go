@@ -66,10 +66,6 @@ func cmdSync(gf globalFlags, args []string, stdout, stderr io.Writer) int {
 		return exitError
 	}
 	defer st.Close()
-	if _, _, err := reconcileOutbound(ctx, dir, st, now); err != nil {
-		fmt.Fprintf(stderr, "penciled: sync: %v\n", err)
-		return exitError
-	}
 	s := &calendar.Syncer{DataDir: dir, Store: st, Endpoints: googleEndpoints, CalDAV: caldavHTTP, Now: func() time.Time { return now }}
 	syncErr := s.SyncOnce(ctx)
 	if _, err := reportCalendars(ctx, cfg, st, now, stdout); err != nil {

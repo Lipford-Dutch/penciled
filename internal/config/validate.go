@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/mail"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -92,7 +93,11 @@ func loadConfigFile(path, rel string) (*Config, []FieldError) {
 	if err != nil {
 		return nil, []FieldError{{File: rel, Key: "file", Msg: err.Error()}}
 	}
-	return parseConfigBytes(data, rel)
+	cfg, errs := parseConfigBytes(data, rel)
+	if cfg != nil {
+		cfg.Server.applyListenAddr(filepath.Dir(path))
+	}
+	return cfg, errs
 }
 
 func parseConfigBytes(data []byte, rel string) (*Config, []FieldError) {

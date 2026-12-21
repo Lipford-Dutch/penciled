@@ -6,7 +6,9 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
+	"sync"
 )
 
 // DefaultAddr is the listen address when [server] addr is not set.
@@ -208,4 +210,40 @@ func checkBaseURL(u string) string {
 		return `must be an origin without a path, like "https://book.example.com"`
 	}
 	return ""
+}
+
+// listenAddrs maps a data folder to the address `penciled serve` is
+// listening on for it, so that a base_url derived from the listen address
+// follows --addr and not just [server] addr.
+var listenAddrs sync.Map
+
+func listenKey(dir string) string {
+	if abs, err := filepath.Abs(dir); err == nil {
+		return abs
+	}
+	return filepath.Clean(dir)
+}
+
+// SetListenAddr records that this process serves dir on addr (host:port).
+// While set, a config with no base_url (in the file or PENCILED_BASE_URL)
+// derives its public address from addr. The returned func removes it.
+func SetListenAddr(dir, addr string) (undo func()) {
+	key := listenKey(dir)
+	listenAddrs.Store(key, addr)
+	return func() { listenAddrs.CompareAndDelete(key, addr) }
+}
+
+// applyListenAddr re-derives BaseURL from the address serve listens on, when
+// BaseURL was derived in the first place.
+func (s *Server) applyListenAddr(dir string) {
+	if s.derivedBase == "" || s.BaseURL != s.derivedBase {
+		return
+	}
+	v, ok := listenAddrs.Load(listenKey(dir))
+	if !ok {
+		return
+	}
+	if base := defaultBaseURLFor(v.(string)); base != "" {
+		s.derivedBase, s.BaseURL = base, base
+	}
 }
