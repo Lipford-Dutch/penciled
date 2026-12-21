@@ -80,6 +80,19 @@ func (s *Store) DeleteWebhook(ctx context.Context, id int64) error {
 
 // EnqueueBooking snapshots only fields intended for receivers in the booking transaction.
 func (tx *Tx) EnqueueBooking(ctx context.Context, kind string, b Booking) error {
+	return tx.enqueue(ctx, kind, b.UpdatedAt, bookingData(kind, b), enqueueOpts{})
+}
+
+// EnqueueBookingHeld is EnqueueBooking for a job-status event: it is not
+// sent before until, and is skipped at send time unless the booking is still
+// confirmed, still starts at b.Start and still carries the status.
+func (tx *Tx) EnqueueBookingHeld(ctx context.Context, kind string, b Booking, until time.Time) error {
+	return tx.enqueue(ctx, kind, b.UpdatedAt, bookingData(kind, b), enqueueOpts{
+		notBefore: until.Unix(), bookingID: b.ID, bookingStart: formatTime(b.Start),
+	})
+}
+
+func bookingData(kind string, b Booking) map[string]any {
 	data := map[string]any{
 		"booking_id":       b.ID,
 		"event_type":       b.EventType,
@@ -101,29 +114,41 @@ func (tx *Tx) EnqueueBooking(ctx context.Context, kind string, b Booking) error 
 	if kind == "booking.completed" && !b.CompletedAt.IsZero() {
 		data["completed_at"] = b.CompletedAt.UTC()
 	}
-	return tx.enqueue(ctx, kind, b.UpdatedAt, data, 0)
+	return data
 }
 
 func (s *Store) QueueSyncFailure(ctx context.Context, now time.Time) error {
 	return s.WithTx(ctx, func(tx *Tx) error {
-		return tx.enqueue(ctx, "calendar.sync_failed", now, map[string]any{"status": "failed"}, 0)
+		return tx.enqueue(ctx, "calendar.sync_failed", now, map[string]any{"status": "failed"}, enqueueOpts{})
 	})
 }
 
 func (s *Store) QueueWebhookTest(ctx context.Context, id int64, now time.Time) error {
-	return s.WithTx(ctx, func(tx *Tx) error { return tx.enqueue(ctx, "webhook.test", now, map[string]any{}, id) })
+	return s.WithTx(ctx, func(tx *Tx) error {
+		return tx.enqueue(ctx, "webhook.test", now, map[string]any{}, enqueueOpts{target: id})
+	})
+}
+
+// enqueueOpts are the optional parts of a webhook event: one subscriber
+// only (target), a time before which it is not sent (Unix seconds), and the
+// booking and start a held status event is checked against.
+type enqueueOpts struct {
+	target, notBefore, bookingID int64
+	bookingStart                 string
 }
 
 // One ID and identical bytes across subscribers, with independent retry state.
-func (tx *Tx) enqueue(ctx context.Context, kind string, now time.Time, data map[string]any, target int64) error {
+func (tx *Tx) enqueue(ctx context.Context, kind string, now time.Time, data map[string]any, o enqueueOpts) error {
+	target := o.target
 	id := "msg_" + rand.Text()
 	body, err := json.Marshal(map[string]any{"id": id, "type": kind, "timestamp": now.UTC(), "data": data})
 	if err != nil {
 		return err
 	}
-	result, err := tx.q.ExecContext(ctx, `INSERT INTO webhook_deliveries(event_id,webhook_id,event_type,payload)
- SELECT ?,id,?,? FROM webhooks WHERE enabled AND
- ((?=0 AND instr(','||events||',', ','||?||',')>0) OR id=?)`, id, kind, string(body), target, kind, target)
+	result, err := tx.q.ExecContext(ctx, `INSERT INTO webhook_deliveries(event_id,webhook_id,event_type,payload,next_attempt_at,booking_id,booking_start)
+ SELECT ?,id,?,?,?,?,? FROM webhooks WHERE enabled AND
+ ((?=0 AND instr(','||events||',', ','||?||',')>0) OR id=?)`,
+		id, kind, string(body), o.notBefore, o.bookingID, o.bookingStart, target, kind, target)
 	if err != nil {
 		return err
 	}
@@ -144,6 +169,9 @@ type WebhookJob struct {
 func (s *Store) ClaimWebhook(ctx context.Context, now time.Time) (WebhookJob, error) {
 	var j WebhookJob
 	err := s.WithTx(ctx, func(tx *Tx) error {
+		if err := skipStaleStatusWebhooks(ctx, tx, now); err != nil {
+			return err
+		}
 		err := tx.q.QueryRowContext(ctx, `SELECT d.id,d.event_id,w.url,w.secret,d.payload,d.attempts
  FROM webhook_deliveries d JOIN webhooks w ON w.id=d.webhook_id
  WHERE w.enabled AND d.status='pending' AND d.next_attempt_at<=?

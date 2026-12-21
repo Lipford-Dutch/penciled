@@ -24,6 +24,7 @@ const (
 	MailStatusFailed  = "failed"
 	MailStatusOff     = "off"
 	MailStatusPending = "pending"
+	MailStatusSkipped = "skipped"
 )
 
 // MailOutboxJob is one durable async mail delivery job in mail_outbox.
@@ -35,11 +36,14 @@ type MailOutboxJob struct {
 	OldEnd    time.Time
 	Note      string
 	Status    string
-	Attempts  int
-	NextTryAt time.Time
-	LastError string
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	// BookingStart is the booking start a job-status mail was queued for;
+	// zero for other kinds. A start that no longer matches skips the mail.
+	BookingStart time.Time
+	Attempts     int
+	NextTryAt    time.Time
+	LastError    string
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
 }
 
 // MailLog is one row of the mail_log table.
@@ -191,7 +195,10 @@ func (s *Store) VisitorMail(ctx context.Context, bookingID int64) (string, error
 
 // EnqueueMail inserts a pending mail delivery job inside tx.
 func (tx *Tx) EnqueueMail(ctx context.Context, job MailOutboxJob) (int64, error) {
-	oldStart, oldEnd := "", ""
+	oldStart, oldEnd, bookingStart := "", "", ""
+	if !job.BookingStart.IsZero() {
+		bookingStart = formatTime(job.BookingStart)
+	}
 	if !job.OldStart.IsZero() {
 		oldStart = formatTime(job.OldStart)
 	}
@@ -207,9 +214,9 @@ func (tx *Tx) EnqueueMail(ctx context.Context, job MailOutboxJob) (int64, error)
 		nextTry = now
 	}
 	res, err := tx.q.ExecContext(ctx, `INSERT INTO mail_outbox
-		(booking_id, kind, old_start, old_end, note, status, attempts, next_try_at, last_error, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, 0, ?, '', ?, ?)`,
-		job.BookingID, job.Kind, oldStart, oldEnd, job.Note, MailStatusPending, formatTime(nextTry), formatTime(now), formatTime(now))
+		(booking_id, kind, old_start, old_end, note, booking_start, status, attempts, next_try_at, last_error, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, '', ?, ?)`,
+		job.BookingID, job.Kind, oldStart, oldEnd, job.Note, bookingStart, MailStatusPending, formatTime(nextTry), formatTime(now), formatTime(now))
 	if err != nil {
 		return 0, err
 	}
@@ -221,7 +228,7 @@ func (s *Store) DueMailOutbox(ctx context.Context, now time.Time, limit int) ([]
 	if limit <= 0 {
 		limit = 20
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT id, booking_id, kind, old_start, old_end, note, status, attempts, next_try_at, last_error, created_at, updated_at
+	rows, err := s.db.QueryContext(ctx, `SELECT id, booking_id, kind, old_start, old_end, note, booking_start, status, attempts, next_try_at, last_error, created_at, updated_at
 		FROM mail_outbox WHERE status = ? AND next_try_at <= ? ORDER BY id LIMIT ?`,
 		MailStatusPending, formatTime(now), limit)
 	if err != nil {
@@ -231,8 +238,8 @@ func (s *Store) DueMailOutbox(ctx context.Context, now time.Time, limit int) ([]
 	var out []MailOutboxJob
 	for rows.Next() {
 		var j MailOutboxJob
-		var oldStart, oldEnd, nextTry, created, updated string
-		if err := rows.Scan(&j.ID, &j.BookingID, &j.Kind, &oldStart, &oldEnd, &j.Note, &j.Status, &j.Attempts, &nextTry, &j.LastError, &created, &updated); err != nil {
+		var oldStart, oldEnd, bookingStart, nextTry, created, updated string
+		if err := rows.Scan(&j.ID, &j.BookingID, &j.Kind, &oldStart, &oldEnd, &j.Note, &bookingStart, &j.Status, &j.Attempts, &nextTry, &j.LastError, &created, &updated); err != nil {
 			return nil, err
 		}
 		if oldStart != "" {
@@ -242,6 +249,11 @@ func (s *Store) DueMailOutbox(ctx context.Context, now time.Time, limit int) ([]
 		}
 		if oldEnd != "" {
 			if j.OldEnd, err = parseTime(oldEnd); err != nil {
+				return nil, err
+			}
+		}
+		if bookingStart != "" {
+			if j.BookingStart, err = parseTime(bookingStart); err != nil {
 				return nil, err
 			}
 		}

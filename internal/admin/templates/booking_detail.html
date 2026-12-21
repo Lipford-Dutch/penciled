@@ -74,14 +74,22 @@
 </section>
 {{end}}
 
-{{if .IsConfirmed}}
+{{if .ShowStatus}}
 <section class="admin-card">
   <h2>Job status</h2>
-  <p class="hint">Let the customer know when you head out or mark the job complete.{{if .MailOn}} Sends a short email to {{.Booking.Email}}{{if .OutboundPaused}} once outbound delivery resumes{{end}}.{{else}} Mail is off, so status is recorded here only.{{end}}</p>
+  <p class="hint">Let the customer know when you head out, or that the work is done.{{if .MailOn}} Sends a short email to {{.Booking.Email}} 2 minutes later, so you can undo a mistake{{if .OutboundPaused}}; it waits while outbound delivery is paused{{end}}.{{else}} Mail is off, so status is recorded here only.{{end}} "On the way" is offered on the day of the appointment, "Done" once it has started.</p>
   <div class="form-stack">
     {{if .OnTheWayAt}}
-    <div><span class="status status--confirmed">{{iconSm "circle-check"}} On the way sent · {{.OnTheWayAt}}{{if .OnTheWayNote}} — {{.OnTheWayNote}}{{end}}</span></div>
-    {{else}}
+    <div class="actions"><span class="status status--confirmed">{{iconSm "circle-check"}} On the way · {{.OnTheWayAt}}{{if .OnTheWayNote}} — {{.OnTheWayNote}}{{end}}</span>
+    {{if .OnTheWayHeld}}
+    <form class="inline-form" method="post" action="/admin/bookings/{{.Booking.ID}}/on-the-way/undo">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <span class="hint">Sending in a moment —</span>
+      <button class="button button--small button--quiet" type="submit" aria-label="Undo On the way">Undo</button>
+    </form>
+    {{end}}
+    </div>
+    {{else if .CanOnTheWay}}
     <form class="form-stack" method="post" action="/admin/bookings/{{.Booking.ID}}/on-the-way">
       <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
       <div class="field">
@@ -95,8 +103,16 @@
     {{end}}
 
     {{if .CompletedAt}}
-    <div><span class="status status--confirmed">{{iconSm "circle-check"}} Done · {{.CompletedAt}}</span></div>
-    {{else}}
+    <div class="actions"><span class="status status--confirmed">{{iconSm "circle-check"}} Done · {{.CompletedAt}}</span>
+    {{if .DoneHeld}}
+    <form class="inline-form" method="post" action="/admin/bookings/{{.Booking.ID}}/done/undo">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <span class="hint">Sending in a moment —</span>
+      <button class="button button--small button--quiet" type="submit" aria-label="Undo Done">Undo</button>
+    </form>
+    {{end}}
+    </div>
+    {{else if .CanDone}}
     <form class="inline-form" method="post" action="/admin/bookings/{{.Booking.ID}}/done">
       <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
       <button class="button button--small button--primary" type="submit">Mark &ldquo;Done&rdquo;</button>

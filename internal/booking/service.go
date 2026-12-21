@@ -95,15 +95,9 @@ type TxNotifier interface {
 
 // StatusTxNotifier is an optional interface a Notifier may implement to
 // enqueue a job-status email ("on_the_way" or "completed") inside the SQLite
-// transaction.
+// transaction. The email is held for StatusHold so the owner can undo it.
 type StatusTxNotifier interface {
 	OnStatusTx(ctx context.Context, tx *store.Tx, kind string, b Booking, note string) error
-}
-
-// StatusNotifier is an optional interface a Notifier may implement to deliver
-// a job-status email synchronously when AsyncNotify is false.
-type StatusNotifier interface {
-	StatusSent(ctx context.Context, kind string, b Booking, note string) error
 }
 
 // Service runs the booking lifecycle for one data folder. Event types are

@@ -208,6 +208,9 @@ func (s *Service) Cancel(ctx context.Context, ref Ref, now time.Time) (Booking, 
 		if ref.Token != "" && !b.End.After(now.UTC()) {
 			return ErrBookingEnded
 		}
+		if ref.Token != "" && !b.CompletedAt.IsZero() {
+			return ErrBookingDone
+		}
 		b.Status, b.UpdatedAt, b.ChangedBy = StatusCancelled, now.UTC(), ref.changedBy()
 		if err := tx.Update(ctx, b); err != nil {
 			return err
@@ -285,6 +288,9 @@ func (s *Service) RescheduleWithLimit(ctx context.Context, ref Ref, newStart, no
 		if ref.Token != "" && !old.End.After(now.UTC()) {
 			return ErrBookingEnded
 		}
+		if ref.Token != "" && !old.CompletedAt.IsZero() {
+			return ErrBookingDone
+		}
 		if maxReschedules > 0 && old.RescheduleCount >= maxReschedules {
 			return ErrTooManyReschedules
 		}
@@ -306,6 +312,11 @@ func (s *Service) RescheduleWithLimit(ctx context.Context, ref Ref, newStart, no
 		}
 		if !ok {
 			return ErrSlotTaken
+		}
+		if !sl.Start.Equal(old.Start) {
+			// A new start is a new visit: "On the way" and "Done" start over,
+			// and any held status mail or webhook is skipped at send time.
+			moved.OnTheWaySent, moved.OnTheWayNote, moved.CompletedAt = time.Time{}, "", time.Time{}
 		}
 		moved.Start, moved.End, moved.UpdatedAt = sl.Start, sl.End, now.UTC()
 		moved.ChangedBy = ref.changedBy()
