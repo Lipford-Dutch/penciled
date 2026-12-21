@@ -77,7 +77,7 @@
 {{if and .ShowStatus .ShowVisits}}
 <section class="admin-card">
   <h2>Visit status</h2>
-  <p class="hint">Let the customer know when you head out, or that the work is done.{{if .MailOn}} Sends a short email to {{.Booking.Email}} 2 minutes later, so you can undo a mistake{{if .OutboundPaused}}; it waits while outbound delivery is paused{{end}}.{{else}} Mail is off, so status is recorded here only.{{end}} "On the way" is offered on the day of the appointment, "Done" once it has started.</p>
+  <p class="hint">Let the customer know when you head out, or that the work is done.{{if .MailOn}} Sends a short email to {{.Booking.Email}} 2 minutes later, so you can undo a mistake{{if .OutboundPaused}}; it waits while outbound delivery is paused{{end}}.{{else}} Email is off, so status is recorded here only.{{end}} "On the way" is offered on the day of the appointment, "Done" once it has started.</p>
   <div class="form-stack">
     {{if .OnTheWayAt}}
     <div class="actions"><span class="status status--confirmed">{{iconSm "circle-check"}} On the way · {{.OnTheWayAt}}{{if .OnTheWayNote}} — {{.OnTheWayNote}}{{end}}</span>
@@ -129,7 +129,7 @@
 {{else if .ShowCancel}}
 <section class="cancel-confirm" id="cancel" aria-labelledby="cancel-heading">
   <h2 id="cancel-heading">Cancel this appointment</h2>
-  <p>You are cancelling {{.EventName}} for {{.Booking.Name}} on {{.DateLabel}} ({{.WhenLabel}}). This releases the time.{{if .MailOn}} {{.Booking.Email}} gets an email.{{else}} Mail is off, so tell the customer yourself.{{end}}{{if .HasCalEvent}} The calendar event is removed.{{end}}</p>
+  <p>You are cancelling {{.EventName}} for {{.Booking.Name}} on {{.DateLabel}} ({{.WhenLabel}}). This releases the time.{{if .MailOn}} {{.Booking.Email}} gets an email.{{else}} Email is off, so tell the customer yourself.{{end}}{{if .HasCalEvent}} The calendar event is removed.{{end}}</p>
   <div class="cancel-confirm__actions">
     <form method="post" action="/admin/bookings/{{.Booking.ID}}/cancel">
       <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
