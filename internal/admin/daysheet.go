@@ -38,23 +38,23 @@ type daySheetData struct {
 }
 
 type dayItem struct {
-	ID           int64
-	IsTravel     bool
-	TravelText   string
-	When         string
-	Name         string
-	EventName    string
-	CrewName     string
-	Email        string
-	Phone        string
-	PhoneURI     template.URL
-	Address      string
-	MapsURL      template.URL
-	Note         string
-	Answers      []booking.Answer
-	OnTheWayAt   string
-	OnTheWayNote string
-	CompletedAt  string
+	ID         int64
+	IsTravel   bool
+	TravelText string
+	When       string
+	Name       string
+	EventName  string
+	CrewName   string
+	Email      string
+	Phone      string
+	PhoneURI   template.URL
+	Address    string
+	MapsURL    template.URL
+	Note       string
+	Answers    []booking.Answer
+	CSRFToken  string // for the item's status forms
+	ReturnTo   string // the schedule, for the status forms
+	jobStatusView
 }
 
 func (h *Handler) handleDaySheetGet(w http.ResponseWriter, r *http.Request) {
@@ -105,12 +105,7 @@ func (h *Handler) handleDaySheetGet(w http.ResponseWriter, r *http.Request) {
 		MultiCrew:  cfg.MultiCrew(),
 		CrewFilter: crewFilter,
 	}
-	switch r.URL.Query().Get("flash") {
-	case "on_the_way":
-		d.Flash = `"On the way" status recorded.`
-	case "done":
-		d.Flash = `Booking marked "Done".`
-	}
+	d.Flash = statusFlash(r.URL.Query().Get("flash"))
 
 	if cfg.MultiCrew() {
 		d.CrewLinks = append(d.CrewLinks, crewFilterLink{
@@ -135,21 +130,21 @@ func (h *Handler) handleDaySheetGet(w http.ResponseWriter, r *http.Request) {
 				when = config.FormatClock(st, tf)
 			}
 			items = append(items, dayItem{
-				ID:           j.ID,
-				When:         when,
-				Name:         j.Name,
-				EventName:    j.EventName,
-				CrewName:     crewNameFor(cfg, j.CrewSlug),
-				Email:        j.Email,
-				Phone:        j.Phone,
-				PhoneURI:     telLink(j.Phone),
-				Address:      j.Address(),
-				MapsURL:      mapsLink(r, j.Address()),
-				Note:         j.Note,
-				Answers:      j.Answers,
-				OnTheWayAt:   formatStatusTime(j.OnTheWaySent, sheet.Location, tf),
-				OnTheWayNote: j.OnTheWayNote,
-				CompletedAt:  formatStatusTime(j.CompletedAt, sheet.Location, tf),
+				ID:            j.ID,
+				When:          when,
+				Name:          j.Name,
+				EventName:     j.EventName,
+				CrewName:      crewNameFor(cfg, j.CrewSlug),
+				Email:         j.Email,
+				Phone:         j.Phone,
+				PhoneURI:      telLink(j.Phone),
+				Address:       j.Address(),
+				MapsURL:       mapsLink(r, j.Address()),
+				Note:          j.Note,
+				Answers:       j.Answers,
+				CSRFToken:     d.CSRFToken,
+				ReturnTo:      d.ReturnTo,
+				jobStatusView: h.jobStatus(j.Booking, sheet.Location, tf),
 			})
 		}
 		return items

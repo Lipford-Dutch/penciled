@@ -24,6 +24,13 @@ type newBookingData struct {
 	Form                    url.Values
 	Searched                bool
 	Questions               []newBookingQuestion
+
+	// "Book anyway": the owner's own time, without the public rules.
+	Anyway             bool
+	IsWindow           bool
+	StartTime, EndTime string // "15:04" on Date, in Zone
+	Conflicts          []conflictRow
+	Confirm            string // the times the listed conflicts are for
 }
 
 // newBookingQuestion is one intake question on the owner's booking form.
@@ -75,6 +82,8 @@ func (h *Handler) handleNewBooking(w http.ResponseWriter, r *http.Request) {
 		MultiCrew: cfg.MultiCrew(),
 		CrewSlug:  strings.TrimSpace(r.FormValue("crew_slug")),
 		Date:      r.FormValue("date"), Postal: strings.TrimSpace(r.FormValue("postal_code")), Form: r.PostForm,
+		Anyway:    r.FormValue("anyway") != "",
+		StartTime: strings.TrimSpace(r.FormValue("start_time")), EndTime: strings.TrimSpace(r.FormValue("end_time")),
 	}
 	if d.Date == "" {
 		d.Date = now.In(biz.Location).Format(time.DateOnly)
@@ -86,6 +95,9 @@ func (h *Handler) handleNewBooking(w http.ResponseWriter, r *http.Request) {
 				d.Selected = et
 			}
 		}
+	}
+	if d.Selected != nil {
+		d.IsWindow = d.Selected.Kind == "window"
 	}
 	if d.Selected != nil && cfg.MultiCrew() {
 		d.Crews = cfg.EligibleCrews(d.Selected)
@@ -109,6 +121,10 @@ func (h *Handler) handleNewBooking(w http.ResponseWriter, r *http.Request) {
 		render(http.StatusBadRequest, "Enter the customer's postal code to find visit times.")
 		return
 	}
+	if d.Anyway {
+		h.newBookingAnyway(w, r, &d, biz, now)
+		return
+	}
 	status := http.StatusOK
 	if r.Method == http.MethodPost && r.PostForm.Get("action") != "search" {
 		f := r.PostForm.Get
@@ -129,13 +145,9 @@ func (h *Handler) handleNewBooking(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, fmt.Sprintf("/admin/bookings/%d?flash=created", b.ID), http.StatusSeeOther)
 			return
 		}
-		status, d.Error = http.StatusBadRequest, err.Error()
-		var ve *booking.ValidationError
-		switch {
-		case errors.Is(err, booking.ErrSlotTaken):
-			status, d.Error = http.StatusConflict, "That time is no longer available. Choose another time."
-		case errors.As(err, &ve) && strings.HasPrefix(ve.Field, "answers."):
-			d.Error = questionLabel(d.Selected, strings.TrimPrefix(ve.Field, "answers.")) + ": " + ve.Msg
+		status, d.Error = http.StatusBadRequest, bookErrorText(d.Selected, err)
+		if errors.Is(err, booking.ErrSlotTaken) {
+			status = http.StatusConflict
 		}
 	}
 	d.Key, err = randomToken(24)
@@ -155,6 +167,18 @@ func (h *Handler) handleNewBooking(w http.ResponseWriter, r *http.Request) {
 		d.Slots = append(d.Slots, reschedOption{Value: sl.Start.Format(time.RFC3339), Label: label})
 	}
 	render(status, d.Error)
+}
+
+// bookErrorText is what the owner is told when Book refuses.
+func bookErrorText(et *config.EventType, err error) string {
+	var ve *booking.ValidationError
+	switch {
+	case errors.Is(err, booking.ErrSlotTaken):
+		return "That time is no longer available. Choose another time."
+	case errors.As(err, &ve) && strings.HasPrefix(ve.Field, "answers."):
+		return questionLabel(et, strings.TrimPrefix(ve.Field, "answers.")) + ": " + ve.Msg
+	}
+	return err.Error()
 }
 
 // questionLabel is the label of question id on et, or the id.

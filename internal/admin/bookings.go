@@ -217,24 +217,22 @@ type bookingDetailData struct {
 	ShowCrew      bool
 	MultiCrew     bool
 	EligibleCrews []config.Crew
-	OnTheWayAt    string
-	OnTheWayNote  string
-	CompletedAt   string
-	DateLabel     string
-	WhenLabel     string
-	TimeZone      string
-	IsConfirmed   bool
-	IsPast        bool // confirmed and over: shown, never changed
-	MailOn        bool
-	ShowCancel    bool // the confirmation step, before anything is cancelled
-	PhoneURI      template.URL
-	Address       string
-	MapsURL       template.URL
-	MailLogs      []mailLogRow
-	HasCalEvent   bool
-	CalEvents     []calEventRow
-	OpenSlots     []reschedGroup
-	Reminders     []reminderRow
+	jobStatusView
+	DateLabel   string
+	WhenLabel   string
+	TimeZone    string
+	IsConfirmed bool
+	IsPast      bool // confirmed and over: shown, never changed
+	MailOn      bool
+	ShowCancel  bool // the confirmation step, before anything is cancelled
+	PhoneURI    template.URL
+	Address     string
+	MapsURL     template.URL
+	MailLogs    []mailLogRow
+	HasCalEvent bool
+	CalEvents   []calEventRow
+	OpenSlots   []reschedGroup
+	Reminders   []reminderRow
 }
 
 // reminderRow is one reminder email on the booking page.
@@ -316,9 +314,7 @@ func (h *Handler) renderBookingDetail(w http.ResponseWriter, r *http.Request, id
 		ShowCrew:      cfg.MultiCrew() || b.CrewSlug != "",
 		MultiCrew:     cfg.MultiCrew(),
 		EligibleCrews: cfg.EligibleCrews(et),
-		OnTheWayAt:    formatStatusTime(b.OnTheWaySent, loc, cfg.Business.TimeFormat),
-		OnTheWayNote:  b.OnTheWayNote,
-		CompletedAt:   formatStatusTime(b.CompletedAt, loc, cfg.Business.TimeFormat),
+		jobStatusView: h.jobStatus(b, loc, cfg.Business.TimeFormat),
 		DateLabel:     st.Format("2006-01-02"),
 		WhenLabel:     when,
 		TimeZone:      loc.String(),
@@ -342,10 +338,8 @@ func (h *Handler) renderBookingDetail(w http.ResponseWriter, r *http.Request, id
 			d.Flash = "Booking rescheduled."
 		case "crew":
 			d.Flash = "Crew updated."
-		case "on_the_way":
-			d.Flash = `"On the way" status recorded.`
-		case "done":
-			d.Flash = `Booking marked "Done".`
+		default:
+			d.Flash = statusFlash(r.URL.Query().Get("flash"))
 		}
 	}
 
@@ -480,57 +474,4 @@ func (h *Handler) handleBookingCrewPost(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	http.Redirect(w, r, fmt.Sprintf("/admin/bookings/%d?flash=crew", id), http.StatusSeeOther)
-}
-
-func (h *Handler) handleBookingOnTheWayPost(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || id <= 0 {
-		h.renderAuthError(w, http.StatusNotFound, "Booking not found", "No booking with that ID exists.")
-		return
-	}
-	note := r.PostFormValue("note")
-	_, err = h.svc.SendOnTheWay(r.Context(), id, note, h.now())
-	if err != nil && !errors.Is(err, booking.ErrAlreadySent) {
-		switch {
-		case errors.Is(err, booking.ErrNotFound), errors.Is(err, store.ErrNoBooking):
-			h.renderAuthError(w, http.StatusNotFound, "Booking not found", "No booking with that ID exists.")
-		default:
-			h.renderBookingDetail(w, r, id, http.StatusBadRequest, err.Error())
-		}
-		return
-	}
-	h.redirectStatus(w, r, id, "on_the_way")
-}
-
-func (h *Handler) handleBookingDonePost(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || id <= 0 {
-		h.renderAuthError(w, http.StatusNotFound, "Booking not found", "No booking with that ID exists.")
-		return
-	}
-	_, err = h.svc.MarkDone(r.Context(), id, h.now())
-	if err != nil && !errors.Is(err, booking.ErrAlreadySent) {
-		switch {
-		case errors.Is(err, booking.ErrNotFound), errors.Is(err, store.ErrNoBooking):
-			h.renderAuthError(w, http.StatusNotFound, "Booking not found", "No booking with that ID exists.")
-		default:
-			h.renderBookingDetail(w, r, id, http.StatusBadRequest, err.Error())
-		}
-		return
-	}
-	h.redirectStatus(w, r, id, "done")
-}
-
-func (h *Handler) redirectStatus(w http.ResponseWriter, r *http.Request, id int64, flash string) {
-	if ret := safeNextPath(r.PostFormValue("return_to")); ret != "" {
-		u, err := url.Parse(ret)
-		if err == nil {
-			q := u.Query()
-			q.Set("flash", flash)
-			u.RawQuery = q.Encode()
-			http.Redirect(w, r, u.String(), http.StatusSeeOther)
-			return
-		}
-	}
-	http.Redirect(w, r, fmt.Sprintf("/admin/bookings/%d?flash=%s", id, flash), http.StatusSeeOther)
 }

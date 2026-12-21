@@ -45,7 +45,7 @@
     {{if .IsTravel}}
     <li class="travel">{{iconSm "route"}}<span>{{.TravelText}}</span></li>
     {{else}}
-    <li class="job">
+    <li class="job" id="job-{{.ID}}">
       <div class="job__window">
         <span class="job__check" aria-hidden="true"></span>
         <span>{{.When}}</span>
@@ -63,27 +63,7 @@
           {{range .Answers}}<div><dt>{{.Label}}</dt><dd>{{if eq .Kind "checkbox"}}{{if eq .Value "yes"}}Yes{{else}}No{{end}}{{else}}{{.Value}}{{end}}</dd></div>{{end}}
         </dl>
         {{end}}
-        <div class="actions" style="margin-top: 0.75rem;">
-          {{if .OnTheWayAt}}
-          <span class="status status--confirmed">{{iconSm "circle-check"}} On the way · {{.OnTheWayAt}}{{if .OnTheWayNote}} ({{.OnTheWayNote}}){{end}}</span>
-          {{else}}
-          <form class="inline-form" method="post" action="/admin/bookings/{{.ID}}/on-the-way" style="display:flex;gap:0.4rem;align-items:center;flex-wrap:wrap;">
-            <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-            <input type="hidden" name="return_to" value="{{$.ReturnTo}}">
-            <input class="input" type="text" name="note" maxlength="200" placeholder="ETA note (optional)" aria-label="ETA note for {{.Name}}" style="width:12rem;">
-            <button class="button button--small" type="submit">On the way</button>
-          </form>
-          {{end}}
-          {{if .CompletedAt}}
-          <span class="status status--confirmed">{{iconSm "circle-check"}} Done · {{.CompletedAt}}</span>
-          {{else}}
-          <form class="inline-form" method="post" action="/admin/bookings/{{.ID}}/done">
-            <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-            <input type="hidden" name="return_to" value="{{$.ReturnTo}}">
-            <button class="button button--small button--primary" type="submit">Mark done</button>
-          </form>
-          {{end}}
-        </div>
+        {{template "job-status" .}}
       </div>
     </li>
     {{end}}
@@ -98,7 +78,7 @@
   {{if .IsTravel}}
   <li class="travel">{{iconSm "route"}}<span>{{.TravelText}}</span></li>
   {{else}}
-  <li class="job">
+  <li class="job" id="job-{{.ID}}">
     <div class="job__window">
       <span class="job__check" aria-hidden="true"></span>
       <span>{{.When}}</span>
@@ -116,27 +96,7 @@
         {{range .Answers}}<div><dt>{{.Label}}</dt><dd>{{if eq .Kind "checkbox"}}{{if eq .Value "yes"}}Yes{{else}}No{{end}}{{else}}{{.Value}}{{end}}</dd></div>{{end}}
       </dl>
       {{end}}
-      <div class="actions" style="margin-top: 0.75rem;">
-        {{if .OnTheWayAt}}
-        <span class="status status--confirmed">{{iconSm "circle-check"}} On the way · {{.OnTheWayAt}}{{if .OnTheWayNote}} ({{.OnTheWayNote}}){{end}}</span>
-        {{else}}
-        <form class="inline-form" method="post" action="/admin/bookings/{{.ID}}/on-the-way" style="display:flex;gap:0.4rem;align-items:center;flex-wrap:wrap;">
-          <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-          <input type="hidden" name="return_to" value="{{$.ReturnTo}}">
-          <input class="input" type="text" name="note" maxlength="200" placeholder="ETA note (optional)" aria-label="ETA note for {{.Name}}" style="width:12rem;">
-          <button class="button button--small" type="submit">On the way</button>
-        </form>
-        {{end}}
-        {{if .CompletedAt}}
-        <span class="status status--confirmed">{{iconSm "circle-check"}} Done · {{.CompletedAt}}</span>
-        {{else}}
-        <form class="inline-form" method="post" action="/admin/bookings/{{.ID}}/done">
-          <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-          <input type="hidden" name="return_to" value="{{$.ReturnTo}}">
-          <button class="button button--small button--primary" type="submit">Mark done</button>
-        </form>
-        {{end}}
-      </div>
+      {{template "job-status" .}}
     </div>
   </li>
   {{end}}
@@ -144,4 +104,46 @@
 </ol>
 {{end}}
 <script src="{{asset "print.js"}}" defer></script>
+{{end}}
+
+{{define "job-status"}}
+{{if .ShowStatus}}
+<div class="actions job__status">
+  {{if .OnTheWayAt}}
+  <span class="status status--confirmed">{{iconSm "circle-check"}} On the way · {{.OnTheWayAt}}{{if .OnTheWayNote}} ({{.OnTheWayNote}}){{end}}</span>
+  {{if .OnTheWayHeld}}
+  <form class="inline-form" method="post" action="/admin/bookings/{{.ID}}/on-the-way/undo">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <input type="hidden" name="return_to" value="{{.ReturnTo}}">
+    <span class="hint">Sending in a moment —</span>
+    <button class="button button--small button--quiet" type="submit" aria-label="Undo On the way for {{.Name}}">Undo</button>
+  </form>
+  {{end}}
+  {{else if .CanOnTheWay}}
+  <form class="inline-form status-form" method="post" action="/admin/bookings/{{.ID}}/on-the-way">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <input type="hidden" name="return_to" value="{{.ReturnTo}}">
+    <input class="input status-form__note" type="text" name="note" maxlength="200" placeholder="ETA note (optional)" aria-label="ETA note for {{.Name}}">
+    <button class="button button--small" type="submit">On the way</button>
+  </form>
+  {{end}}
+  {{if .CompletedAt}}
+  <span class="status status--confirmed">{{iconSm "circle-check"}} Done · {{.CompletedAt}}</span>
+  {{if .DoneHeld}}
+  <form class="inline-form" method="post" action="/admin/bookings/{{.ID}}/done/undo">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <input type="hidden" name="return_to" value="{{.ReturnTo}}">
+    <span class="hint">Sending in a moment —</span>
+    <button class="button button--small button--quiet" type="submit" aria-label="Undo Done for {{.Name}}">Undo</button>
+  </form>
+  {{end}}
+  {{else if .CanDone}}
+  <form class="inline-form" method="post" action="/admin/bookings/{{.ID}}/done">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <input type="hidden" name="return_to" value="{{.ReturnTo}}">
+    <button class="button button--small button--primary" type="submit">Mark done</button>
+  </form>
+  {{end}}
+</div>
+{{end}}
 {{end}}
