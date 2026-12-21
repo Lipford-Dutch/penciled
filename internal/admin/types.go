@@ -32,7 +32,7 @@ type typesListData struct {
 }
 
 func (h *Handler) handleTypesList(w http.ResponseWriter, r *http.Request) {
-	d := typesListData{shellData: h.newShell(r, "Event types", "types")}
+	d := typesListData{shellData: h.newShell(r, "Services", "services")}
 	if r.URL.Query().Get("saved") == "1" {
 		d.Flash = "Event type saved."
 	}
@@ -240,7 +240,7 @@ func (h *Handler) handleTypeNewGet(w http.ResponseWriter, r *http.Request) {
 		defTZ = cfg.Business.TimeZone
 	}
 	d := typeFormData{
-		shellData:     h.newShell(r, "New event type", "types"),
+		shellData:     h.newShell(r, "New service", "services"),
 		IsNew:         true,
 		FilePath:      "types/<slug>.toml",
 		ActionURL:     "/admin/event-types",
@@ -282,7 +282,7 @@ func (h *Handler) handleTypeEditGet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	fh, _ := config.EventTypeHash(h.svc.DataDir, slug)
-	d := eventTypeToForm(h.newShell(r, "Edit "+et.Name, "types"), cfg, et, fh)
+	d := eventTypeToForm(h.newShell(r, "Edit "+et.Name, "services"), cfg, et, fh)
 	if r.URL.Query().Get("saved") == "1" {
 		d.Flash = "Event type saved to " + d.FilePath + "."
 	}
@@ -303,7 +303,7 @@ func (h *Handler) saveTypePost(w http.ResponseWriter, r *http.Request, isNew boo
 		h.renderAuthError(w, http.StatusInternalServerError, "Could not load config", err.Error())
 		return
 	}
-	d := parseTypeForm(r, h.newShell(r, "Event type", "types"), cfg, isNew, slug)
+	d := parseTypeForm(r, h.newShell(r, "Service", "services"), cfg, isNew, slug)
 
 	// No-JS "Add another window" button: append an empty row and re-render.
 	if r.FormValue("action") == "add_window" {

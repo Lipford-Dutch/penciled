@@ -5,7 +5,6 @@
     <a class="button button--small" href="/admin/business">Business settings</a>
     <p>Your accent color, logo and the sites that may show your booking pages. Changes write to <span class="mono">config.toml</span>; the logo is kept in the data folder.</p>
   </div>
-  <span class="file-path">{{iconSm "file-text"}}config.toml</span>
 </div>
 
 <form class="form-stack" method="post" action="/admin/brand" enctype="multipart/form-data">
@@ -75,4 +74,5 @@
   {{end}}
   <p class="hint">Paste the code into your site's HTML. The page inside the frame has no header or footer. Prefill details with plain query values, like <span class="mono">&amp;name=Ann&amp;email=ann@example.com</span>; nothing is booked until the visitor confirms.</p>
 </section>
+{{template "storage" "config.toml"}}
 {{end}}

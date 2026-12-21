@@ -199,7 +199,7 @@ func (h *Handler) handleCrewsPost(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) buildCrewsData(r *http.Request, cfg *config.Config, fh string) crewsPageData {
 	d := crewsPageData{
-		shellData: h.newShell(r, "Crews", "settings"),
+		shellData: h.newShell(r, "Crews", "settings/crews"),
 		FileHash:  fh,
 		Sources:   cfg.Calendar.Sources(),
 		NewHours:  emptyHoursRows(),

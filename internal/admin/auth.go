@@ -1,24 +1,16 @@
 package admin
 
 import (
-	"crypto/sha256"
-	"crypto/subtle"
-	"errors"
 	"fmt"
 	"math"
 	"net"
 	"net/http"
 	"net/url"
-	"os"
-	"path/filepath"
 	"strconv"
-	"strings"
-	"time"
 
 	"github.com/Lipford-Dutch/penciled/internal/booking"
 	"github.com/Lipford-Dutch/penciled/internal/calendar"
 	"github.com/Lipford-Dutch/penciled/internal/config"
-	"github.com/Lipford-Dutch/penciled/internal/web"
 )
 
 func (h *Handler) clientKey(r *http.Request) string {
@@ -128,242 +120,17 @@ func (h *Handler) handleSignOut(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/admin/sign-in", http.StatusSeeOther)
 }
 
-type setupData struct {
-	Title        string
-	CSRFToken    string
-	NeedCode     bool
-	SetupCode    string // filled in for the desktop app only (see prefillSetupCode)
-	Error        string
-	BusinessName string
-	TimeZone     string
-	Zones        []string
-	TypeName     string
-	TypeKind     string
-	TypeLength   string
-	NeedsAddress bool
-}
-
-func (h *Handler) handleSetupGet(w http.ResponseWriter, r *http.Request) {
-	secure := h.secureCookies(r)
-	tok, err := ensurePreCSRF(w, r, secure)
-	if err != nil {
-		h.renderAuthError(w, http.StatusInternalServerError, "Something went wrong", "Please try again.")
-		return
-	}
-	d := setupData{
-		Title:        "Set up penciled",
-		CSRFToken:    tok,
-		NeedCode:     true,
-		BusinessName: "My Business",
-		TimeZone:     "America/New_York",
-		TypeName:     "Estimate visit",
-		TypeKind:     "window",
-		TypeLength:   "1h",
-		NeedsAddress: true,
-	}
-	if cfg, err := config.LoadConfig(h.svc.DataDir); err == nil {
-		if cfg.Business.Name != "" {
-			d.BusinessName = cfg.Business.Name
-		}
-		if cfg.Business.TimeZone != "" {
-			d.TimeZone = cfg.Business.TimeZone
-		}
-	}
-	d.SetupCode = h.prefillSetupCode(r)
-	d.Zones = web.ZoneOptions(d.TimeZone)
-	h.render(w, http.StatusOK, "setup.html", d)
-}
-
-func (h *Handler) handleSetupPost(w http.ResponseWriter, r *http.Request) {
-	secure := h.secureCookies(r)
-	if err := r.ParseForm(); err != nil {
-		h.renderBadForm(w, err)
-		return
-	}
-	if !verifyPreCSRF(r, r.FormValue("csrf_token")) {
-		h.renderAuthError(w, http.StatusForbidden, "Form token expired", "Please go back, reload the page and try again.")
-		return
-	}
-	tok, _ := ensurePreCSRF(w, r, secure)
-
-	d := setupData{
-		Title:        "Set up penciled",
-		CSRFToken:    tok,
-		NeedCode:     true,
-		BusinessName: strings.TrimSpace(r.FormValue("business_name")),
-		TimeZone:     strings.TrimSpace(r.FormValue("time_zone")),
-		TypeName:     strings.TrimSpace(r.FormValue("type_name")),
-		TypeKind:     strings.TrimSpace(r.FormValue("type_kind")),
-		TypeLength:   strings.TrimSpace(r.FormValue("type_length")),
-		NeedsAddress: r.FormValue("needs_address") == "1",
-	}
-	if d.TypeKind == "" {
-		d.TypeKind = "window"
-	}
-	if d.TypeLength == "" {
-		d.TypeLength = "1h"
-	}
-	d.Zones = web.ZoneOptions(d.TimeZone)
-
-	fail := func(status int, msg string) {
-		d.Error = msg
-		h.render(w, status, "setup.html", d)
-	}
-
-	h.setupMu.Lock()
-	defer h.setupMu.Unlock()
-
-	if HasPassword(h.svc.DataDir) {
-		h.renderAuthError(w, http.StatusNotFound, "Page not found", "That page is not available.")
-		return
-	}
-
-	now := h.now()
-	allowed, retryAfter, refund := h.limiter.Reserve(h.clientKey(r), now)
-	if !allowed {
-		secs := int(math.Ceil(retryAfter.Seconds()))
-		if secs < 1 {
-			secs = 1
-		}
-		w.Header().Set("Retry-After", strconv.Itoa(secs))
-		fail(http.StatusTooManyRequests, fmt.Sprintf("Too many attempts. Wait %d seconds and try again.", secs))
-		return
-	}
-
-	// Setup always needs the code: the owner's, or the one in the server log.
-	{
-		gotSum := sha256.Sum256([]byte(strings.TrimSpace(r.FormValue("setup_code"))))
-		wantSum := sha256.Sum256([]byte(h.setupCode()))
-		if subtle.ConstantTimeCompare(gotSum[:], wantSum[:]) != 1 {
-			fail(http.StatusForbidden, "The setup code does not match. It is in the log penciled wrote when it started, on the line that mentions /admin/setup.")
-			return
-		}
-	}
-	refund()
-
-	pw := r.FormValue("password")
-	pwConfirm := r.FormValue("password_confirm")
-	if err := ValidatePassword(pw); err != nil {
-		fail(http.StatusBadRequest, err.Error()+".")
-		return
-	}
-	if pw != pwConfirm {
-		fail(http.StatusBadRequest, "The two passwords do not match.")
-		return
-	}
-
-	// Build and validate config and first event type BEFORE writing anything.
-	// Refuse to silently overwrite an existing corrupt config.toml.
-	cfgPath := filepath.Join(h.svc.DataDir, "config.toml")
-	cfg, err := config.LoadConfig(h.svc.DataDir)
-	if err != nil {
-		if _, statErr := os.Stat(cfgPath); statErr == nil || !errors.Is(statErr, os.ErrNotExist) {
-			fail(http.StatusInternalServerError, "Existing config.toml could not be parsed ("+err.Error()+"). Fix or remove config.toml before completing setup.")
-			return
-		}
-		cfg = &config.Config{}
-	}
-	cfg.Business.Name = d.BusinessName
-	cfg.Business.TimeZone = d.TimeZone
-	if cfg.Business.TimeFormat == "" {
-		cfg.Business.TimeFormat = config.TimeFormat12h
-	}
-	if err := config.ValidateConfig(h.svc.DataDir, cfg); err != nil {
-		fail(http.StatusBadRequest, err.Error())
-		return
-	}
-
-	var firstET *config.EventType
-	var existingHash string
-	if d.TypeName != "" {
-		dur, msg := config.ParseDurationMinutes(d.TypeLength, true)
-		if msg != "" {
-			fail(http.StatusBadRequest, "First event type length: enter a whole number of minutes or hours, like 30m, 1h or 1h30m.")
-			return
-		}
-		// The same bounded, never-reserved slug the event types page makes.
-		slug := config.UniqueSlug(h.svc.DataDir, d.TypeName)
-		existingHash, _ = config.EventTypeHash(h.svc.DataDir, slug)
-		firstET = &config.EventType{
-			Slug:          slug,
-			Name:          d.TypeName,
-			Kind:          d.TypeKind,
-			Length:        dur,
-			MinimumNotice: 24 * time.Hour,
-			HowFarAhead:   21,
-			Enabled:       true,
-			NeedsAddress:  d.NeedsAddress,
-			Hours:         defaultWeekdayHours(),
-		}
-		if firstET.Kind == "window" {
-			firstET.Windows = []config.Window{
-				{Start: 8 * 60, End: 10 * 60, Capacity: 2},
-				{Start: 13 * 60, End: 15 * 60, Capacity: 2},
-			}
-			if firstET.NeedsAddress {
-				firstET.TravelBuffer = 30 * time.Minute
-			}
-		} else {
-			firstET.Step = dur
-		}
-		if err := config.ValidateEventType(cfg, firstET); err != nil {
-			fail(http.StatusBadRequest, err.Error())
-			return
-		}
-	}
-
-	// Create password hash exclusively first; remove it if a subsequent file write fails.
-	if err := CreatePasswordExclusive(r.Context(), h.svc.DataDir, h.svc.Store, pw); err != nil {
-		if errors.Is(err, ErrPasswordExists) {
-			h.renderAuthError(w, http.StatusNotFound, "Page not found", "That page is not available.")
-			return
-		}
-		h.logf("admin: set password during setup: %v", err)
-		fail(http.StatusInternalServerError, "Could not save the owner password.")
-		return
-	}
-
-	if _, err := config.SaveConfig(h.svc.DataDir, cfg, ""); err != nil {
-		_ = os.Remove(PasswordFilePath(h.svc.DataDir))
-		fail(http.StatusBadRequest, err.Error())
-		return
-	}
-	if firstET != nil {
-		if _, err := config.SaveEventType(h.svc.DataDir, firstET, existingHash); err != nil {
-			_ = os.Remove(PasswordFilePath(h.svc.DataDir))
-			fail(http.StatusBadRequest, err.Error())
-			return
-		}
-	}
-
-	if _, err := h.createSession(r.Context(), w, h.secureCookies(r)); err != nil {
-		h.logf("admin: create session after setup: %v", err)
-		h.renderAuthError(w, http.StatusInternalServerError, "Something went wrong", "Please sign in.")
-		return
-	}
-	http.Redirect(w, r, "/admin?setup=done", http.StatusSeeOther)
-}
-
-func defaultWeekdayHours() [7][]config.TimeRange {
-	var hrs [7][]config.TimeRange
-	r := []config.TimeRange{{Start: 8 * 60, End: 17 * 60}}
-	for _, wd := range []time.Weekday{time.Monday, time.Tuesday, time.Wednesday, time.Thursday, time.Friday} {
-		hrs[wd] = r
-	}
-	return hrs
-}
-
 type passwordPageData struct {
 	shellData
 }
 
 func (h *Handler) handlePasswordGet(w http.ResponseWriter, r *http.Request) {
-	d := passwordPageData{shellData: h.newShell(r, "Change password", "settings")}
+	d := passwordPageData{shellData: h.newShell(r, "Change password", "settings/password")}
 	h.render(w, http.StatusOK, "password.html", d)
 }
 
 func (h *Handler) handlePasswordPost(w http.ResponseWriter, r *http.Request) {
-	d := passwordPageData{shellData: h.newShell(r, "Change password", "settings")}
+	d := passwordPageData{shellData: h.newShell(r, "Change password", "settings/password")}
 	cur := r.FormValue("current_password")
 	next := r.FormValue("new_password")
 	confirm := r.FormValue("confirm_password")

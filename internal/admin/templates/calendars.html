@@ -5,7 +5,6 @@
     <p>Busy time is read from your calendars so penciled never double-books you. Bookings can also be written to a Google or CalDAV calendar.</p>
   </div>
   <div class="actions">
-    <span class="file-path">{{iconSm "file-text"}}config.toml</span>
     <form class="inline-form" method="post" action="/admin/calendars/sync">
       <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
       <button class="button button--small" type="submit">{{iconSm "refresh-cw"}} Sync now</button>
@@ -267,4 +266,5 @@
     </div>
   </form>
 </section>
+{{template "storage" "config.toml"}}
 {{end}}

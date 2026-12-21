@@ -8,7 +8,6 @@
     <p>The public link address will be created from the service name.</p>
     {{end}}
   </div>
-  <span class="file-path">{{iconSm "file-text"}}{{.FilePath}}</span>
 </div>
 
 {{if .StaleConflict}}
@@ -235,4 +234,5 @@
     <a class="button" href="/admin/event-types">Back to event types</a>
   </div>
 </form>
+{{template "storage" .FilePath}}
 {{end}}

@@ -93,7 +93,7 @@ func (h *Handler) handleDaySheetGet(w http.ResponseWriter, r *http.Request) {
 		todayHref = "/admin/day?" + url.Values{"crew": {crewFilter}}.Encode()
 	}
 	d := daySheetData{
-		shellData:  h.newShell(r, "Day sheet "+dateISO, "day"),
+		shellData:  h.newShell(r, "Schedule "+dateISO, "today"),
 		DateISO:    dateISO,
 		DateLabel:  sheet.Date.Format("Monday, January 2, 2006"),
 		Summary:    daySummary(sheet, tf),

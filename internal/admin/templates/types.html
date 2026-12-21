@@ -30,7 +30,6 @@
       <span>Public link: <a class="mono" href="{{.PublicPath}}">{{.PublicPath}}</a></span>
     </div>
     <div class="type-card__foot">
-      <span class="file-path">{{iconSm "file-text"}}{{.FilePath}}</span>
       <div class="actions">
         <a class="button button--small" href="/admin/event-types/{{.Slug}}">Edit</a>
         <form class="inline-form" method="post" action="/admin/event-types/{{.Slug}}/toggle">
@@ -44,4 +43,5 @@
   {{end}}
 </ul>
 {{end}}
+{{template "storage" "types/<slug>.toml"}}
 {{end}}

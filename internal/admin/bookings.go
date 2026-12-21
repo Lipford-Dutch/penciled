@@ -166,7 +166,7 @@ func (h *Handler) handleBookingsList(w http.ResponseWriter, r *http.Request) {
 	}
 
 	d := bookingsListData{
-		shellData:  h.newShell(r, "Bookings", "bookings"),
+		shellData:  h.newShell(r, "Appointments", "appointments"),
 		Tab:        tab,
 		CrewFilter: crewFilter,
 		MultiCrew:  cfg.MultiCrew(),
@@ -307,7 +307,7 @@ func (h *Handler) renderBookingDetail(w http.ResponseWriter, r *http.Request, id
 	}
 
 	d := bookingDetailData{
-		shellData:     h.newShell(r, fmt.Sprintf("Booking #%d", b.ID), "bookings"),
+		shellData:     h.newShell(r, fmt.Sprintf("Appointment #%d", b.ID), "appointments"),
 		Booking:       b,
 		EventName:     eventName,
 		CrewName:      crewNameFor(cfg, b.CrewSlug),

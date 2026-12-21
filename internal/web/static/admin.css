@@ -269,3 +269,78 @@
 .status-form__note {
   width: 12rem;
 }
+
+/* Second-level navigation under Settings and Calendars & email. */
+.admin-subnav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.admin-subnav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  color: var(--ink-muted);
+  font: var(--text-sm);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.admin-subnav a:hover {
+  color: var(--ink);
+}
+
+.admin-subnav a[aria-current="page"] {
+  border-color: var(--brand);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* On narrow screens the top nav wraps onto more lines instead of hiding
+   items in a strip that scrolls sideways with no cue. */
+@media (max-width: 899px) {
+  .admin-nav {
+    flex-wrap: wrap;
+    overflow-x: visible;
+    column-gap: var(--space-4);
+    row-gap: 0;
+  }
+
+  .admin-nav a {
+    flex: none;
+  }
+}
+
+/* "Advanced: where this is stored" disclosures. */
+.storage-note {
+  font: var(--text-sm);
+  color: var(--ink-muted);
+}
+
+.storage-note summary {
+  cursor: pointer;
+}
+
+.storage-note ul {
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-5);
+}
+
+/* The first setup step is a fieldset of radio buttons. */
+fieldset.setup-step {
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-5) 0 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+fieldset.setup-step > legend {
+  float: left;
+  width: 100%;
+  padding: 0;
+}

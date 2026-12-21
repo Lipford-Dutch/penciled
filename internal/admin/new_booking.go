@@ -78,7 +78,7 @@ func (h *Handler) handleNewBooking(w http.ResponseWriter, r *http.Request) {
 	biz := cfg.Business
 	now := h.now()
 	d := newBookingData{
-		shellData: h.newShell(r, "New booking", "bookings"), Zone: biz.TimeZone,
+		shellData: h.newShell(r, "New appointment", "appointments"), Zone: biz.TimeZone,
 		MultiCrew: cfg.MultiCrew(),
 		CrewSlug:  strings.TrimSpace(r.FormValue("crew_slug")),
 		Date:      r.FormValue("date"), Postal: strings.TrimSpace(r.FormValue("postal_code")), Form: r.PostForm,

@@ -64,7 +64,7 @@ func (h *Handler) handleBrandGet(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) brandForm(r *http.Request, cfg *config.Config, hash string) brandFormData {
 	d := brandFormData{
-		shellData: h.newShell(r, "Brand and embed", "settings"),
+		shellData: h.newShell(r, "Brand and embed", "settings/brand"),
 		FileHash:  hash,
 		BaseURL:   cfg.Server.BaseURL,
 	}

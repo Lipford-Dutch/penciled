@@ -51,7 +51,7 @@ func (h *Handler) handleBusinessGet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	fh, _ := config.ConfigHash(h.svc.DataDir)
-	d := configToBusinessForm(h.newShell(r, "Business settings", "settings"), cfg, fh)
+	d := configToBusinessForm(h.newShell(r, "Business settings", "settings/business"), cfg, fh)
 	if r.URL.Query().Get("saved") == "1" {
 		d.Flash = "Business settings saved to config.toml."
 	}
@@ -64,7 +64,7 @@ func (h *Handler) handleBusinessPost(w http.ResponseWriter, r *http.Request) {
 		h.renderAuthError(w, http.StatusInternalServerError, "Could not load config", err.Error())
 		return
 	}
-	d := parseBusinessForm(r, h.newShell(r, "Business settings", "settings"))
+	d := parseBusinessForm(r, h.newShell(r, "Business settings", "settings/business"))
 
 	switch r.FormValue("action") {
 	case "add_zone":

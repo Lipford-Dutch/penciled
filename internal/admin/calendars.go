@@ -131,7 +131,7 @@ func (h *Handler) handleCalendarsGet(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) buildCalendarsData(r *http.Request, cfg *config.Config, hash string) calendarsPageData {
 	d := calendarsPageData{
-		shellData:         h.newShell(r, "Calendars", "calendars"),
+		shellData:         h.newShell(r, "Calendars", "connect/calendars"),
 		FileHash:          hash,
 		GoogleRedirectURL: cfg.Server.BaseURL + "/admin/calendars/google/callback",
 		GoogleConnected:   calendar.Connected(h.svc.DataDir),

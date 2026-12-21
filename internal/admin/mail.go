@@ -37,7 +37,7 @@ func (h *Handler) handleMailGet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	fh, _ := config.ConfigHash(h.svc.DataDir)
-	d := configToMailForm(h.newShell(r, "Mail", "mail"), cfg, fh)
+	d := configToMailForm(h.newShell(r, "Email", "connect/mail"), cfg, fh)
 	if r.URL.Query().Get("saved") == "1" {
 		d.Flash = "Mail settings saved to config.toml."
 	}
@@ -56,7 +56,7 @@ func (h *Handler) handleMailPost(w http.ResponseWriter, r *http.Request) {
 	if r.FormValue("action") == "disable" {
 		next.Mail = nil
 	} else {
-		d := parseMailForm(r, h.newShell(r, "Mail", "mail"), cfg)
+		d := parseMailForm(r, h.newShell(r, "Email", "connect/mail"), cfg)
 		port, err := strconv.Atoi(d.Port)
 		if err != nil {
 			d.Error = "mail.port: must be a number between 1 and 65535"
@@ -103,7 +103,7 @@ func (h *Handler) handleMailPost(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := config.ValidateConfig(h.svc.DataDir, &next); err != nil {
-		d := parseMailForm(r, h.newShell(r, "Mail", "mail"), cfg)
+		d := parseMailForm(r, h.newShell(r, "Email", "connect/mail"), cfg)
 		d.Error = err.Error()
 		h.render(w, http.StatusBadRequest, "mail.html", d)
 		return
@@ -111,7 +111,7 @@ func (h *Handler) handleMailPost(w http.ResponseWriter, r *http.Request) {
 	if fh != "" {
 		if curHash, herr := config.ConfigHash(h.svc.DataDir); herr == nil && curHash != fh {
 			fresh, _ := config.ConfigHash(h.svc.DataDir)
-			d := parseMailForm(r, h.newShell(r, "Mail", "mail"), cfg)
+			d := parseMailForm(r, h.newShell(r, "Email", "connect/mail"), cfg)
 			d.FileHash = fresh
 			d.StaleConflict = true
 			if cur, lerr := config.LoadConfig(h.svc.DataDir); lerr == nil && cur != nil {
@@ -125,7 +125,7 @@ func (h *Handler) handleMailPost(w http.ResponseWriter, r *http.Request) {
 	if r.FormValue("action") != "disable" {
 		if pw := r.FormValue("password"); pw != "" {
 			if _, werr := config.WriteSecret(h.svc.DataDir, "smtp_password", pw); werr != nil {
-				d := parseMailForm(r, h.newShell(r, "Mail", "mail"), cfg)
+				d := parseMailForm(r, h.newShell(r, "Email", "connect/mail"), cfg)
 				d.Error = "Could not save SMTP password."
 				h.render(w, http.StatusInternalServerError, "mail.html", d)
 				return
@@ -136,7 +136,7 @@ func (h *Handler) handleMailPost(w http.ResponseWriter, r *http.Request) {
 	_, err = config.SaveConfig(h.svc.DataDir, &next, fh)
 	if errors.Is(err, config.ErrStale) {
 		fresh, _ := config.ConfigHash(h.svc.DataDir)
-		d := parseMailForm(r, h.newShell(r, "Mail", "mail"), cfg)
+		d := parseMailForm(r, h.newShell(r, "Email", "connect/mail"), cfg)
 		d.FileHash = fresh
 		d.StaleConflict = true
 		if cur, lerr := config.LoadConfig(h.svc.DataDir); lerr == nil && cur != nil {
@@ -147,7 +147,7 @@ func (h *Handler) handleMailPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		d := parseMailForm(r, h.newShell(r, "Mail", "mail"), cfg)
+		d := parseMailForm(r, h.newShell(r, "Email", "connect/mail"), cfg)
 		d.Error = err.Error()
 		h.render(w, http.StatusBadRequest, "mail.html", d)
 		return
@@ -162,7 +162,7 @@ func (h *Handler) handleMailTestPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	fh, _ := config.ConfigHash(h.svc.DataDir)
-	d := configToMailForm(h.newShell(r, "Mail", "mail"), cfg, fh)
+	d := configToMailForm(h.newShell(r, "Email", "connect/mail"), cfg, fh)
 	if cfg.Mail == nil {
 		d.Error = "Save your SMTP settings before sending a test message."
 		h.render(w, http.StatusBadRequest, "mail.html", d)
