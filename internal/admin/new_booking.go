@@ -79,7 +79,7 @@ func (h *Handler) handleNewBooking(w http.ResponseWriter, r *http.Request) {
 	biz := cfg.Business
 	now := h.now()
 	d := newBookingData{
-		shellData: h.newShell(r, "New booking", "bookings"), Zone: tz.Label(biz.TimeZone),
+		shellData: h.newShell(r, "New appointment", "appointments"), Zone: tz.Label(biz.TimeZone),
 		MultiCrew: cfg.MultiCrew(),
 		CrewSlug:  strings.TrimSpace(r.FormValue("crew_slug")),
 		Date:      r.FormValue("date"), Postal: strings.TrimSpace(r.FormValue("postal_code")), Form: r.PostForm,
@@ -106,7 +106,7 @@ func (h *Handler) handleNewBooking(w http.ResponseWriter, r *http.Request) {
 	render := func(status int, msg string) { d.Error = msg; h.render(w, status, "new_booking.html", d) }
 	if d.Selected == nil {
 		if r.FormValue("type") != "" || r.Method == http.MethodPost {
-			render(http.StatusBadRequest, "Choose an enabled event type.")
+			render(http.StatusBadRequest, "Choose a service that is turned on.")
 			return
 		}
 		render(http.StatusOK, "")
@@ -153,7 +153,7 @@ func (h *Handler) handleNewBooking(w http.ResponseWriter, r *http.Request) {
 	}
 	d.Key, err = randomToken(24)
 	if err != nil {
-		render(http.StatusInternalServerError, "Could not prepare the booking form.")
+		render(http.StatusInternalServerError, "Could not prepare the appointment form.")
 		return
 	}
 	open, err := h.svc.OpenForCrew(r.Context(), d.Selected.Slug, d.Postal, d.CrewSlug, day, day.AddDate(0, 0, 1), now)

@@ -82,7 +82,7 @@ func (h *Handler) handleBookingsList(w http.ResponseWriter, r *http.Request) {
 	now := h.now()
 	all, err := h.svc.List(r.Context(), booking.Filter{IncludeCancelled: true, CrewSlug: crewFilter})
 	if err != nil {
-		h.renderAuthError(w, http.StatusInternalServerError, "Could not load bookings", err.Error())
+		h.renderAuthError(w, http.StatusInternalServerError, "Could not load appointments", err.Error())
 		return
 	}
 
@@ -151,8 +151,9 @@ func (h *Handler) handleBookingsList(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
+	multiCrew := cfg.MultiCrew() && cfg.Business.ShowsVisits() // crews are hidden in meetings mode
 	var crewLinks []crewFilterLink
-	if cfg.MultiCrew() {
+	if multiCrew {
 		q := func(slug string) string {
 			v := url.Values{"tab": {tab}}
 			if slug != "" {
@@ -167,10 +168,10 @@ func (h *Handler) handleBookingsList(w http.ResponseWriter, r *http.Request) {
 	}
 
 	d := bookingsListData{
-		shellData:  h.newShell(r, "Bookings", "bookings"),
+		shellData:  h.newShell(r, "Appointments", "appointments"),
 		Tab:        tab,
 		CrewFilter: crewFilter,
-		MultiCrew:  cfg.MultiCrew(),
+		MultiCrew:  multiCrew,
 		CrewLinks:  crewLinks,
 		TimeZone:   tz.Label(loc.String()),
 		Rows:       rows,
@@ -259,7 +260,7 @@ func reminderStatus(r store.Reminder) string {
 	case store.ReminderFailed:
 		return "failed"
 	case store.ReminderCancelled:
-		return "not sent (booking cancelled or moved)"
+		return "not sent (appointment cancelled or moved)"
 	case store.ReminderSkipped:
 		return "skipped"
 	}
@@ -269,7 +270,7 @@ func reminderStatus(r store.Reminder) string {
 func (h *Handler) handleBookingDetailGet(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id <= 0 {
-		h.renderAuthError(w, http.StatusNotFound, "Booking not found", "No booking with that ID exists.")
+		h.renderAuthError(w, http.StatusNotFound, "Appointment not found", "No appointment with that ID exists.")
 		return
 	}
 	h.renderBookingDetail(w, r, id, http.StatusOK, "")
@@ -278,11 +279,11 @@ func (h *Handler) handleBookingDetailGet(w http.ResponseWriter, r *http.Request)
 func (h *Handler) renderBookingDetail(w http.ResponseWriter, r *http.Request, id int64, status int, errMsg string) {
 	b, err := h.svc.Get(r.Context(), booking.ByID(id))
 	if errors.Is(err, booking.ErrNotFound) {
-		h.renderAuthError(w, http.StatusNotFound, "Booking not found", "No booking with that ID exists.")
+		h.renderAuthError(w, http.StatusNotFound, "Appointment not found", "No appointment with that ID exists.")
 		return
 	}
 	if err != nil {
-		h.renderAuthError(w, http.StatusInternalServerError, "Could not load booking", err.Error())
+		h.renderAuthError(w, http.StatusInternalServerError, "Could not load appointment", err.Error())
 		return
 	}
 	cfg, err := config.LoadConfig(h.svc.DataDir)
@@ -308,7 +309,7 @@ func (h *Handler) renderBookingDetail(w http.ResponseWriter, r *http.Request, id
 	}
 
 	d := bookingDetailData{
-		shellData:     h.newShell(r, fmt.Sprintf("Booking #%d", b.ID), "bookings"),
+		shellData:     h.newShell(r, fmt.Sprintf("Appointment #%d", b.ID), "appointments"),
 		Booking:       b,
 		EventName:     eventName,
 		CrewName:      crewNameFor(cfg, b.CrewSlug),
@@ -332,11 +333,11 @@ func (h *Handler) renderBookingDetail(w http.ResponseWriter, r *http.Request, id
 	} else {
 		switch r.URL.Query().Get("flash") {
 		case "created":
-			d.Flash = "Booking created."
+			d.Flash = "Appointment created."
 		case "cancelled":
-			d.Flash = "Booking cancelled."
+			d.Flash = "Appointment cancelled."
 		case "rescheduled":
-			d.Flash = "Booking rescheduled."
+			d.Flash = "Appointment rescheduled."
 		case "crew":
 			d.Flash = "Crew updated."
 		default:
@@ -406,13 +407,13 @@ func (h *Handler) renderBookingDetail(w http.ResponseWriter, r *http.Request, id
 func (h *Handler) handleBookingCancelPost(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id <= 0 {
-		h.renderAuthError(w, http.StatusNotFound, "Booking not found", "No booking with that ID exists.")
+		h.renderAuthError(w, http.StatusNotFound, "Appointment not found", "No appointment with that ID exists.")
 		return
 	}
 	_, err = h.svc.Cancel(r.Context(), booking.ByID(id), h.now())
 	if err != nil && !errors.Is(err, booking.ErrAlreadyCancelled) {
 		if errors.Is(err, booking.ErrNotFound) {
-			h.renderAuthError(w, http.StatusNotFound, "Booking not found", "No booking with that ID exists.")
+			h.renderAuthError(w, http.StatusNotFound, "Appointment not found", "No appointment with that ID exists.")
 			return
 		}
 		h.renderBookingDetail(w, r, id, http.StatusInternalServerError, err.Error())
@@ -424,7 +425,7 @@ func (h *Handler) handleBookingCancelPost(w http.ResponseWriter, r *http.Request
 func (h *Handler) handleBookingReschedulePost(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id <= 0 {
-		h.renderAuthError(w, http.StatusNotFound, "Booking not found", "No booking with that ID exists.")
+		h.renderAuthError(w, http.StatusNotFound, "Appointment not found", "No appointment with that ID exists.")
 		return
 	}
 	startStr := r.FormValue("start")
@@ -437,11 +438,11 @@ func (h *Handler) handleBookingReschedulePost(w http.ResponseWriter, r *http.Req
 	if err != nil {
 		switch {
 		case errors.Is(err, booking.ErrNotFound):
-			h.renderAuthError(w, http.StatusNotFound, "Booking not found", "No booking with that ID exists.")
+			h.renderAuthError(w, http.StatusNotFound, "Appointment not found", "No appointment with that ID exists.")
 		case errors.Is(err, booking.ErrSlotTaken):
 			h.renderBookingDetail(w, r, id, http.StatusConflict, "That time is no longer open. Pick another one below.")
 		case errors.Is(err, store.ErrNoBooking):
-			h.renderAuthError(w, http.StatusNotFound, "Booking not found", "No booking with that ID exists.")
+			h.renderAuthError(w, http.StatusNotFound, "Appointment not found", "No appointment with that ID exists.")
 		default:
 			h.renderBookingDetail(w, r, id, http.StatusBadRequest, err.Error())
 		}
@@ -453,7 +454,7 @@ func (h *Handler) handleBookingReschedulePost(w http.ResponseWriter, r *http.Req
 func (h *Handler) handleBookingCrewPost(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id <= 0 {
-		h.renderAuthError(w, http.StatusNotFound, "Booking not found", "No booking with that ID exists.")
+		h.renderAuthError(w, http.StatusNotFound, "Appointment not found", "No appointment with that ID exists.")
 		return
 	}
 	crewSlug := strings.TrimSpace(r.PostFormValue("crew_slug"))
@@ -461,7 +462,7 @@ func (h *Handler) handleBookingCrewPost(w http.ResponseWriter, r *http.Request) 
 	if err != nil {
 		switch {
 		case errors.Is(err, booking.ErrNotFound), errors.Is(err, store.ErrNoBooking):
-			h.renderAuthError(w, http.StatusNotFound, "Booking not found", "No booking with that ID exists.")
+			h.renderAuthError(w, http.StatusNotFound, "Appointment not found", "No appointment with that ID exists.")
 		case errors.Is(err, booking.ErrSlotTaken):
 			msg := "That crew is not available for this appointment."
 			var re *booking.ReassignError

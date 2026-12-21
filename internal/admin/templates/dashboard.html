@@ -16,14 +16,14 @@
 {{if .MailOff}}
 <div class="notice notice--attention" role="status">
   {{iconSm "circle-alert"}}
-  <span>Mail is off. Customers can still book, but neither you nor they get an email about it. <a href="/admin/mail">Set up mail</a>.</span>
+  <span>Email is off. Customers can still book, but neither you nor they get an email about it. <a href="/admin/mail">Set up email</a>.</span>
 </div>
 {{end}}
 
 {{if .MailWarning}}
 <div class="notice notice--attention" role="status">
   {{iconSm "circle-alert"}}
-  <span>{{.MailWarning}} <a href="/admin/mail">Review Mail settings</a>.</span>
+  <span>{{.MailWarning}} <a href="/admin/mail">Review email settings</a>.</span>
 </div>
 {{end}}
 
@@ -33,8 +33,8 @@
     <p>Public booking link: <a class="mono" href="{{.PublicURL}}">{{.PublicURL}}</a></p>
   </div>
   <div class="actions">
-    <a class="button button--primary button--small" href="/admin/day">Open day sheet</a>
-    <a class="button button--small" href="/admin/event-types/new">New event type</a>
+    <a class="button button--primary button--small" href="/admin/day">Open today's schedule</a>
+    <a class="button button--small" href="/admin/event-types/new">New service</a>
   </div>
 </div>
 
@@ -57,19 +57,19 @@
 
 <section class="admin-grid">
   <div class="admin-card">
-    <span class="stat-label">Today's jobs</span>
+    <span class="stat-label">Today's appointments</span>
     <span class="stat-value">{{.TodayCount}}</span>
-    <a href="/admin/day">View day sheet</a>
+    <a href="/admin/day">View schedule</a>
   </div>
   <div class="admin-card">
-    <span class="stat-label">Upcoming bookings</span>
+    <span class="stat-label">Upcoming appointments</span>
     <span class="stat-value">{{.UpcomingCount}}</span>
-    <a href="/admin/bookings">View bookings</a>
+    <a href="/admin/bookings">View appointments</a>
   </div>
   <div class="admin-card">
-    <span class="stat-label">Event types</span>
+    <span class="stat-label">Services</span>
     <span class="stat-value">{{.TypesCount}}</span>
-    <a href="/admin/event-types">Manage event types</a>
+    <a href="/admin/event-types">Manage services</a>
   </div>
 </section>
 

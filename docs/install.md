@@ -169,19 +169,25 @@ press Ctrl-C. Docker and systemd start it for you.
 ## 3. First-run setup
 
 Open <http://127.0.0.1:3003/admin> in a browser on the same computer. The
-first time, it goes to the setup page, which asks for four things:
+first time, it goes to the setup page, which asks:
 
-0. **Setup code**: the code on the last line penciled printed when it
+1. **How do you meet customers?** *I meet them* (video, phone or my office),
+   *I go to them*, or *Both*. With *I meet them* the admin leaves out the
+   service area, travel and crews; you can change this later under
+   **Settings → Business**.
+2. **Setup code**: the code on the last line penciled printed when it
    started (`setup code: k3td-9xwq-4hmn-p7ra` above; yours is different and
    changes each start). With Docker read it with `docker compose logs`, with
    systemd with `journalctl -u penciled`. It proves you are the one who
    installed it.
-1. **Owner password**: at least 12 characters. It is how you sign in to the
+3. **Owner password**: at least 12 characters. It is how you sign in to the
    admin.
-2. **Business details**: the name customers see, and your time zone.
-3. **First event type**: what customers book, for example "Estimate visit",
-   with arrival windows or exact start times, how long the job takes, and
-   whether it is a visit to the customer's address.
+4. **Business details**: the name customers see, your time zone, and whether
+   to close on US national holidays.
+
+penciled creates your first service from the first answer: a 30-minute
+**Intro call** on weekdays from 09:00 to 17:00, or, if you go to your
+customers, an **Estimate visit** with two-hour arrival windows.
 
 Press **Finish setup**. You are signed in and see the dashboard, with a
 checklist of what to do before you share your booking link. The setup
@@ -190,28 +196,29 @@ page is closed for good; from now on `/admin` asks for the password.
 The admin works on a phone as well as on a computer. Your public booking
 page is the address shown on the dashboard, `http://127.0.0.1:3003` for now.
 
-## 4. Make an event type of each kind
+## 4. Make a service of each kind
 
-An event type is one thing customers can book. Open **Event types → New
-event type**.
+A service is one thing customers can book. Open **Services → New service**.
 
+- **A meeting at an exact time** (a phone call, a video meeting, an
+  appointment at your office): choose *Exact start times*, set the
+  *Appointment length* (`30m`), *Spacing between start times* (`30m`),
+  *Buffer after* (`10m`) and your hours.
 - **A visit with arrival windows** ("we will arrive between 8:00 and
-  10:00"): for *Booking style* choose *Arrival windows*, set *Job or meeting
-  length* (`1h`), tick *Visit at customer's address*,
-  add windows with *Jobs per window* (8:00 to 10:00, 2 jobs), and fill in
-  *Weekly hours*. Set *Fallback travel time* (`30m`): the time kept free
-  between two visits when penciled cannot tell how far apart they are.
-- **A meeting at an exact time** (a phone call, an appointment at your
-  shop): choose *Exact start times*, set the length (`30m`), *Spacing between
-  start times* (`30m`), *Buffer after* (`10m`) and your hours.
+  10:00"), if you go to your customers: for *Scheduling style* choose
+  *Arrival windows*, set the *Appointment length* (`1h`), tick *Visit at the
+  customer's address*, add windows with *Appointments per window* (8:00 to
+  10:00, 2), and fill in *Weekly hours*. Set *Fallback travel time* (`30m`):
+  the time kept free between two visits when penciled cannot tell how far
+  apart they are.
 
 Both kinds have *Minimum notice* (how soon a customer can book) and *How far
-ahead (days)*. Save, then open your booking page: each event type has its
-own link, like `http://127.0.0.1:3003/estimate-visit`.
+ahead (days)*. Save, then open your booking page: each service has its own
+link, like `http://127.0.0.1:3003/intro-call`.
 
 ## 5. Set the service area
 
-For visits, open **Settings**:
+For visits, open **Settings → Business** (the service area is hidden there if you answered *I meet them*; switch the mode to *I go to them* or *Both* first):
 
 - **Served postal codes or prefixes**: whole codes or the start of codes. `321`
   covers every code starting 321. Leave it empty to go anywhere.
@@ -235,14 +242,14 @@ account once; it takes about ten minutes.
 [google-calendar.md](google-calendar.md) walks through it.
 
 In short: with a public `https` address (step 9), create a **Web
-application** client, paste its ID and secret into **Calendars**, press
+application** client, paste its ID and secret into **Calendars & email → Calendars**, press
 **Connect Google Calendar** and choose your calendars. Without one, use the
 command `penciled connect google` on a computer with a browser.
 
 ## 7. Add a calendar feed (ICS)
 
 Any calendar that publishes a feed address can block times: open
-**Calendars**, give the feed a short name (`work`) and paste its address.
+**Calendars & email → Calendars**, give the feed a short name (`work`) and paste its address.
 penciled reads it now and every 15 minutes after.
 
 - **HEY Calendar**: HEY offers a feed per calendar ("Get an ICS feed" in the
@@ -262,7 +269,7 @@ busy time it last read.
 
 ## 8. Mail through your own mailbox
 
-Open **Mail** and enter your mailbox's outgoing (SMTP) settings: *SMTP
+Open **Calendars & email → Email** and enter your mailbox's outgoing (SMTP) settings: *SMTP
 host*, *Port* and *Security* (*STARTTLS (port 587)* or *TLS (port 465)*, as
 your provider says), *Username*, *Password or app password* and the *From
 address*. Most providers want an **app password** here, made in your

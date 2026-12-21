@@ -1,8 +1,10 @@
-# Running a service business with penciled
+# Going to your customers: visits, service area and travel
 
 This guide is for an owner who visits customers at their address: a plumber,
-a cleaner, an HVAC tech, a window fitter. It walks through the settings that
-make penciled book visits instead of meetings. Every setting lives in the
+a cleaner, an HVAC tech, a window fitter, a mobile groomer. It walks through
+the settings that make penciled book visits as well as meetings. Answer
+*I go to them* or *Both* to "How do you meet customers?" at setup (or set
+`[business] mode = "visits"` or `"both"`), or the admin hides these settings. Every setting lives in the
 data folder's TOML files; [config.md](config.md) is the full reference.
 
 `penciled init ./data` writes a working sample of everything below, so the
@@ -113,9 +115,10 @@ penciled slots estimate-visit --postal 32110   # what is left for a customer in 
 
 Without `--postal`, `slots` uses the flat `travel_buffer` and says so.
 
-## 4. Your day sheet
+## 4. Your schedule (day sheet)
 
-The day sheet lists one day's confirmed jobs in order: window or time,
+The schedule (**Today** in the admin, `penciled day` on the command line)
+lists one day's confirmed appointments in order: window or time,
 customer, phone, address, note, and between two visits the travel allowed for and
 whether it came from the zone table or the flat buffer.
 

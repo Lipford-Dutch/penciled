@@ -1,11 +1,11 @@
 {{define "content"}}
 <div class="page-heading">
   <div>
-    <h1>Bookings</h1>
+    <h1>Appointments</h1>
     <p>Times are shown in {{.TimeZone}}.</p>
   </div>
   <div class="actions">
-    <a class="button button--small button--primary" href="/admin/bookings/new">New booking</a>
+    <a class="button button--small button--primary" href="/admin/bookings/new">New appointment</a>
     <a class="button {{if eq .Tab "upcoming"}}button--primary{{end}} button--small" href="/admin/bookings?tab=upcoming{{if .CrewFilter}}&crew={{.CrewFilter}}{{end}}">Upcoming</a>
     <a class="button {{if eq .Tab "past"}}button--primary{{end}} button--small" href="/admin/bookings?tab=past{{if .CrewFilter}}&crew={{.CrewFilter}}{{end}}">Past</a>
   </div>
@@ -21,7 +21,7 @@
 
 {{if not .Rows}}
 <section class="admin-card">
-  <p>No {{.Tab}} bookings.</p>
+  <p>No {{.Tab}} appointments.</p>
 </section>
 {{else}}
 <div class="table-wrap">
@@ -30,8 +30,8 @@
       <tr>
         <th scope="col">Date</th>
         <th scope="col">Time</th>
-        <th scope="col">Visitor</th>
-        <th scope="col">Event type</th>
+        <th scope="col">Customer</th>
+        <th scope="col">Service</th>
         {{if .MultiCrew}}<th scope="col">Crew</th>{{end}}
         <th scope="col">Address</th>
         <th scope="col">Status</th>
@@ -42,8 +42,8 @@
       <tr{{if .Cancelled}} class="is-cancelled"{{end}}>
         <td data-label="Date">{{.Date}}</td>
         <td data-label="Time">{{.When}}</td>
-        <td data-label="Visitor"><a class="table__name" href="/admin/bookings/{{.ID}}">{{.Name}}</a></td>
-        <td data-label="Event type">{{.EventName}}</td>
+        <td data-label="Customer"><a class="table__name" href="/admin/bookings/{{.ID}}">{{.Name}}</a></td>
+        <td data-label="Service">{{.EventName}}</td>
         {{if $.MultiCrew}}<td data-label="Crew">{{if .CrewName}}{{.CrewName}}{{else}}<span class="muted">Unassigned</span>{{end}}</td>{{end}}
         <td data-label="Address">{{if .Address}}{{.Address}}{{else}}<span class="muted">No address</span>{{end}}</td>
         <td data-label="Status">

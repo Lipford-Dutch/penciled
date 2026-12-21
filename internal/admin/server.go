@@ -183,11 +183,14 @@ func (h *Handler) loadTemplates() error {
 	shellPages := []string{
 		"dashboard.html", "password.html", "types.html", "type_form.html",
 		"availability.html", "crews.html", "new_booking.html", "business.html", "brand.html", "calendars.html", "mail.html",
-		"bookings.html", "booking_detail.html", "day.html", "tokens.html", "webhooks.html",
+		"bookings.html", "booking_detail.html", "day.html", "tokens.html", "webhooks.html", "hub.html",
 		"outbound_resume.html",
 	}
+	// Partials a page uses besides layout.html.
+	extras := map[string][]string{"day.html": {"templates/day_close.html"}}
 	for _, p := range shellPages {
-		t, err := template.New("layout.html").Funcs(funcs).ParseFS(templateFS, "templates/layout.html", "templates/"+p)
+		files := append([]string{"templates/layout.html", "templates/" + p}, extras[p]...)
+		t, err := template.New("layout.html").Funcs(funcs).ParseFS(templateFS, files...)
 		if err != nil {
 			return fmt.Errorf("parse admin template %s: %w", p, err)
 		}
@@ -236,6 +239,8 @@ func (h *Handler) registerRoutes() {
 	h.addRoute("POST", "/admin/calendars/caldav", false, h.handleCalDAVSavePost)
 	h.addRoute("POST", "/admin/calendars/caldav/remove", false, h.handleCalDAVRemovePost)
 	h.addRoute("POST", "/admin/calendars/sync", false, h.handleCalendarsSyncPost)
+	h.addRoute("GET", "/admin/connect", false, h.handleConnectGet)
+	h.addRoute("GET", "/admin/integrations", false, h.handleIntegrationsGet)
 	h.addRoute("GET", "/admin/mail", false, h.handleMailGet)
 	h.addRoute("POST", "/admin/mail", false, h.handleMailPost)
 	h.addRoute("POST", "/admin/mail/test", false, h.handleMailTestPost)
@@ -253,6 +258,7 @@ func (h *Handler) registerRoutes() {
 	h.addRoute("POST", "/admin/bookings/{id}/on-the-way/undo", false, h.handleBookingOnTheWayUndoPost)
 	h.addRoute("POST", "/admin/bookings/{id}/done/undo", false, h.handleBookingDoneUndoPost)
 	h.addRoute("GET", "/admin/day", false, h.handleDaySheetGet)
+	h.addRoute("POST", "/admin/day/close", false, h.handleDayClosePost)
 	h.addRoute("GET", "/admin/webhooks", false, h.handleWebhooks)
 	h.addRoute("POST", "/admin/webhooks", false, h.handleWebhooks)
 	h.addRoute("POST", "/admin/webhooks/{id}", false, h.handleWebhookAction)
@@ -417,7 +423,9 @@ func (h *Handler) renderAuthError(w http.ResponseWriter, status int, heading, me
 type shellData struct {
 	Title          string
 	BusinessName   string
-	Section        string // "dashboard", "day", "bookings", "types", "calendars", "settings"
+	Section        string // top-level nav: "dashboard", "today", "appointments", "services", "connect", "settings"
+	Sub            string // sub-navigation under connect and settings, such as "business" or "crews"
+	ShowVisits     bool   // false in meetings mode: on-site features are hidden from the owner
 	CSRFToken      string
 	Flash          string
 	Error          string
@@ -426,15 +434,24 @@ type shellData struct {
 	OutboundHeld   string // what the pause holds back, with counts
 }
 
+// newShell fills the page frame. section is a top-level nav key, optionally
+// followed by "/" and a sub-navigation key ("settings/crews").
 func (h *Handler) newShell(r *http.Request, title, section string) shellData {
 	biz := "penciled"
-	if cfg, err := config.LoadConfig(h.svc.DataDir); err == nil && cfg.Business.Name != "" {
-		biz = cfg.Business.Name
+	showVisits := true
+	if cfg, err := config.LoadConfig(h.svc.DataDir); err == nil {
+		if cfg.Business.Name != "" {
+			biz = cfg.Business.Name
+		}
+		showVisits = cfg.Business.ShowsVisits()
 	}
+	top, sub, _ := strings.Cut(section, "/")
 	sh := shellData{
 		Title:        title + " — " + biz,
 		BusinessName: biz,
-		Section:      section,
+		Section:      top,
+		Sub:          sub,
+		ShowVisits:   showVisits,
 		CSRFToken:    sessionCSRFToken(sessionFromContext(r.Context())),
 	}
 	if h.svc != nil && h.svc.Store != nil {

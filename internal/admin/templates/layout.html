@@ -16,13 +16,10 @@
       <span title="{{.BusinessName}}">{{.BusinessName}}</span>
     </a>
     <nav class="admin-nav" aria-label="Admin sections">
-      <a href="/admin/day"{{if eq .Section "day"}} aria-current="page"{{end}}>Day sheet</a>
-      <a href="/admin/bookings"{{if eq .Section "bookings"}} aria-current="page"{{end}}>Bookings</a>
-      <a href="/admin/event-types"{{if eq .Section "types"}} aria-current="page"{{end}}>Event types</a>
-      <a href="/admin/calendars"{{if eq .Section "calendars"}} aria-current="page"{{end}}>Calendars</a>
-      <a href="/admin/mail"{{if eq .Section "mail"}} aria-current="page"{{end}}>Mail</a>
-      <a href="/admin/tokens"{{if eq .Section "tokens"}} aria-current="page"{{end}}>Tokens</a>
-      <a href="/admin/webhooks"{{if eq .Section "webhooks"}} aria-current="page"{{end}}>Webhooks</a>
+      <a href="/admin/day"{{if eq .Section "today"}} aria-current="page"{{end}}>Today</a>
+      <a href="/admin/bookings"{{if eq .Section "appointments"}} aria-current="page"{{end}}>Appointments</a>
+      <a href="/admin/event-types"{{if eq .Section "services"}} aria-current="page"{{end}}>Services</a>
+      <a href="/admin/connect"{{if eq .Section "connect"}} aria-current="page"{{end}}>Calendars &amp; email</a>
       <a href="/admin/business"{{if eq .Section "settings"}} aria-current="page"{{end}}>Settings</a>
     </nav>
     <div class="admin-header__end">
@@ -33,6 +30,22 @@
     </div>
   </header>
   <main class="admin-main">
+    {{if eq .Section "settings"}}
+    <nav class="admin-subnav" aria-label="Settings">
+      <a href="/admin/business"{{if eq .Sub "business"}} aria-current="page"{{end}}>Business</a>
+      <a href="/admin/availability"{{if eq .Sub "days-off"}} aria-current="page"{{end}}>Days off</a>
+      {{if .ShowVisits}}<a href="/admin/crews"{{if eq .Sub "crews"}} aria-current="page"{{end}}>Crews</a>{{end}}
+      <a href="/admin/brand"{{if eq .Sub "brand"}} aria-current="page"{{end}}>Brand &amp; embed</a>
+      <a href="/admin/integrations"{{if eq .Sub "integrations"}} aria-current="page"{{end}}>Integrations</a>
+      <a href="/admin/password"{{if eq .Sub "password"}} aria-current="page"{{end}}>Password</a>
+    </nav>
+    {{else if eq .Section "connect"}}
+    <nav class="admin-subnav" aria-label="Calendars and email">
+      <a href="/admin/connect"{{if eq .Sub ""}} aria-current="page"{{end}}>Overview</a>
+      <a href="/admin/calendars"{{if eq .Sub "calendars"}} aria-current="page"{{end}}>Calendars</a>
+      <a href="/admin/mail"{{if eq .Sub "mail"}} aria-current="page"{{end}}>Email</a>
+    </nav>
+    {{end}}
     {{if .OutboundPaused}}
     <div class="notice notice--attention" role="alert" data-outbound-paused="true">{{iconSm "circle-alert"}}<div><p><strong>Outbound delivery is paused.</strong> penciled is holding {{if .OutboundHeld}}{{.OutboundHeld}}{{else}}emails, Google Calendar and CalDAV writes, and webhook deliveries{{end}}{{if .OutboundReason}} ({{.OutboundReason}}){{end}}. Resume only if this copy is the live one.</p><p><a class="button button--primary button--small" href="/admin/outbound/resume">Resume sending</a> <span class="hint">Or run <code>penciled outbound resume</code>.</span></p></div></div>
     {{end}}
@@ -46,3 +59,9 @@
   </main>
 </body>
 </html>
+{{define "storage"}}
+<details class="storage-note">
+  <summary>Advanced: where this is stored</summary>
+  <p>In <span class="mono">{{.}}</span> in penciled's data folder. You can edit that file by hand; penciled keeps your edits but not comments in it.</p>
+</details>
+{{end}}

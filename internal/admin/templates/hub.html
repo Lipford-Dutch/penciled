@@ -1,0 +1,17 @@
+{{define "content"}}
+<div class="page-heading">
+  <div>
+    <h1>{{.Heading}}</h1>
+    <p>{{.Intro}}</p>
+  </div>
+</div>
+<div class="admin-grid">
+  {{range .Links}}
+  <section class="admin-card">
+    <h2><a href="{{.Href}}">{{.Title}}</a></h2>
+    <p>{{.Text}}</p>
+    <p class="hint" data-hub-status>{{.Status}}</p>
+  </section>
+  {{end}}
+</div>
+{{end}}

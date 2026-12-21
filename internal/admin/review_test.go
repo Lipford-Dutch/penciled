@@ -210,7 +210,7 @@ func TestToggleStaleShowsError(t *testing.T) {
 		t.Fatalf("stale toggle: %d %q, want 303 /admin/event-types?err=stale", rec.Code, rec.Header().Get("Location"))
 	}
 	list := env.get("/admin/event-types?err=stale")
-	if !strings.Contains(list.Body.String(), "changed on disk") {
+	if !strings.Contains(list.Body.String(), "changed since you loaded") {
 		t.Fatal("event types list did not display stale toggle error message")
 	}
 }
@@ -266,7 +266,7 @@ func TestAdminFormsPlainHints(t *testing.T) {
 	csrf := env.signIn(t, "owner-secret-pass-123")
 
 	etForm := env.get("/admin/event-types/new").Body.String()
-	for _, want := range []string{"How long the job takes", "Earliest someone can book", "Leave empty for every open day"} {
+	for _, want := range []string{"How long the appointment takes", "Earliest someone can book", "Leave empty for every open day"} {
 		if !strings.Contains(etForm, want) {
 			t.Errorf("event type form missing plain hint %q", want)
 		}

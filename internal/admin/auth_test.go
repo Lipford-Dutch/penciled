@@ -81,10 +81,7 @@ func TestSetupFlowAndClosedAfterPassword(t *testing.T) {
 		"password_confirm": {"my-new-shop-password"},
 		"business_name":    {"Bright Spark Electric"},
 		"time_zone":        {"America/Chicago"},
-		"type_name":        {"Panel inspection"},
-		"type_kind":        {"window"},
-		"type_length":      {"1h"},
-		"needs_address":    {"1"},
+		"mode":             {"visits"},
 	})
 	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/admin?setup=done" {
 		t.Fatalf("POST /admin/setup: %d %q\n%s", rec.Code, rec.Header().Get("Location"), rec.Body.String())
@@ -99,16 +96,13 @@ func TestSetupFlowAndClosedAfterPassword(t *testing.T) {
 		t.Fatalf("password file mode = %o, want 0600", info.Mode().Perm())
 	}
 
-	// Verify config and event type written.
-	cfg, et, err := config.LoadType(env.dir, "panel-inspection")
+	// Verify the settings were written (setup_mode_test.go covers the first service).
+	cfg, err := config.LoadConfig(env.dir)
 	if err != nil {
-		t.Fatalf("LoadType(panel-inspection): %v", err)
+		t.Fatalf("LoadConfig: %v", err)
 	}
-	if cfg.Business.Name != "Bright Spark Electric" || cfg.Business.TimeZone != "America/Chicago" {
+	if cfg.Business.Name != "Bright Spark Electric" || cfg.Business.TimeZone != "America/Chicago" || cfg.Business.Mode != config.ModeVisits {
 		t.Fatalf("unexpected business config: %+v", cfg.Business)
-	}
-	if et.Kind != "window" || !et.NeedsAddress {
-		t.Fatalf("unexpected event type: %+v", et)
 	}
 
 	// Setup is now permanently gone (404).

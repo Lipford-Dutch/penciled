@@ -5,7 +5,7 @@
     <p class="day-sheet-bar__summary">{{.Summary}} · Times are shown in {{.TimeZone}}.</p>
   </div>
   <nav class="day-sheet-bar__nav" aria-label="Choose day">
-    <a class="button button--small button--primary" href="/admin/bookings/new?date={{.DateISO}}">New booking</a>
+    <a class="button button--small button--primary" href="/admin/bookings/new?date={{.DateISO}}">New appointment</a>
     <a class="button button--small" href="{{.PrevHref}}">{{iconSm "chevron-left"}} Prev</a>
     <a class="button button--small" href="{{.TodayHref}}">Today</a>
     <a class="button button--small" href="{{.NextHref}}">Next {{iconSm "chevron-right"}}</a>
@@ -15,7 +15,7 @@
 </div>
 
 {{if .MultiCrew}}
-<nav class="actions crew-filter" aria-label="Filter day sheet by crew">
+<nav class="actions crew-filter" aria-label="Filter schedule by crew">
   {{range .CrewLinks}}
   <a class="button button--small {{if .Active}}button--primary{{end}}" href="{{.Href}}">{{.Name}}</a>
   {{end}}
@@ -24,7 +24,7 @@
 
 {{if not .Items}}
 <section class="admin-card">
-  <p>No confirmed jobs scheduled for {{.DateISO}}.</p>
+  <p>No confirmed appointments on {{.DateISO}}.</p>
 </section>
 {{else if .Groups}}
 {{range .Groups}}
@@ -37,7 +37,7 @@
   </div>
   {{if not .Items}}
   <section class="admin-card">
-    <p class="hint">No jobs assigned to {{.Name}}.</p>
+    <p class="hint">No appointments assigned to {{.Name}}.</p>
   </section>
   {{else}}
   <ol class="day-sheet">
@@ -103,6 +103,7 @@
   {{end}}
 </ol>
 {{end}}
+{{template "close-day" .}}
 <script src="{{asset "print.js"}}" defer></script>
 {{end}}
 

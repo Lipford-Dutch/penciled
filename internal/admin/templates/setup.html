@@ -6,7 +6,7 @@
   </div>
   <div>
     <h1>Set up your booking page</h1>
-    <p class="hint">Create an owner password, enter your business details and set up your first bookable service.</p>
+    <p class="hint">Tell penciled how you work, create an owner password and enter your business details. penciled creates your first service for you; you can change it afterwards.</p>
   </div>
   {{if .Error}}
   <div class="notice notice--danger" role="alert">{{iconSm "circle-alert"}}<span>{{.Error}}</span></div>
@@ -14,15 +14,30 @@
   <form class="setup-steps" method="post" action="/admin/setup">
     <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
 
+    <fieldset class="setup-step">
+      <legend class="setup-step__head"><h2>1. How do you meet customers?</h2></legend>
+      <label class="checkbox-row">
+        <input type="radio" name="mode" value="meetings"{{if eq .Mode "meetings"}} checked{{end}} required>
+        <span><strong>I meet them</strong>: video, phone or my office. Your first service is a 30-minute intro call.</span>
+      </label>
+      <label class="checkbox-row">
+        <input type="radio" name="mode" value="visits"{{if eq .Mode "visits"}} checked{{end}}>
+        <span><strong>I go to them</strong>: customers give their address and pick an arrival window. Your first service is an estimate visit.</span>
+      </label>
+      <label class="checkbox-row">
+        <input type="radio" name="mode" value="both"{{if eq .Mode "both"}} checked{{end}}>
+        <span><strong>Both</strong>: start with an intro call and add visits when you need them.</span>
+      </label>
+    </fieldset>
+
     <div class="setup-step">
       <div class="setup-step__head">
-        <h2>1. Owner password</h2>
-        <span class="file-path">{{iconSm "file-text"}}secrets/admin-password</span>
+        <h2>2. Owner password</h2>
       </div>
       {{if .NeedCode}}
       <div class="field">
         <label for="setup_code">Setup code</label>
-        <input class="input" id="setup_code" name="setup_code" type="password"{{if .SetupCode}} value="{{.SetupCode}}"{{end}} required>
+        <input class="input" id="setup_code" name="setup_code" type="text" autocomplete="off" autocapitalize="none" spellcheck="false"{{if .SetupCode}} value="{{.SetupCode}}"{{end}} required>
         {{if .SetupCode}}
         <p class="hint">The desktop app filled this in for you.</p>
         {{else}}
@@ -44,8 +59,7 @@
 
     <div class="setup-step">
       <div class="setup-step__head">
-        <h2>2. Business details</h2>
-        <span class="file-path">{{iconSm "file-text"}}config.toml</span>
+        <h2>3. Business details</h2>
       </div>
       <div class="field-grid">
         <div class="field">
@@ -54,7 +68,7 @@
         </div>
         <div class="field">
           <label for="time_zone">Time zone</label>
-          <select class="input" id="time_zone" name="time_zone">
+          <select class="input" id="time_zone" name="time_zone"{{if .GuessZone}} data-guess-zone{{end}}>
             {{range .Zones}}
             <optgroup label="{{.Label}}">
               {{range .Options}}
@@ -65,34 +79,9 @@
           </select>
         </div>
       </div>
-    </div>
-
-    <div class="setup-step">
-      <div class="setup-step__head">
-        <h2>3. First event type</h2>
-        <span class="file-path">{{iconSm "file-text"}}types/*.toml</span>
-      </div>
-      <div class="field-grid">
-        <div class="field">
-          <label for="type_name">Service name</label>
-          <input class="input" id="type_name" name="type_name" type="text" value="{{.TypeName}}" required>
-        </div>
-        <div class="field">
-          <label for="type_kind">Booking style</label>
-          <select class="input" id="type_kind" name="type_kind">
-            <option value="window"{{if eq .TypeKind "window"}} selected{{end}}>Arrival windows (e.g. 8:00 to 10:00)</option>
-            <option value="exact"{{if eq .TypeKind "exact"}} selected{{end}}>Exact start times</option>
-          </select>
-        </div>
-        <div class="field">
-          <label for="type_length">Job or meeting length</label>
-          <input class="input" id="type_length" name="type_length" type="text" value="{{.TypeLength}}" required>
-          <p class="hint">How long the job takes. Examples: 30m, 1h, 1h30m.</p>
-        </div>
-      </div>
       <label class="checkbox-row">
-        <input type="checkbox" name="needs_address" value="1"{{if .NeedsAddress}} checked{{end}}>
-        <span>Visit at the customer's address (asks for street and postal code)</span>
+        <input type="checkbox" name="holidays" value="us"{{if .Holidays}} checked{{end}}>
+        <span>Close on US national holidays</span>
       </label>
     </div>
 
@@ -101,4 +90,5 @@
     </div>
   </form>
 </section>
+<script src="{{asset "setup.js"}}" defer></script>
 {{end}}

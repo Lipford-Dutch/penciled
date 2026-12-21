@@ -10,15 +10,43 @@ When you start `penciled serve` on a fresh data folder with no owner password
 yet, every `/admin` address redirects to `/admin/setup`. The setup page walks
 through:
 
-0. Entering the setup code from penciled's log (see below).
-1. Creating your owner password (at least 12 characters).
-2. Setting your business name and default time zone.
-3. Creating your first event type (defaulting to an arrival-window visit).
+1. **How do you meet customers?** *I meet them* (video, phone or my office),
+   *I go to them*, or *Both*. This sets the business mode (see below).
+2. Entering the setup code from penciled's log (see below) and creating your
+   owner password (at least 12 characters).
+3. Setting your business name and time zone. With JavaScript on, the time
+   zone starts at your browser's own. **Close on US national holidays** is
+   ticked by default.
+
+penciled then creates your first service:
+
+- *I meet them* or *Both*: **Intro call**, exact start times, 30 minutes,
+  Monday to Friday 09:00 to 17:00.
+- *I go to them*: **Estimate visit**, arrival windows 08:00–10:00,
+  10:00–12:00, 13:00–15:00 and 15:00–17:00, hours 08:00 to 17:00, and the
+  customer's address required.
+
+If the data folder already has a service by that name, it is kept as it is.
 
 Once the owner password is saved, `/admin/setup` is permanently closed (404).
 You land on the dashboard, which lists what is left before you share your
-booking link: mail, a calendar (optional), your public address and a test
-booking. The list goes away once the rest are done.
+booking link: email, a calendar (optional), your public address and a test
+appointment. The list goes away once the rest are done.
+
+### Business mode
+
+**Settings → Business → How you meet customers** changes the mode at any time
+(`[business] mode` in [config.md](config.md)):
+
+- **I meet them** (`meetings`): the admin hides the service area, zones and
+  travel table, crews, the "Visit at the customer's address" option, travel
+  lines on the schedule, and the **On the way** and **Done** actions. Nothing
+  already set up is removed, and saving a page keeps the hidden settings.
+- **I go to them** (`visits`) and **Both** (`both`, also what a config without
+  the key means): everything shows.
+
+The mode only changes the owner's pages. Booking pages, the command line and
+the API work the same in every mode.
 
 ### The setup code
 
@@ -102,7 +130,8 @@ printf '%s\n' 'your password' | docker compose exec -T penciled /penciled admin 
 ## Files remain the source of truth
 
 Every settings page in the web admin reads from and writes directly to
-`config.toml` and `types/<slug>.toml` in your data folder:
+`config.toml` and `types/<slug>.toml` in your data folder. Each page names its
+file under **Advanced: where this is stored** at the bottom.
 
 - Each save is validated with the same rules as `penciled check` before any
   file is touched. Invalid input is refused with the field named.
@@ -118,68 +147,88 @@ Every settings page in the web admin reads from and writes directly to
 
 ## Pages
 
-- **Dashboard (`/admin`):** today's and upcoming booking counts, calendar and
-  mail status, your public booking link, and what is left to set up. While mail
-  is off it says so in amber: people can still book, but nobody is emailed,
-  and the booking page tells the customer to save the page instead.
-- **Day sheet (`/admin/day`):** today's (or any day's) confirmed jobs in order
-  with arrival windows, phone numbers, addresses, notes, answers to the
-  booking questions, travel times between visits and job-status actions
-  (**On the way** with an optional ETA note, and **Mark done**; see
-  [Job status](#job-status)). When
-  two or more crews are configured, the day sheet adds crew filters and groups
-  jobs by crew with per-crew travel times. Tap a number to call, an address to
-  open your maps app or an email address to write. **Print** gives a clipboard
-  sheet with checkboxes (without JavaScript, use your browser's own print
-  command).
-- **Bookings (`/admin/bookings`):** upcoming and past bookings (paged), with a
-  crew filter when two or more crews exist. Open any booking to see its phone
-  number, address, note, answers to the booking questions, mail log, reminder
-  emails (scheduled, sent, skipped or not sent because the booking was
-  cancelled or moved) and calendar write-back state, send **On the way** /
-  **Mark done** updates, reassign a crew (when multi-crew is configured), or
-  reschedule or cancel on the customer's behalf (sending email and updating
-  Google and CalDAV calendars). Cancelling asks you to confirm first.
-- **Crews (`/admin/crews`, linked from Settings):** add, edit, pause or remove
-  crews, bind per-crew calendars and set optional per-crew weekly hours. When
-  no crews are configured, the rest of the admin stays uncluttered with zero
-  crew chrome.
-- **Event types (`/admin/event-types`):** create, edit, pause and resume exact
-  and arrival-window event types, their descriptions, weekly hours, windows, daily caps, travel
-  buffers, reminder emails and booking questions (see below).
-- **Calendars (`/admin/calendars`):** add or remove ICS feeds, enter Google
-  OAuth credentials, connect or disconnect Google Calendar through the web
-  redirect flow (`/admin/calendars/google/callback`), choose busy and write
-  calendars, add, edit or remove Apple iCloud and other CalDAV calendars, and
-  trigger a sync. A CalDAV calendar is signed in to before it is saved; enter
-  the server's address (`https://caldav.icloud.com/`) and penciled lists the
-  account's calendars to pick from. Its password (for iCloud, an app-specific
-  password) is stored in `secrets/caldav_<name>_password` and never shown
-  again; leave it blank when editing to keep it. See [caldav.md](caldav.md).
-- **Mail (`/admin/mail`):** configure SMTP settings and send a test message.
-- **Settings (`/admin/business`):** business name, optional business phone and
-  email (shown to visitors when booking is paused or a page cannot be shown),
-  default time zone, 12-hour or 24-hour clock format, public booking address (`base_url`; while
-  `PENCILED_BASE_URL` is set, that wins), service-area postal codes,
-  out-of-area message, zones and travel-time table, booking limits (per
-  internet address, per email address and reschedules per booking), and the
-  owner password.
-- **Brand and embed (`/admin/brand`, linked from Settings):** your accent
-  color (checked for WCAG AA contrast when you save; the page says which
-  button text penciled picked and the ratios it reached), a PNG, JPEG or WebP
-  logo of at most 256 KB (SVG is refused), the websites allowed to show your
-  booking pages in an iframe, and a copy-ready `<iframe>` for each enabled
-  event type. With no website listed, no site can frame the pages. The admin
-  is never framed. See [config.md](config.md#brand-optional).
+The top of every page links to **Today**, **Appointments**, **Services**,
+**Calendars & email** and **Settings**. On a narrow screen the links wrap onto
+a second line. Settings has its own row of links: **Business**, **Days off**,
+**Crews** (not in meetings mode), **Brand & embed**, **Integrations** and
+**Password**.
 
-Each event type can also set **Online changes close** (`cancel_cutoff`):
+- **Dashboard (`/admin`, the business name at the top left):** today's and
+  upcoming appointment counts, calendar and email status, your public booking
+  link, and what is left to set up. While email is off it says so in amber:
+  people can still book, but nobody is emailed, and the booking page tells the
+  customer to save the page instead.
+- **Today (`/admin/day`):** the schedule for today (or any day) with the
+  confirmed appointments in order, phone numbers, addresses, notes, answers to
+  the booking questions, travel times between visits and visit-status actions
+  (**On the way** with an optional ETA note, and **Mark done**; see
+  [Visit status](#visit-status)). When two or more crews are configured, the
+  schedule adds crew filters and groups appointments by crew with per-crew
+  travel times. Tap a number to call, an address to open your maps app or an
+  email address to write. **Print** gives a clipboard sheet with checkboxes
+  (without JavaScript, use your browser's own print command). **Close this
+  day** stops new appointments on that date (see
+  [Close this day](#close-this-day)).
+- **Appointments (`/admin/bookings`):** upcoming and past appointments
+  (paged), with a crew filter when two or more crews exist. Open any
+  appointment to see its phone number, address, note, answers to the booking
+  questions, email log, reminder emails (scheduled, sent, skipped or not sent
+  because the appointment was cancelled or moved) and calendar write-back
+  state, send **On the way** / **Mark done** updates, reassign a crew (when
+  multi-crew is configured), or reschedule or cancel on the customer's behalf
+  (sending email and updating Google and CalDAV calendars). Cancelling asks
+  you to confirm first.
+- **Services (`/admin/event-types`):** create, edit, pause and resume
+  services with exact start times or arrival windows, their descriptions,
+  weekly hours, windows, daily caps, travel buffers, reminder emails and
+  booking questions (see below).
+- **Calendars & email (`/admin/connect`):** says whether a calendar and email
+  are set up and links to both pages:
+  - **Calendars (`/admin/calendars`):** add or remove ICS feeds, enter Google
+    OAuth credentials, connect or disconnect Google Calendar through the web
+    redirect flow (`/admin/calendars/google/callback`), choose busy and write
+    calendars, add, edit or remove Apple iCloud and other CalDAV calendars,
+    and trigger a sync. A CalDAV calendar is signed in to before it is saved;
+    enter the server's address (`https://caldav.icloud.com/`) and penciled
+    lists the account's calendars to pick from. Its password (for iCloud, an
+    app-specific password) is stored in `secrets/caldav_<name>_password` and
+    never shown again; leave it blank when editing to keep it. See
+    [caldav.md](caldav.md).
+  - **Email (`/admin/mail`):** configure SMTP settings and send a test
+    message.
+- **Settings → Business (`/admin/business`):** how you meet customers,
+  business name, optional business phone and email (shown to customers when
+  booking is paused or a page cannot be shown), default time zone, 12-hour or
+  24-hour clock format, national holidays, public booking address
+  (`base_url`; while `PENCILED_BASE_URL` is set, that wins), appointment
+  limits (per internet address, per email address and reschedules per
+  appointment) and, unless in meetings mode, service-area postal codes,
+  out-of-area message, zones and travel-time table.
+- **Settings → Days off (`/admin/availability`):** see
+  [Change availability for one day](#change-availability-for-one-day).
+- **Settings → Crews (`/admin/crews`):** add, edit, pause or remove crews,
+  bind per-crew calendars and set optional per-crew weekly hours. When no
+  crews are configured, the rest of the admin stays uncluttered with zero
+  crew chrome.
+- **Settings → Brand & embed (`/admin/brand`):** your accent color (checked
+  for WCAG AA contrast when you save; the page says which button text penciled
+  picked and the ratios it reached), a PNG, JPEG or WebP logo of at most
+  256 KB (SVG is refused), the websites allowed to show your booking pages in
+  an iframe, and a copy-ready `<iframe>` for each enabled service. With no
+  website listed, no site can frame the pages. The admin is never framed. See
+  [config.md](config.md#brand-optional).
+- **Settings → Integrations (`/admin/integrations`):** links to **API tokens**
+  (`/admin/tokens`, see [api.md](api.md)) and **Webhooks** (`/admin/webhooks`).
+- **Settings → Password (`/admin/password`):** change the owner password.
+
+Each service can also set **Online changes close** (`cancel_cutoff`):
 how long before the start a customer can no longer cancel or reschedule from
 their link. Inside it their booking page says to contact you and shows your
-business phone and email; you can still change the booking here.
+business phone and email; you can still change the appointment here.
 
 ## Reminder emails and booking questions
 
-Both are set per event type on its edit page.
+Both are set per service on its edit page.
 
 - **Reminder emails:** enter up to 3 times before the booking, separated by
   commas, such as `24h, 2h` (from `15m` to `168h`). Leave it blank for none.
@@ -194,10 +243,10 @@ Both are set per event type on its edit page.
   choice must be answered and a checkbox must be ticked. Clear a question to
   remove it. A new question's key is made from its wording and kept when you
   reword it, so earlier answers stay matched. Questions are asked on your
-  public booking page and on **New booking**. See
+  public booking page and on **New appointment**. See
   [`[[question]]`](config.md#question-optional).
 
-## Job status
+## Visit status
 
 **On the way** and **Mark done** are offered only for appointments at the
 customer's address (services with `needs_address`). **On the way** is offered
@@ -220,17 +269,17 @@ reschedule an appointment marked done; you still can.
 
 ## Book for a customer
 
-Choose **New booking** on Bookings or the day sheet. The day sheet carries
-over the date you are viewing. Select an event type and date, enter the
+Choose **New appointment** on Appointments or the schedule. The schedule
+carries over the date you are viewing. Select a service and date, enter the
 postal code for a visit, then choose **Find times**. Times use the business
 time zone. The usual minimum notice applies unless you tick **Book anyway**.
 
-Pick a time, enter the customer's name and email, answer the event type's
+Pick a time, enter the customer's name and email, answer the service's
 questions, and add a note if needed.
 Visits also require a phone number, street and city. To change a postal code,
 find times again so the service area and travel time can be checked.
 
-**Create booking** rechecks availability before confirming. If someone else
+**Create appointment** rechecks availability before confirming. If someone else
 took the last place, choose another time. A repeated submission of the same
 form creates only one booking. Confirmation mail, Google Calendar updates
 and booking webhooks follow the same delivery settings and restore pause
@@ -253,7 +302,17 @@ choose **Custom hours** and enter ranges such as `09:00-12:00, 13:00-15:00`.
 Choose **Save date**. Edit a saved date in place, or use **Remove** to
 return to weekly hours.
 
-The change applies across all event types in the business time zone.
-Review the day sheet for existing appointments. Closing a date leaves them
+The change applies across all services in the business time zone.
+Review the schedule for existing appointments. Closing a date leaves them
 confirmed. See [the configuration guide](config.md#override-optional) for
 arrival windows and other scheduling rules.
+
+## Close this day
+
+On the schedule (**Today**, or any day reached with **Prev** and **Next**),
+**Close this day** at the bottom stops new appointments on that date, for a
+day off or an emergency. It asks first, and lists the confirmed appointments
+already on the date with links to each, so you can move or cancel them; they
+stay booked until you do. Confirming adds a closed date under **Settings →
+Days off** (a date with custom hours becomes closed). Remove it there to open
+the day again.

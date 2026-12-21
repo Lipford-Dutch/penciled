@@ -47,7 +47,7 @@ type tokensPageData struct {
 }
 
 func (h *Handler) buildTokensData(r *http.Request) (tokensPageData, error) {
-	sh := h.newShell(r, "API tokens", "tokens")
+	sh := h.newShell(r, "API tokens", "settings/integrations")
 	d := tokensPageData{
 		shellData:      sh,
 		ScopeRead:      true,

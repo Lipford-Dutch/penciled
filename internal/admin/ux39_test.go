@@ -67,7 +67,7 @@ func TestAdminCancelTakesTwoSteps(t *testing.T) {
 	wantNone(t, "detail", first, path+`/cancel"`, "Confirm cancellation")
 
 	step := env.get(path + "?action=cancel").Body.String()
-	wantAll(t, "confirm step", step, `action="`+path+`/cancel"`, "Confirm cancellation", "Keep booking", "Ann North", "2027-03-08", "Mail is off")
+	wantAll(t, "confirm step", step, `action="`+path+`/cancel"`, "Confirm cancellation", "Keep appointment", "Ann North", "2027-03-08", "Email is off")
 	if got := status(); got.Status != booking.StatusConfirmed {
 		t.Fatalf("opening the confirmation cancelled the booking")
 	}
@@ -88,7 +88,7 @@ func TestAdminPastBookingIsReadOnly(t *testing.T) {
 	env.now = b.End
 	for _, q := range []string{"", "?action=cancel"} {
 		body := env.get(fmt.Sprintf("/admin/bookings/%d%s", b.ID, q)).Body.String()
-		wantAll(t, "past"+q, body, "This booking has passed")
+		wantAll(t, "past"+q, body, "This appointment has passed")
 		wantNone(t, "past"+q, body, "Confirm cancellation", "Reschedule on customer", "action=cancel")
 	}
 }
@@ -134,7 +134,7 @@ func TestDashboardChecklist(t *testing.T) {
 	env := newTestEnv(t, true)
 	env.signIn(t, "owner-secret-pass-123")
 	body := env.get("/admin?setup=done").Body.String()
-	wantAll(t, "after setup", body, "Before you share your booking link", "Turn on mail", "Connect a calendar", "Set your public address", "Make a test booking", "Mail is off")
+	wantAll(t, "after setup", body, "Before you share your booking link", "Turn on email", "Connect a calendar", "Set your public address", "Make a test appointment", "Email is off")
 	wantNone(t, "after setup", body, "is live", "checklist__item--done")
 
 	// Everything needed done: mail, address, a booking. The list goes, and
@@ -149,7 +149,7 @@ func TestDashboardChecklist(t *testing.T) {
 		t.Fatal(err)
 	}
 	body = env.get("/admin").Body.String()
-	wantAll(t, "mail still off", body, "Mail is off", "Turn on mail")
+	wantAll(t, "mail still off", body, "Email is off", "Turn on email")
 	if n := strings.Count(body, "checklist__item--done"); n != 2 {
 		t.Errorf("%d items done, want the address and the booking", n)
 	}
@@ -159,7 +159,7 @@ func TestDashboardChecklist(t *testing.T) {
 	if err := os.WriteFile(p, raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	wantNone(t, "done", env.get("/admin").Body.String(), "Before you share", "Mail is off")
+	wantNone(t, "done", env.get("/admin").Body.String(), "Before you share", "Email is off")
 }
 
 func TestAdminFormLabelsAndErrorLinks(t *testing.T) {

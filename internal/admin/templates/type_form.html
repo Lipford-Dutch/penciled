@@ -1,20 +1,19 @@
 {{define "content"}}
 <div class="page-heading">
   <div>
-    <h1>{{if .IsNew}}New event type{{else}}{{.Name}}{{end}}</h1>
+    <h1>{{if .IsNew}}New service{{else}}{{.Name}}{{end}}</h1>
     {{if not .IsNew}}
     <p>Public link: <a class="mono" href="/{{.Slug}}">/{{.Slug}}</a>. The link name cannot be changed after creation so existing links keep working.</p>
     {{else}}
     <p>The public link address will be created from the service name.</p>
     {{end}}
   </div>
-  <span class="file-path">{{iconSm "file-text"}}{{.FilePath}}</span>
 </div>
 
 {{if .StaleConflict}}
 <section class="admin-card">
-  <h2>Current file on disk</h2>
-  <p class="hint">Your form values are preserved below. Compare them against the file currently on disk before saving again.</p>
+  <h2>Current settings for this service</h2>
+  <p class="hint">Your form values are kept below. Compare them with the current settings before saving again.</p>
   <pre class="mono">{{.CurrentOnDisk}}</pre>
 </section>
 {{end}}
@@ -29,10 +28,10 @@
       <div class="field">
         <label for="name">Name</label>
         <input class="input" id="name" name="name" type="text" value="{{.Name}}" required>
-        <p class="hint">Shown to visitors on your booking page, like Estimate visit.</p>
+        <p class="hint">Shown to customers on your booking page, like Intro call or Estimate visit.</p>
       </div>
       <div class="field">
-        <label for="kind">Booking style</label>
+        <label for="kind">Scheduling style</label>
         <select class="input" id="kind" name="kind">
           <option value="window"{{if eq .Kind "window"}} selected{{end}}>Arrival windows</option>
           <option value="exact"{{if eq .Kind "exact"}} selected{{end}}>Exact start times</option>
@@ -40,9 +39,9 @@
         <p class="hint">Arrival windows promise a span like 8:00 to 10:00. Exact times offer one start minute.</p>
       </div>
       <div class="field">
-        <label for="length">Job or meeting length</label>
+        <label for="length">Appointment length</label>
         <input class="input" id="length" name="length" type="text" value="{{.Length}}" placeholder="1h" required>
-        <p class="hint">How long the job takes. Examples: 30m, 1h, 1h30m.</p>
+        <p class="hint">How long the appointment takes. Examples: 30m, 1h, 1h30m.</p>
       </div>
       <div class="field">
         <label for="step">Spacing between start times (optional)</label>
@@ -54,19 +53,19 @@
     <div class="field">
       <label for="description">Description (optional)</label>
       <textarea class="input input--short" id="description" name="description" maxlength="500">{{.Description}}</textarea>
-      <p class="hint">A sentence or two for visitors, like what the visit covers and what it costs.</p>
+      <p class="hint">A sentence or two for customers, like what the appointment covers and what it costs.</p>
     </div>
 
     <div class="field-grid">
       <div class="field">
         <label for="buffer_before">Prep time before</label>
         <input class="input" id="buffer_before" name="buffer_before" type="text" value="{{.BufferBefore}}" placeholder="0m">
-        <p class="hint">Blocked before each booking. Examples: 0m, 15m.</p>
+        <p class="hint">Blocked before each appointment. Examples: 0m, 15m.</p>
       </div>
       <div class="field">
         <label for="buffer_after">Buffer after</label>
         <input class="input" id="buffer_after" name="buffer_after" type="text" value="{{.BufferAfter}}" placeholder="0m">
-        <p class="hint">Blocked after each booking for wrap-up. Examples: 0m, 10m, 15m.</p>
+        <p class="hint">Blocked after each appointment for wrap-up. Examples: 0m, 10m, 15m.</p>
       </div>
       <div class="field">
         <label for="minimum_notice">Minimum notice</label>
@@ -76,12 +75,12 @@
       <div class="field">
         <label for="how_far_ahead">How far ahead (days)</label>
         <input class="input" id="how_far_ahead" name="how_far_ahead" type="number" min="1" value="{{.HowFarAhead}}" required>
-        <p class="hint">Number of days from today visitors can book ahead, like 21 or 30.</p>
+        <p class="hint">Number of days from today customers can book ahead, like 21 or 30.</p>
       </div>
       <div class="field">
         <label for="cancel_cutoff">Online changes close</label>
         <input class="input" id="cancel_cutoff" name="cancel_cutoff" type="text" value="{{.CancelCutoff}}" placeholder="0m">
-        <p class="hint">How long before the start visitors can no longer cancel or reschedule from their link, like 24h. They are told to contact you; you can still change the booking here. 0m keeps changes open until it starts.</p>
+        <p class="hint">How long before the start customers can no longer cancel or reschedule from their link, like 24h. They are told to contact you; you can still change the appointment here. 0m keeps changes open until it starts.</p>
       </div>
     </div>
 
@@ -89,7 +88,7 @@
       <div class="field">
         <label for="daily_cap">Daily cap (0 = no cap)</label>
         <input class="input" id="daily_cap" name="daily_cap" type="number" min="0" value="{{.DailyCap}}">
-        <p class="hint">Maximum bookings per day for this service. Use 0 for no limit.</p>
+        <p class="hint">Maximum appointments per day for this service. Use 0 for no limit.</p>
       </div>
       <div class="field">
         <label for="time_zone">Time zone override</label>
@@ -105,22 +104,30 @@
         </select>
         <p class="hint">Leave on business default unless this service runs in another zone.</p>
       </div>
+      {{if .ShowVisits}}
       <div class="field">
         <label for="travel_buffer">Fallback travel time (visits only)</label>
         <input class="input" id="travel_buffer" name="travel_buffer" type="text" value="{{.TravelBuffer}}" placeholder="30m">
         <p class="hint">Used between visits when the travel table has no row. Examples: 20m, 30m.</p>
       </div>
+      {{else}}
+      <input type="hidden" name="travel_buffer" value="{{.TravelBuffer}}">
+      {{end}}
     </div>
 
     <div class="field-row">
       <label class="checkbox-row">
         <input type="checkbox" name="enabled" value="1"{{if .Enabled}} checked{{end}}>
-        <span>Active (open for bookings)</span>
+        <span>Active (customers can book it)</span>
       </label>
+      {{if .ShowVisits}}
       <label class="checkbox-row">
         <input type="checkbox" name="needs_address" value="1"{{if .NeedsAddress}} checked{{end}}>
-        <span>Visit at customer's address (checks service area and travel time)</span>
+        <span>Visit at the customer's address (checks service area and travel time)</span>
       </label>
+      {{else if .NeedsAddress}}
+      <input type="hidden" name="needs_address" value="1">
+      {{end}}
     </div>
   </section>
 
@@ -141,7 +148,7 @@
     <div class="admin-card__head">
       <div>
         <h2>Arrival windows</h2>
-        <p class="hint">Used when booking style is Arrival windows. Leave a row blank to remove it.</p>
+        <p class="hint">Used when scheduling style is Arrival windows. Leave a row blank to remove it.</p>
       </div>
       <button class="button button--small" type="submit" name="action" value="add_window" formnovalidate>Add another window</button>
     </div>
@@ -159,9 +166,9 @@
           <p class="hint">24-hour time, like 10:00.</p>
         </div>
         <div class="field">
-          <label for="win_capacity_{{$i}}">Jobs per window</label>
+          <label for="win_capacity_{{$i}}">Appointments per window</label>
           <input class="input" id="win_capacity_{{$i}}" name="win_capacity" type="number" min="1" value="{{.Capacity}}">
-          <p class="hint">How many bookings fit.</p>
+          <p class="hint">How many appointments fit.</p>
         </div>
         <div class="field">
           <label for="win_days_{{$i}}">Days (optional)</label>
@@ -173,7 +180,10 @@
     </div>
   </section>
 
-  {{if .AllCrews}}
+  {{if and .AllCrews (not .ShowVisits)}}
+  {{$sel := .SelectedCrews}}
+  {{range .AllCrews}}{{if crewHasCal $sel .Slug}}<input type="hidden" name="crews" value="{{.Slug}}">{{end}}{{end}}
+  {{else if .AllCrews}}
   <section class="admin-card">
     <h2>Eligible crews</h2>
     <p class="hint">Choose which crews can take this service. Leave all unchecked to allow any active crew.</p>
@@ -192,15 +202,15 @@
   <section class="admin-card">
     <h2>Reminder emails</h2>
     <div class="field">
-      <label for="reminders">Send reminders before the booking (optional)</label>
+      <label for="reminders">Send reminders before the appointment (optional)</label>
       <input class="input" id="reminders" name="reminders" type="text" value="{{.Reminders}}" placeholder="24h, 2h">
-      <p class="hint">Up to 3, separated by commas, from 15m to 168h before. Example: 24h, 2h. Sent to the customer only while mail is on, never for a cancelled or moved booking. Leave blank for none.</p>
+      <p class="hint">Up to 3, separated by commas, from 15m to 168h before. Example: 24h, 2h. Sent to the customer only while email is on, never for a cancelled or moved appointment. Leave blank for none.</p>
     </div>
   </section>
 
   <section class="admin-card">
     <h2>Questions on the booking form</h2>
-    <p class="hint">Up to 5 questions every customer answers when booking. Leave the question blank to remove it. Answers show on the booking and the day sheet.</p>
+    <p class="hint">Up to 5 questions every customer answers when booking. Leave the question blank to remove it. Answers show on the appointment and the schedule.</p>
     <div class="form-stack">
       {{range .Questions}}
       <fieldset class="question-row">
@@ -235,8 +245,9 @@
   </section>
 
   <div class="actions">
-    <button class="button button--primary" type="submit">Save event type</button>
-    <a class="button" href="/admin/event-types">Back to event types</a>
+    <button class="button button--primary" type="submit">Save service</button>
+    <a class="button" href="/admin/event-types">Back to services</a>
   </div>
 </form>
+{{template "storage" .FilePath}}
 {{end}}

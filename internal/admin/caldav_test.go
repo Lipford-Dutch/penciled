@@ -120,7 +120,7 @@ func TestCalendarsCalDAVFlow(t *testing.T) {
 	noLeak("config.toml", string(raw))
 	body, fh = page()
 	noLeak("calendars page", body)
-	if !strings.Contains(body, "caldav:icloud") || !strings.Contains(body, "takes confirmed bookings") {
+	if !strings.Contains(body, "caldav:icloud") || !strings.Contains(body, "takes confirmed appointments") {
 		t.Error("saved calendar not listed")
 	}
 	if strings.Contains(body, home) {

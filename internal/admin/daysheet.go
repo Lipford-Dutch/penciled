@@ -36,6 +36,7 @@ type daySheetData struct {
 	CrewLinks  []crewFilterLink
 	Groups     []dayCrewGroup // populated when MultiCrew && CrewFilter == ""
 	Items      []dayItem
+	Close      closeDayView
 }
 
 type dayItem struct {
@@ -81,6 +82,8 @@ func (h *Handler) handleDaySheetGet(w http.ResponseWriter, r *http.Request) {
 	}
 
 	tf := cfg.Business.TimeFormat
+	visits := cfg.Business.ShowsVisits() // meetings mode hides crews, travel and visit status
+	multiCrew := visits && cfg.MultiCrew()
 	dateISO := sheet.Date.Format("2006-01-02")
 	link := func(d time.Time, crew string) string {
 		v := url.Values{"date": {d.Format("2006-01-02")}}
@@ -94,7 +97,7 @@ func (h *Handler) handleDaySheetGet(w http.ResponseWriter, r *http.Request) {
 		todayHref = "/admin/day?" + url.Values{"crew": {crewFilter}}.Encode()
 	}
 	d := daySheetData{
-		shellData:  h.newShell(r, "Day sheet "+dateISO, "day"),
+		shellData:  h.newShell(r, "Schedule "+dateISO, "today"),
 		DateISO:    dateISO,
 		DateLabel:  sheet.Date.Format("Monday, January 2, 2006"),
 		Summary:    daySummary(sheet, tf),
@@ -103,12 +106,16 @@ func (h *Handler) handleDaySheetGet(w http.ResponseWriter, r *http.Request) {
 		TodayHref:  todayHref,
 		NextHref:   link(sheet.Date.AddDate(0, 0, 1), crewFilter),
 		ReturnTo:   link(sheet.Date, crewFilter),
-		MultiCrew:  cfg.MultiCrew(),
+		MultiCrew:  multiCrew,
 		CrewFilter: crewFilter,
 	}
 	d.Flash = statusFlash(r.URL.Query().Get("flash"))
+	if r.URL.Query().Get("flash") == "day_closed" {
+		d.Flash = "This day is closed to new appointments. Appointments already on it are kept."
+	}
+	d.Close = h.closeDay(r, cfg, sheet, crewFilter, d.CSRFToken)
 
-	if cfg.MultiCrew() {
+	if multiCrew {
 		d.CrewLinks = append(d.CrewLinks, crewFilterLink{
 			Slug: "", Name: "All crews", Href: link(sheet.Date, ""), Active: crewFilter == "",
 		})
@@ -122,9 +129,11 @@ func (h *Handler) handleDaySheetGet(w http.ResponseWriter, r *http.Request) {
 	buildItems := func(jobs []booking.DayJob) []dayItem {
 		var items []dayItem
 		for _, j := range jobs {
-			if j.TravelSource != booking.TravelNone {
+			if visits && j.TravelSource != booking.TravelNone {
 				items = append(items, dayItem{IsTravel: true, TravelText: travelText(j)})
 			}
+			status := h.jobStatus(j.Booking, sheet.Location, tf)
+			status.ShowStatus = status.ShowStatus && visits
 			st, en := j.Start.In(sheet.Location), j.End.In(sheet.Location)
 			when := config.FormatClock(st, tf) + " to " + config.FormatClock(en, tf)
 			if j.Kind != "window" {
@@ -145,7 +154,7 @@ func (h *Handler) handleDaySheetGet(w http.ResponseWriter, r *http.Request) {
 				Answers:       j.Answers,
 				CSRFToken:     d.CSRFToken,
 				ReturnTo:      d.ReturnTo,
-				jobStatusView: h.jobStatus(j.Booking, sheet.Location, tf),
+				jobStatusView: status,
 			})
 		}
 		return items
@@ -153,7 +162,7 @@ func (h *Handler) handleDaySheetGet(w http.ResponseWriter, r *http.Request) {
 
 	d.Items = buildItems(sheet.Jobs)
 
-	if cfg.MultiCrew() && crewFilter == "" && len(sheet.Jobs) > 0 {
+	if multiCrew && crewFilter == "" && len(sheet.Jobs) > 0 {
 		byCrew := map[string][]booking.DayJob{}
 		for _, j := range sheet.Jobs {
 			byCrew[j.CrewSlug] = append(byCrew[j.CrewSlug], j)
@@ -207,11 +216,11 @@ func daySummary(sheet booking.DaySheet, tf string) string {
 	n := len(sheet.Jobs)
 	switch n {
 	case 0:
-		return "No jobs"
+		return "No appointments"
 	case 1:
-		return "1 job · " + daySpan(sheet, tf)
+		return "1 appointment · " + daySpan(sheet, tf)
 	}
-	return fmt.Sprintf("%d jobs · %s", n, daySpan(sheet, tf))
+	return fmt.Sprintf("%d appointments · %s", n, daySpan(sheet, tf))
 }
 
 func daySpan(sheet booking.DaySheet, tf string) string {

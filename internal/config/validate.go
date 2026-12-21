@@ -47,6 +47,7 @@ type rawBusiness struct {
 	TimeZone   string `toml:"time_zone"`
 	TimeFormat string `toml:"time_format"`
 	Holidays   string `toml:"holidays"`
+	Mode       string `toml:"mode"`
 }
 
 type rawEventType struct {
@@ -139,6 +140,12 @@ func parseConfigBytes(data []byte, rel string) (*Config, []FieldError) {
 	if holidays != "" && holidays != HolidaysUS {
 		errs = append(errs, FieldError{File: rel, Key: "business.holidays", Msg: `must be "" or "us"`})
 	}
+	mode := strings.TrimSpace(raw.Business.Mode)
+	if mode == "" {
+		mode = ModeBoth
+	} else if mode != ModeMeetings && mode != ModeVisits && mode != ModeBoth {
+		errs = append(errs, FieldError{File: rel, Key: "business.mode", Msg: `must be "meetings", "visits" or "both"`})
+	}
 	server, serverErrs := parseServer(rel, raw.Server)
 	errs = append(errs, serverErrs...)
 	cal, calErrs := parseCalendar(rel, raw.Calendar)
@@ -167,6 +174,7 @@ func parseConfigBytes(data []byte, rel string) (*Config, []FieldError) {
 			TimeZone:   raw.Business.TimeZone,
 			TimeFormat: tf,
 			Holidays:   holidays,
+			Mode:       mode,
 			Location:   loc,
 		},
 		Server:   server,

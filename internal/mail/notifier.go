@@ -278,9 +278,9 @@ func ignorePaused(err error) error {
 func staleStatus(job store.MailOutboxJob, b booking.Booking) string {
 	switch {
 	case b.Status != booking.StatusConfirmed:
-		return "the booking was cancelled"
+		return "the appointment was cancelled"
 	case !job.BookingStart.IsZero() && !b.Start.Equal(job.BookingStart):
-		return "the booking was moved"
+		return "the appointment was moved"
 	case job.Kind == string(KindOnTheWay) && b.OnTheWaySent.IsZero(),
 		job.Kind == string(KindCompleted) && b.CompletedAt.IsZero():
 		return "the status was undone"

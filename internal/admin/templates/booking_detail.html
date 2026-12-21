@@ -1,7 +1,7 @@
 {{define "content"}}
 <div class="page-heading">
   <div>
-    <h1>Booking #{{.Booking.ID}}</h1>
+    <h1>Appointment #{{.Booking.ID}}</h1>
     <p>{{.EventName}} · {{.DateLabel}} · {{.WhenLabel}} ({{.TimeZone}})</p>
   </div>
   <div class="actions">
@@ -10,7 +10,7 @@
     {{else}}
     <span class="status status--cancelled">{{iconSm "calendar-x"}} Cancelled</span>
     {{end}}
-    <a class="button button--small" href="/admin/bookings{{if .IsPast}}?tab=past{{end}}">Back to bookings</a>
+    <a class="button button--small" href="/admin/bookings{{if .IsPast}}?tab=past{{end}}">Back to appointments</a>
   </div>
 </div>
 
@@ -18,7 +18,7 @@
   <h2>Details</h2>
   <dl class="detail-list">
     <div class="detail-row">
-      <dt>Visitor</dt>
+      <dt>Customer</dt>
       <dd>{{.Booking.Name}} &lt;<a href="mailto:{{.Booking.Email}}">{{.Booking.Email}}</a>&gt;</dd>
     </div>
     {{if .Booking.Phone}}
@@ -28,10 +28,10 @@
     </div>
     {{end}}
     <div class="detail-row">
-      <dt>Event type</dt>
+      <dt>Service</dt>
       <dd>{{.EventName}} (<span class="mono">{{.Booking.EventType}}</span>)</dd>
     </div>
-    {{if .ShowCrew}}
+    {{if and .ShowCrew .ShowVisits}}
     <div class="detail-row">
       <dt>Crew</dt>
       <dd>{{if .CrewName}}{{.CrewName}} (<span class="mono">{{.Booking.CrewSlug}}</span>){{else}}<span class="muted">Unassigned</span>{{end}}</dd>
@@ -42,7 +42,7 @@
       <dd>{{.DateLabel}} · {{.WhenLabel}} ({{.TimeZone}})</dd>
     </div>
     <div class="detail-row">
-      <dt>Visitor time zone</dt>
+      <dt>Customer time zone</dt>
       <dd>{{zoneLabel .Booking.TimeZone}}</dd>
     </div>
     {{if .Address}}
@@ -74,10 +74,10 @@
 </section>
 {{end}}
 
-{{if .ShowStatus}}
+{{if and .ShowStatus .ShowVisits}}
 <section class="admin-card">
-  <h2>Job status</h2>
-  <p class="hint">Let the customer know when you head out, or that the work is done.{{if .MailOn}} Sends a short email to {{.Booking.Email}} 2 minutes later, so you can undo a mistake{{if .OutboundPaused}}; it waits while outbound delivery is paused{{end}}.{{else}} Mail is off, so status is recorded here only.{{end}} "On the way" is offered on the day of the appointment, "Done" once it has started.</p>
+  <h2>Visit status</h2>
+  <p class="hint">Let the customer know when you head out, or that the work is done.{{if .MailOn}} Sends a short email to {{.Booking.Email}} 2 minutes later, so you can undo a mistake{{if .OutboundPaused}}; it waits while outbound delivery is paused{{end}}.{{else}} Email is off, so status is recorded here only.{{end}} "On the way" is offered on the day of the appointment, "Done" once it has started.</p>
   <div class="form-stack">
     {{if .OnTheWayAt}}
     <div class="actions"><span class="status status--confirmed">{{iconSm "circle-check"}} On the way · {{.OnTheWayAt}}{{if .OnTheWayNote}} — {{.OnTheWayNote}}{{end}}</span>
@@ -124,22 +124,22 @@
 
 {{if .IsPast}}
 <section class="admin-card">
-  <p>This booking has passed, so it can no longer be moved or cancelled.</p>
+  <p>This appointment has passed, so it can no longer be moved or cancelled.</p>
 </section>
 {{else if .ShowCancel}}
 <section class="cancel-confirm" id="cancel" aria-labelledby="cancel-heading">
-  <h2 id="cancel-heading">Cancel this booking</h2>
-  <p>You are cancelling {{.EventName}} for {{.Booking.Name}} on {{.DateLabel}} ({{.WhenLabel}}). This releases the time.{{if .MailOn}} {{.Booking.Email}} gets an email.{{else}} Mail is off, so tell the customer yourself.{{end}}{{if .HasCalEvent}} The calendar event is removed.{{end}}</p>
+  <h2 id="cancel-heading">Cancel this appointment</h2>
+  <p>You are cancelling {{.EventName}} for {{.Booking.Name}} on {{.DateLabel}} ({{.WhenLabel}}). This releases the time.{{if .MailOn}} {{.Booking.Email}} gets an email.{{else}} Email is off, so tell the customer yourself.{{end}}{{if .HasCalEvent}} The calendar event is removed.{{end}}</p>
   <div class="cancel-confirm__actions">
     <form method="post" action="/admin/bookings/{{.Booking.ID}}/cancel">
       <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
       <button class="button button--danger" type="submit">Confirm cancellation</button>
     </form>
-    <a class="button button--quiet" href="/admin/bookings/{{.Booking.ID}}">Keep booking</a>
+    <a class="button button--quiet" href="/admin/bookings/{{.Booking.ID}}">Keep appointment</a>
   </div>
 </section>
 {{else if .IsConfirmed}}
-{{if and .MultiCrew .EligibleCrews}}
+{{if and .MultiCrew .EligibleCrews .ShowVisits}}
 <section class="admin-card">
   <h2>Reassign crew</h2>
   <form class="form-stack" method="post" action="/admin/bookings/{{.Booking.ID}}/crew">
@@ -177,29 +177,29 @@
       </select>
     </div>
     <div class="actions">
-      <button class="button button--primary button--small" type="submit">Reschedule booking</button>
+      <button class="button button--primary button--small" type="submit">Reschedule appointment</button>
     </div>
   </form>
   {{else}}
-  <p class="hint">No other open times are available in the booking horizon.</p>
+  <p class="hint">No other open times are available as far ahead as this service can be booked.</p>
   {{end}}
 </section>
 
 <section class="admin-card">
-  <h2>Cancel booking</h2>
+  <h2>Cancel appointment</h2>
   <p class="hint">You will be asked to confirm before anything is cancelled.</p>
   <div class="actions">
-    <a class="button button--danger-outline button--small" href="/admin/bookings/{{.Booking.ID}}?action=cancel#cancel">Cancel booking</a>
+    <a class="button button--danger-outline button--small" href="/admin/bookings/{{.Booking.ID}}?action=cancel#cancel">Cancel appointment</a>
   </div>
 </section>
 {{end}}
 
 <section class="admin-card">
-  <h2>Mail and calendar state</h2>
+  <h2>Email and calendar state</h2>
   {{range .CalEvents}}
   <p>{{.Label}} (<span class="mono">{{.CalendarID}}</span>): <strong>{{.State}}</strong>{{if .Error}} — {{.Error}}{{end}}</p>
   {{else}}
-  <p class="hint">No calendar write-back recorded for this booking.</p>
+  <p class="hint">No calendar write-back recorded for this appointment.</p>
   {{end}}
 
   {{if .MailLogs}}
@@ -226,7 +226,7 @@
     </table>
   </div>
   {{else}}
-  <p class="hint">No mail attempts recorded for this booking.</p>
+  <p class="hint">No emails recorded for this appointment.</p>
   {{end}}
 
   {{if .Reminders}}

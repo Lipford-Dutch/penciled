@@ -1,0 +1,36 @@
+{{define "close-day"}}
+{{with .Close}}
+<section class="admin-card" id="close-day" aria-labelledby="close-day-heading">
+  {{if .Closed}}
+  <h2 id="close-day-heading">This day is closed</h2>
+  <p class="hint">Customers cannot book {{.Label}}. To open it again, remove it under <a href="/admin/availability">Settings: Days off</a>.</p>
+  {{else if .Confirm}}
+  <h2 id="close-day-heading">Close {{.Label}}?</h2>
+  {{if .Appointments}}
+  <p>Customers will not be able to book this day. These confirmed appointments are already on it and stay booked; move or cancel each one from its page:</p>
+  <ul data-close-day-appointments>
+    {{range .Appointments}}
+    <li><a href="/admin/bookings/{{.ID}}">{{.When}} · {{.Name}} · {{.Service}}</a></li>
+    {{end}}
+  </ul>
+  {{else}}
+  <p>Customers will not be able to book this day. No confirmed appointments are on it.</p>
+  {{end}}
+  <div class="cancel-confirm__actions">
+    <form method="post" action="/admin/day/close">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <input type="hidden" name="date" value="{{.Date}}">
+      <button class="button button--danger" type="submit">Close this day</button>
+    </form>
+    <a class="button button--quiet" href="/admin/day?date={{.Date}}">Keep it open</a>
+  </div>
+  {{else}}
+  <h2 id="close-day-heading">Close this day</h2>
+  <p class="hint">Stop new appointments on {{.Label}}, for a day off or an emergency. You confirm on the next step.</p>
+  <div class="actions">
+    <a class="button button--danger-outline button--small" href="/admin/day?date={{.Date}}&amp;action=close#close-day">Close this day</a>
+  </div>
+  {{end}}
+</section>
+{{end}}
+{{end}}

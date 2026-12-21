@@ -41,7 +41,11 @@ and mails both sides a confirmation with links to cancel or reschedule. It leads
 with **service businesses**: trades and home services that book a visit to the
 customer's address and promise an arrival window, not a meeting at an exact minute.
 It also does the plain Calendly case of a meeting link, for one person or a small
-shop who wants that without paying for it or handing over their calendar. v1 is done when every row marked **v1** in §3 works on
+shop who wants that without paying for it or handing over their calendar.
+Since 2026-12-21 (decision 15 in §9) it is positioned for small businesses and
+freelancers in general: consultants, advisers, attorneys, trades, anyone with one
+calendar or a small team. Going to the customer's address is one option,
+chosen with `[business] mode`, not the product's identity. v1 is done when every row marked **v1** in §3 works on
 Linux and macOS and `scripts/accept.sh` passes from a clean clone.
 
 ## 2. Inspirations and what to skip
@@ -61,7 +65,8 @@ licence file before copying anything.
 and calrs (Rust, started March 2026) already do it and are active. One binary is
 therefore not what sets penciled apart. What does: the service-business mode
 (§3 rows 13 to 13c), which none of the five is built around, and staying smaller
-than all of them. The decision on 2026-11-28 was to lead with it.
+than all of them. The decision on 2026-11-28 was to lead with it; on 2026-12-21
+it became one option among several (§9, decision 15).
 
 ## 3. Feature matrix
 
@@ -321,7 +326,8 @@ no test touches a real calendar or mailbox.
 
 Decided on 2026-11-28:
 
-1. **Lead with the service-business mode.** Arrival windows, service areas, travel
+1. **Lead with the service-business mode.** (Superseded on 2026-12-21 by
+   decision 15.) Arrival windows, service areas, travel
    buffers and a day sheet are in v1, because two active projects already cover
    the plain single-binary booking page and none is built around a visit to the
    customer. The plain meeting-link case stays supported.
@@ -375,6 +381,20 @@ Decided on 2026-12-10, before 1.0:
     owner and "Save this page" for the visitor.
 14. **An address on the day sheet opens the device's maps app** when the owner
     taps it. penciled still looks nothing up.
+
+Decided on 2026-12-21 (#65):
+
+15. **Small businesses and freelancers first; visits are an option.** This
+    supersedes decision 1. penciled is for anyone with one calendar or a small
+    team, and most of them meet customers by video, phone or at their office.
+    `[business] mode` (`meetings`, `visits`, `both`; missing means `both`, so
+    existing installs are unchanged) chooses what the owner UI shows: in
+    `meetings` it hides service area, zones, travel, crews, the visit option
+    and On the way / Done. The config, CLI and API work the same in every mode.
+    Setup asks "How do you meet customers?" and creates an intro call (meetings
+    or both) or an estimate visit (visits). Owners read appointment, customer,
+    service and schedule; URLs, CLI commands, config keys and the API keep their
+    names.
 
 ## 10. Process
 

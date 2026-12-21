@@ -80,16 +80,16 @@ func (n *Notifier) processReminder(ctx context.Context, r store.Reminder) error 
 	b, err := n.Store.ByID(ctx, r.BookingID)
 	switch {
 	case errors.Is(err, store.ErrNoBooking):
-		return finish(store.ReminderCancelled, "the booking no longer exists")
+		return finish(store.ReminderCancelled, "the appointment no longer exists")
 	case err != nil:
 		_ = n.Store.FinishReminder(ctx, r.ID, store.ReminderPending, r.Attempts, now.Add(time.Minute), err.Error(), now)
 		return err
 	case b.Status != booking.StatusConfirmed:
-		return finish(store.ReminderCancelled, "the booking was cancelled")
+		return finish(store.ReminderCancelled, "the appointment was cancelled")
 	case !b.Start.Equal(r.BookingStart):
-		return finish(store.ReminderCancelled, "the booking was moved")
+		return finish(store.ReminderCancelled, "the appointment was moved")
 	case !now.Before(b.Start):
-		return finish(store.ReminderSkipped, "the booking had already started")
+		return finish(store.ReminderSkipped, "the appointment had already started")
 	}
 
 	sendErr := n.sendReminder(ctx, b, now)

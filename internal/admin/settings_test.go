@@ -152,7 +152,7 @@ func TestStaleHashConflictOnEventTypeAndBusiness(t *testing.T) {
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("stale event type save: got %d, want 409", rec.Code)
 	}
-	if !strings.Contains(rec.Body.String(), "My Unsaved Name") || !strings.Contains(rec.Body.String(), "Current file on disk") {
+	if !strings.Contains(rec.Body.String(), "My Unsaved Name") || !strings.Contains(rec.Body.String(), "Current settings for this service") {
 		t.Fatal("stale conflict page must keep user input and show current disk file")
 	}
 	diskNow, _ := os.ReadFile(etPath)

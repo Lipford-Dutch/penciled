@@ -24,6 +24,9 @@ func FormatConfig(cfg *Config) []byte {
 	if cfg.Business.TimeFormat != "" && cfg.Business.TimeFormat != TimeFormat12h {
 		fmt.Fprintf(&b, "time_format = %s\n", tomlString(cfg.Business.TimeFormat))
 	}
+	if cfg.Business.Mode != "" && cfg.Business.Mode != ModeBoth {
+		fmt.Fprintf(&b, "mode = %s\n", tomlString(cfg.Business.Mode))
+	}
 	if cfg.Business.Holidays != "" {
 		fmt.Fprintf(&b, "holidays = %s\n", tomlString(cfg.Business.Holidays))
 	}

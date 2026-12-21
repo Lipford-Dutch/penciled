@@ -73,6 +73,14 @@ const (
 	HolidaysUS = "us"
 )
 
+// Business modes for [business] mode: how the owner meets customers.
+// The mode only changes what the owner UI shows; config and the API work the same in every mode.
+const (
+	ModeMeetings = "meetings" // video, phone or the owner's office
+	ModeVisits   = "visits"   // at the customer's address
+	ModeBoth     = "both"     // the default when the key is missing
+)
+
 // Business holds the [business] table from config.toml.
 type Business struct {
 	Name       string
@@ -81,8 +89,13 @@ type Business struct {
 	TimeZone   string
 	TimeFormat string // "12h" (default) or "24h"
 	Holidays   string // "" (none) or "us"
+	Mode       string // "meetings", "visits" or "both" (default)
 	Location   *time.Location
 }
+
+// ShowsVisits reports whether the owner UI shows on-site features
+// (service area, travel, crews, visit types, On the way and Done).
+func (b Business) ShowsVisits() bool { return b.Mode != ModeMeetings }
 
 // FormatClock formats t's wall-clock time according to timeFormat ("12h" or "24h").
 // Unknown or empty values default to the 12-hour clock ("8:00 AM", "1:30 PM").

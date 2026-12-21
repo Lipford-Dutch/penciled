@@ -28,7 +28,7 @@ func (h *Handler) handleAvailability(w http.ResponseWriter, r *http.Request) {
 		h.renderAuthError(w, http.StatusInternalServerError, "Could not load config", err.Error())
 		return
 	}
-	d := availabilityData{shellData: h.newShell(r, "Days off and custom hours", "settings"), FileHash: hash, Zone: tz.Label(cfg.Business.TimeZone)}
+	d := availabilityData{shellData: h.newShell(r, "Days off and custom hours", "settings/days-off"), FileHash: hash, Zone: tz.Label(cfg.Business.TimeZone)}
 	status := http.StatusOK
 	if r.Method == http.MethodPost {
 		original := r.PostForm.Get("original")

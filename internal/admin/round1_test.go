@@ -190,25 +190,6 @@ func TestSetupNeedsGeneratedCodeByDefault(t *testing.T) {
 
 // Round 2 (macOS, PR #34).
 
-// The first event type made at setup gets the same bounded slug as one made
-// later; a very long name is not a raw "file name too long".
-func TestSetupLongTypeNameGetsBoundedSlug(t *testing.T) {
-	env := newTestEnv(t, false)
-	tok := extractCSRF(t, env.get("/admin/setup").Body.String())
-	rec := env.postForm("/admin/setup", url.Values{
-		"csrf_token": {tok},
-		"password":   {"owner-secret-pass-123"}, "password_confirm": {"owner-secret-pass-123"},
-		"business_name": {"Peak Plumbing"}, "time_zone": {"America/New_York"},
-		"type_name": {strings.Repeat("a", 300)}, "type_kind": {"window"}, "type_length": {"1h"},
-	})
-	if rec.Code != http.StatusSeeOther {
-		t.Fatalf("setup with a 300-character type name: %d\n%s", rec.Code, rec.Body.String())
-	}
-	if _, err := os.Stat(filepath.Join(env.dir, "types", strings.Repeat("a", 64)+".toml")); err != nil {
-		t.Errorf("first event type not saved under a 64-byte slug: %v", err)
-	}
-}
-
 // Two saves made from the same copy of a file: one wins, the other is told
 // the file changed.
 func TestConcurrentSavesOneConflicts(t *testing.T) {
