@@ -2,7 +2,7 @@
 <div class="page-heading">
   <div>
     <h1>Calendars</h1>
-    <p>Busy time is read from your calendars so penciled never double-books you. Bookings can also be written to a Google or CalDAV calendar.</p>
+    <p>Busy time is read from your calendars so penciled never double-books you. Appointments can also be written to a Google or CalDAV calendar.</p>
   </div>
   <div class="actions">
     <form class="inline-form" method="post" action="/admin/calendars/sync">
@@ -14,7 +14,7 @@
 
 {{if .StaleConflict}}
 <section class="admin-card">
-  <h2>Current config.toml on disk</h2>
+  <h2>Current settings</h2>
   <pre class="mono">{{.CurrentOnDisk}}</pre>
 </section>
 {{end}}
@@ -124,9 +124,9 @@
       {{end}}
     </div>
     <div class="field">
-      <label for="google_write">Write confirmed bookings to</label>
+      <label for="google_write">Write confirmed appointments to</label>
       <select class="input" id="google_write" name="write">
-        <option value=""{{if eq .GoogleWrite ""}} selected{{end}}>Do not write bookings to Google</option>
+        <option value=""{{if eq .GoogleWrite ""}} selected{{end}}>Do not write appointments to Google</option>
         {{range .GoogleCalendars}}
         <option value="{{.ID}}"{{if eq .ID $.GoogleWrite}} selected{{end}}>{{.Summary}} ({{.ID}})</option>
         {{end}}
@@ -143,7 +143,7 @@
   <div class="admin-card__head">
     <div>
       <h2>Apple iCloud and CalDAV calendars</h2>
-      <p class="hint">Works with iCloud, Fastmail, Nextcloud, Radicale, Baikal and other CalDAV servers. Each calendar can be read for busy time, take your confirmed bookings, or both. Only one CalDAV calendar takes bookings.</p>
+      <p class="hint">Works with iCloud, Fastmail, Nextcloud, Radicale, Baikal and other CalDAV servers. Each calendar can be read for busy time, take your confirmed appointments, or both. Only one CalDAV calendar takes appointments.</p>
     </div>
   </div>
 
@@ -153,7 +153,7 @@
     <div class="connection">
       <div>
         <div class="connection__name mono">caldav:{{.Name}}</div>
-        <div class="connection__meta">{{.Username}} at {{.Host}} · {{if .Busy}}read for busy time{{end}}{{if and .Busy .Write}} and {{end}}{{if .Write}}takes confirmed bookings{{end}} · password {{if .FromEnv}}from environment variable {{.FromEnv}}{{else}}stored, never shown{{end}}</div>
+        <div class="connection__meta">{{.Username}} at {{.Host}} · {{if .Busy}}read for busy time{{end}}{{if and .Busy .Write}} and {{end}}{{if .Write}}takes confirmed appointments{{end}} · password {{if .FromEnv}}from environment variable {{.FromEnv}}{{else}}stored, never shown{{end}}</div>
       </div>
       <div class="connection__end">
         <a class="button button--quiet button--small" href="/admin/calendars?edit_caldav={{.Name}}#caldav">Edit</a>
@@ -212,7 +212,7 @@
       </label>
       <label class="checkbox-row">
         <input type="checkbox" name="caldav_write" value="1"{{if .CalDAVForm.Write}} checked{{end}}>
-        <span>Write confirmed bookings to this calendar (moved when rescheduled, deleted when cancelled)</span>
+        <span>Write confirmed appointments to this calendar (moved when rescheduled, deleted when cancelled)</span>
       </label>
     </div>
     <div class="actions">

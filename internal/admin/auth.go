@@ -198,7 +198,7 @@ func setupChecklist(cfg *config.Config, calendarOK, booked, justSetUp bool) []ch
 		{cfg.Mail != nil, "Turn on mail", "So you and your customers hear about each booking.", "/admin/mail", "Set up mail"},
 		{calendarOK, "Connect a calendar (optional)", "So nobody can book a time you are already busy.", "/admin/calendars", "Connect a calendar"},
 		{!isLoopbackBaseURL(cfg.Server.BaseURL), "Set your public address", "So links in mail open on your customers' phones.", "/admin/business#base_url", "Set the address"},
-		{booked, "Make a test booking", "Book yourself once, then cancel it, to see what customers see.", cfg.Server.BaseURL, "Open your booking page"},
+		{booked, "Make a test appointment", "Book yourself once, then cancel it, to see what customers see.", cfg.Server.BaseURL, "Open your booking page"},
 	}
 	if justSetUp || !items[0].Done || !items[2].Done || !items[3].Done {
 		return items
@@ -282,7 +282,7 @@ func (h *Handler) handleDashboard(w http.ResponseWriter, r *http.Request) {
 	} else if failed, err := h.svc.Store.FailedMailCount(r.Context()); err == nil && failed > 0 {
 		d.MailState = fmt.Sprintf("%d delivery failure(s)", failed)
 		d.MailStatus = "attention"
-		d.MailWarning = fmt.Sprintf("%d booking email(s) failed to deliver. Check SMTP settings and Bookings for details.", failed)
+		d.MailWarning = fmt.Sprintf("%d appointment email(s) failed to deliver. Check the email settings, and Appointments for details.", failed)
 	} else {
 		d.MailState = "Configured (" + cfg.Mail.Host + ")"
 		d.MailStatus = "active"

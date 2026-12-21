@@ -28,11 +28,11 @@
       <legend>Scopes</legend>
       <label class="checkbox-row">
         <input type="checkbox" name="scope" value="read"{{if .ScopeRead}} checked{{end}}>
-        <span><strong>read</strong> — read event types, open slots, bookings and the day sheet</span>
+        <span><strong>read</strong> — read services, open times, appointments and the schedule</span>
       </label>
       <label class="checkbox-row">
         <input type="checkbox" name="scope" value="book"{{if .ScopeBook}} checked{{end}}>
-        <span><strong>book</strong> — create, reschedule and cancel bookings</span>
+        <span><strong>book</strong> — create, reschedule and cancel appointments</span>
       </label>
       <label class="checkbox-row">
         <input type="checkbox" name="scope" value="admin"{{if .ScopeAdmin}} checked{{end}}>
@@ -98,7 +98,7 @@
 
 <section class="admin-card">
   <h2>Agent endpoints</h2>
-  <p class="hint">Agents authenticate with <span class="mono">Authorization: Bearer pen_v1_…</span> and never use browser cookies or see visitor cancel/reschedule secrets.</p>
+  <p class="hint">Agents authenticate with <span class="mono">Authorization: Bearer pen_v1_…</span> and never use browser cookies or see customers' cancel and reschedule links.</p>
   <dl class="facts">
     <div><dt>MCP (Streamable HTTP)</dt><dd class="mono">{{.BaseURL}}/mcp</dd></div>
     <div><dt>MCP (local stdio)</dt><dd class="mono">penciled mcp</dd></div>

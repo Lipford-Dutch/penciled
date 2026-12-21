@@ -45,7 +45,7 @@ func (h *Handler) newBookingAnyway(w http.ResponseWriter, r *http.Request, d *ne
 	if d.Key == "" {
 		key, err := randomToken(24)
 		if err != nil {
-			render(http.StatusInternalServerError, "Could not prepare the booking form.")
+			render(http.StatusInternalServerError, "Could not prepare the appointment form.")
 			return
 		}
 		d.Key = key

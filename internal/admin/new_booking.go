@@ -105,7 +105,7 @@ func (h *Handler) handleNewBooking(w http.ResponseWriter, r *http.Request) {
 	render := func(status int, msg string) { d.Error = msg; h.render(w, status, "new_booking.html", d) }
 	if d.Selected == nil {
 		if r.FormValue("type") != "" || r.Method == http.MethodPost {
-			render(http.StatusBadRequest, "Choose an enabled event type.")
+			render(http.StatusBadRequest, "Choose a service that is turned on.")
 			return
 		}
 		render(http.StatusOK, "")
@@ -152,7 +152,7 @@ func (h *Handler) handleNewBooking(w http.ResponseWriter, r *http.Request) {
 	}
 	d.Key, err = randomToken(24)
 	if err != nil {
-		render(http.StatusInternalServerError, "Could not prepare the booking form.")
+		render(http.StatusInternalServerError, "Could not prepare the appointment form.")
 		return
 	}
 	open, err := h.svc.OpenForCrew(r.Context(), d.Selected.Slug, d.Postal, d.CrewSlug, day, day.AddDate(0, 0, 1), now)

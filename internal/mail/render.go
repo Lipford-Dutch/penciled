@@ -20,7 +20,7 @@ const (
 	KindCancellation Kind = "cancellation"
 	KindReminder     Kind = "reminder"   // sent to the visitor only, a set time before the start
 	KindOnTheWay     Kind = "on_the_way" // sent to the visitor only when the owner/crew heads out
-	KindCompleted    Kind = "completed"  // sent to the visitor only when the owner marks the job done
+	KindCompleted    Kind = "completed"  // sent to the customer only when the owner marks the visit done
 )
 
 // Role identifies whether the recipient is the visitor or the owner.
@@ -173,8 +173,8 @@ func Render(in RenderInput) (Rendered, error) {
 			d.Heading = "You are booked"
 			d.Lead = fmt.Sprintf("Your booking with %s is confirmed.", in.BusinessName)
 		} else {
-			subject = fmt.Sprintf("New booking: %s — %s on %s", in.Booking.Name, in.EventName, dateStr)
-			d.Heading = "New booking"
+			subject = fmt.Sprintf("New appointment: %s — %s on %s", in.Booking.Name, in.EventName, dateStr)
+			d.Heading = "New appointment"
 			d.Lead = fmt.Sprintf("%s (%s) booked %s.", in.Booking.Name, in.Booking.Email, in.EventName)
 		}
 	case KindReschedule:
@@ -186,8 +186,8 @@ func Render(in RenderInput) (Rendered, error) {
 			d.Heading = "Your booking was rescheduled"
 			d.Lead = fmt.Sprintf("Your booking with %s has a new time.", in.BusinessName)
 		} else {
-			subject = fmt.Sprintf("Booking rescheduled: %s — %s on %s", in.Booking.Name, in.EventName, dateStr)
-			d.Heading = "Booking rescheduled"
+			subject = fmt.Sprintf("Appointment rescheduled: %s — %s on %s", in.Booking.Name, in.EventName, dateStr)
+			d.Heading = "Appointment rescheduled"
 			d.Lead = ownerLead(in, "rescheduled")
 		}
 	case KindReminder:
@@ -199,7 +199,7 @@ func Render(in RenderInput) (Rendered, error) {
 		d.Lead = fmt.Sprintf("A reminder of your booking with %s. Nothing to do if the time still suits you.", in.BusinessName)
 		if in.Role == RoleOwner {
 			subject = fmt.Sprintf("Reminder: %s — %s on %s", in.Booking.Name, in.EventName, dateStr)
-			d.Heading = "Booking coming up"
+			d.Heading = "Appointment coming up"
 			d.Lead = fmt.Sprintf("%s (%s) is booked for %s.", in.Booking.Name, in.Booking.Email, in.EventName)
 		}
 	case KindCancellation:
@@ -211,8 +211,8 @@ func Render(in RenderInput) (Rendered, error) {
 			d.Heading = "Your booking is cancelled"
 			d.Lead = fmt.Sprintf("Your booking with %s has been cancelled.", in.BusinessName)
 		} else {
-			subject = fmt.Sprintf("Booking cancelled: %s — %s on %s", in.Booking.Name, in.EventName, dateStr)
-			d.Heading = "Booking cancelled"
+			subject = fmt.Sprintf("Appointment cancelled: %s — %s on %s", in.Booking.Name, in.EventName, dateStr)
+			d.Heading = "Appointment cancelled"
 			d.Lead = ownerLead(in, "cancelled")
 		}
 	case KindOnTheWay:
@@ -226,7 +226,7 @@ func Render(in RenderInput) (Rendered, error) {
 		d.StatusWord = "Done"
 		d.StatusColor = "#2a6936"
 		d.StatusColorDk = "#6fcf87"
-		subject = fmt.Sprintf("Job complete: %s — %s", in.EventName, in.BusinessName)
+		subject = fmt.Sprintf("Appointment complete: %s — %s", in.EventName, in.BusinessName)
 		d.Heading = "Your appointment is complete"
 		d.Lead = fmt.Sprintf("Thank you for choosing %s. Your %s on %s is complete.", in.BusinessName, in.EventName, dateStr)
 	}
@@ -279,7 +279,7 @@ func renderPlain(d tmplData) string {
 		fmt.Fprintf(&b, "Update: %s\n\n", d.StatusNote)
 	}
 	if d.IsOwner {
-		fmt.Fprintf(&b, "Visitor: %s <%s>\n", d.VisitorName, d.VisitorEmail)
+		fmt.Fprintf(&b, "Customer: %s <%s>\n", d.VisitorName, d.VisitorEmail)
 	}
 	fmt.Fprintf(&b, "Event: %s\n", d.EventName)
 	fmt.Fprintf(&b, "Status: %s\n", d.StatusWord)
@@ -373,7 +373,7 @@ var emailHTMLTmpl = template.Must(template.New("mail").Parse(`<!DOCTYPE html>
     {{- end}}
     <div class="details">
       {{- if .IsOwner}}
-      <div class="row"><span class="label">Visitor:</span> {{.VisitorName}} ({{.VisitorEmail}})</div>
+      <div class="row"><span class="label">Customer:</span> {{.VisitorName}} ({{.VisitorEmail}})</div>
       {{- end}}
       <div class="row"><span class="label">Event:</span> {{.EventName}}</div>
       <div class="row"><span class="label">Status:</span> <strong class="status">{{.StatusWord}}</strong></div>

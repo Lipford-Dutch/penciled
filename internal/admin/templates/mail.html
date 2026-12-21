@@ -8,7 +8,7 @@
 
 {{if .StaleConflict}}
 <section class="admin-card">
-  <h2>Current config.toml on disk</h2>
+  <h2>Current settings</h2>
   <pre class="mono">{{.CurrentOnDisk}}</pre>
 </section>
 {{end}}
@@ -69,7 +69,7 @@
       <div class="field">
         <label for="owner_to">Owner notification address</label>
         <input class="input" id="owner_to" name="owner_to" type="text" value="{{.OwnerTo}}" placeholder="owner@example.com">
-        <p class="hint">Where your copy of each booking email goes. Defaults to the From address if left blank.</p>
+        <p class="hint">Where your copy of each appointment email goes. Defaults to the From address if left blank.</p>
       </div>
     </div>
 

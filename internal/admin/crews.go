@@ -71,11 +71,11 @@ func (h *Handler) handleCrewsGet(w http.ResponseWriter, r *http.Request) {
 	}
 	switch r.URL.Query().Get("saved") {
 	case "add":
-		d.Flash = "Crew added to config.toml."
+		d.Flash = "Crew added."
 	case "update":
-		d.Flash = "Crew updated in config.toml."
+		d.Flash = "Crew updated."
 	case "remove":
-		d.Flash = "Crew removed from config.toml."
+		d.Flash = "Crew removed."
 	}
 	h.render(w, http.StatusOK, "crews.html", d)
 }
@@ -184,7 +184,7 @@ func (h *Handler) handleCrewsPost(w http.ResponseWriter, r *http.Request) {
 		d := h.buildCrewsData(r, cfg, freshHash)
 		d.StaleConflict = true
 		d.CurrentOnDisk = string(config.FormatConfig(cfg))
-		d.Error = "config.toml changed on disk since you opened this page. Review the current file below and try again."
+		d.Error = "These settings changed since you opened this page. Review the current settings below and try again."
 		h.render(w, http.StatusConflict, "crews.html", d)
 		return
 	}

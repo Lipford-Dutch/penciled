@@ -39,7 +39,7 @@ func (h *Handler) handleMailGet(w http.ResponseWriter, r *http.Request) {
 	fh, _ := config.ConfigHash(h.svc.DataDir)
 	d := configToMailForm(h.newShell(r, "Email", "connect/mail"), cfg, fh)
 	if r.URL.Query().Get("saved") == "1" {
-		d.Flash = "Mail settings saved to config.toml."
+		d.Flash = "Email settings saved."
 	}
 	h.render(w, http.StatusOK, "mail.html", d)
 }
@@ -117,7 +117,7 @@ func (h *Handler) handleMailPost(w http.ResponseWriter, r *http.Request) {
 			if cur, lerr := config.LoadConfig(h.svc.DataDir); lerr == nil && cur != nil {
 				d.CurrentOnDisk = string(config.FormatConfig(cur))
 			}
-			d.Error = "config.toml changed on disk since you opened this page. Review the current file below and save again to overwrite it."
+			d.Error = "These settings changed since you opened this page. Review the current settings below and save again to overwrite them."
 			h.render(w, http.StatusConflict, "mail.html", d)
 			return
 		}
@@ -142,7 +142,7 @@ func (h *Handler) handleMailPost(w http.ResponseWriter, r *http.Request) {
 		if cur, lerr := config.LoadConfig(h.svc.DataDir); lerr == nil && cur != nil {
 			d.CurrentOnDisk = string(config.FormatConfig(cur))
 		}
-		d.Error = "config.toml changed on disk since you opened this page. Review the current file below and save again to overwrite it."
+		d.Error = "These settings changed since you opened this page. Review the current settings below and save again to overwrite them."
 		h.render(w, http.StatusConflict, "mail.html", d)
 		return
 	}

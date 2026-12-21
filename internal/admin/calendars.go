@@ -79,9 +79,9 @@ func (h *Handler) handleCalendarsGet(w http.ResponseWriter, r *http.Request) {
 	d := h.buildCalendarsData(r, cfg, fh)
 	switch r.URL.Query().Get("flash") {
 	case "ics_added":
-		d.Flash = "ICS feed added to config.toml."
+		d.Flash = "Calendar feed added."
 	case "ics_removed":
-		d.Flash = "ICS feed removed from config.toml."
+		d.Flash = "Calendar feed removed."
 	case "google_saved":
 		d.Flash = "Google Calendar credentials saved."
 	case "google_connected":
@@ -89,15 +89,15 @@ func (h *Handler) handleCalendarsGet(w http.ResponseWriter, r *http.Request) {
 	case "google_disconnected":
 		d.Flash = "Google Calendar disconnected."
 	case "google_removed":
-		d.Flash = "Google Calendar credentials removed from config.toml."
+		d.Flash = "Google Calendar credentials removed."
 	case "google_calendars":
-		d.Flash = "Google Calendar selection saved to config.toml."
+		d.Flash = "Google Calendar selection saved."
 	case "synced":
 		d.Flash = "Calendars synced."
 	case "caldav_saved":
-		d.Flash = "CalDAV calendar signed in and saved to config.toml."
+		d.Flash = "CalDAV calendar signed in and saved."
 	case "caldav_removed":
-		d.Flash = "CalDAV calendar removed from config.toml."
+		d.Flash = "CalDAV calendar removed."
 	}
 	if name := r.URL.Query().Get("edit_caldav"); name != "" {
 		if src := cfg.Calendar.CalDAVByName(name); src != nil {
@@ -479,14 +479,14 @@ func (h *Handler) handleCalendarsSyncPost(w http.ResponseWriter, r *http.Request
 func (h *Handler) renderStaleCalendars(w http.ResponseWriter, r *http.Request) {
 	cur, err := config.LoadConfig(h.svc.DataDir)
 	if err != nil || cur == nil {
-		h.renderAuthError(w, http.StatusConflict, "config.toml changed on disk", "config.toml changed on disk and could not be reloaded. Reload the page and try again.")
+		h.renderAuthError(w, http.StatusConflict, "Settings changed", "The settings changed and could not be reloaded. Reload the page and try again.")
 		return
 	}
 	fresh, _ := config.ConfigHash(h.svc.DataDir)
 	d := h.buildCalendarsData(r, cur, fresh)
 	d.StaleConflict = true
 	d.CurrentOnDisk = string(config.FormatConfig(cur))
-	d.Error = "config.toml changed on disk since you opened this page. Review and try again."
+	d.Error = "These settings changed since you opened this page. Review and try again."
 	h.render(w, http.StatusConflict, "calendars.html", d)
 }
 

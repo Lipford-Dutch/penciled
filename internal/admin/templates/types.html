@@ -1,17 +1,17 @@
 {{define "content"}}
 <div class="page-heading">
   <div>
-    <h1>Event types</h1>
-    <p>Each event type is stored as its own file under <span class="mono">types/</span>.</p>
+    <h1>Services</h1>
+    <p>What customers can book: each service has its own booking link, hours and length.</p>
   </div>
   <div class="actions">
-    <a class="button button--primary button--small" href="/admin/event-types/new">{{iconSm "plus"}} New event type</a>
+    <a class="button button--primary button--small" href="/admin/event-types/new">{{iconSm "plus"}} New service</a>
   </div>
 </div>
 
 {{if not .Types}}
 <section class="admin-card">
-  <p>No event types yet. Create your first one so visitors can book.</p>
+  <p>No services yet. Create your first one so customers can book.</p>
 </section>
 {{else}}
 <ul class="type-list">

@@ -210,7 +210,7 @@ func TestToggleStaleShowsError(t *testing.T) {
 		t.Fatalf("stale toggle: %d %q, want 303 /admin/event-types?err=stale", rec.Code, rec.Header().Get("Location"))
 	}
 	list := env.get("/admin/event-types?err=stale")
-	if !strings.Contains(list.Body.String(), "changed on disk") {
+	if !strings.Contains(list.Body.String(), "changed since you loaded") {
 		t.Fatal("event types list did not display stale toggle error message")
 	}
 }

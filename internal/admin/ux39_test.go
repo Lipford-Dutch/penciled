@@ -134,7 +134,7 @@ func TestDashboardChecklist(t *testing.T) {
 	env := newTestEnv(t, true)
 	env.signIn(t, "owner-secret-pass-123")
 	body := env.get("/admin?setup=done").Body.String()
-	wantAll(t, "after setup", body, "Before you share your booking link", "Turn on mail", "Connect a calendar", "Set your public address", "Make a test booking", "Mail is off")
+	wantAll(t, "after setup", body, "Before you share your booking link", "Turn on mail", "Connect a calendar", "Set your public address", "Make a test appointment", "Mail is off")
 	wantNone(t, "after setup", body, "is live", "checklist__item--done")
 
 	// Everything needed done: mail, address, a booking. The list goes, and

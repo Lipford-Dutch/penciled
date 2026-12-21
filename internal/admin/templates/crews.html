@@ -2,7 +2,7 @@
 <div class="page-heading">
   <div>
     <h1>Crews</h1>
-    <p>Add two or more crews to let trucks or technicians take overlapping jobs with separate calendars and day sheets. Leave this empty for a single-crew shop.</p>
+    <p>Add two or more crews to let trucks or technicians take overlapping appointments with separate calendars and schedules. Leave this empty for a single-crew shop.</p>
   </div>
   <div class="actions">
     <a class="button button--small" href="/admin/business">Back to settings</a>
@@ -11,8 +11,8 @@
 
 {{if .StaleConflict}}
 <section class="admin-card">
-  <h2>Current config.toml on disk</h2>
-  <p class="hint">Compare against the file currently on disk before saving again.</p>
+  <h2>Current settings</h2>
+  <p class="hint">Compare them with your changes before saving again.</p>
   <pre class="mono">{{.CurrentOnDisk}}</pre>
 </section>
 {{end}}
@@ -30,7 +30,7 @@
 {{else if .ConfirmRemoveSlug}}
 <section class="cancel-confirm">
   <h2>Remove {{.ConfirmRemoveName}}?</h2>
-  <p>This removes <span class="mono">{{.ConfirmRemoveSlug}}</span> from <span class="mono">config.toml</span>. Past appointments stay in your records.</p>
+  <p>This removes <span class="mono">{{.ConfirmRemoveSlug}}</span> from your crews. Past appointments stay in your records.</p>
   <div class="cancel-confirm__actions">
     <form class="inline-form" method="post" action="/admin/crews">
       <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
@@ -52,7 +52,7 @@
     <div class="admin-card__head">
       <div>
         <h2>{{.Name}} <span class="mono">({{.Slug}})</span></h2>
-        <p class="hint">{{if .Active}}Active{{else}}Paused (not offered for new bookings){{end}}{{if .HasHours}} · Custom weekly hours{{else}} · Uses shop / event-type hours{{end}}</p>
+        <p class="hint">{{if .Active}}Active{{else}}Paused (not offered for new appointments){{end}}{{if .HasHours}} · Custom weekly hours{{else}} · Uses shop / service hours{{end}}</p>
       </div>
       <a class="button button--danger-outline button--small" href="/admin/crews?remove={{.Slug}}">Remove</a>
     </div>
@@ -69,7 +69,7 @@
         <div class="field">
           <label class="checkbox-row">
             <input type="checkbox" name="active" value="1"{{if .Active}} checked{{end}}>
-            <span>Active (open for bookings)</span>
+            <span>Active (takes new appointments)</span>
           </label>
         </div>
       </div>
@@ -89,13 +89,13 @@
       </div>
       {{end}}
       <details>
-        <summary>Custom weekly hours (optional — leave all blank to use event-type hours)</summary>
+        <summary>Custom weekly hours (optional — leave all blank to use service hours)</summary>
         <div class="hours-grid">
           {{$slug := .Slug}}
           {{range .Hours}}
           <div class="hours-row">
             <label class="hours-row__day" for="hours_{{$slug}}_{{.Key}}">{{.Label}}</label>
-            <input class="input" id="hours_{{$slug}}_{{.Key}}" name="hours_{{.Key}}" type="text" value="{{.Value}}" placeholder="Use event-type hours">
+            <input class="input" id="hours_{{$slug}}_{{.Key}}" name="hours_{{.Key}}" type="text" value="{{.Value}}" placeholder="Use service hours">
           </div>
           {{end}}
         </div>
@@ -128,7 +128,7 @@
     </div>
     <label class="checkbox-row">
       <input type="checkbox" name="active" value="1" checked>
-      <span>Active (open for bookings)</span>
+      <span>Active (takes new appointments)</span>
     </label>
     {{if .Sources}}
     <div class="field">
@@ -144,12 +144,12 @@
     </div>
     {{end}}
     <details>
-      <summary>Custom weekly hours (optional — leave all blank to use event-type hours)</summary>
+      <summary>Custom weekly hours (optional — leave all blank to use service hours)</summary>
       <div class="hours-grid">
         {{range .NewHours}}
         <div class="hours-row">
           <label class="hours-row__day" for="new_hours_{{.Key}}">{{.Label}}</label>
-          <input class="input" id="new_hours_{{.Key}}" name="hours_{{.Key}}" type="text" value="{{.Value}}" placeholder="Use event-type hours">
+          <input class="input" id="new_hours_{{.Key}}" name="hours_{{.Key}}" type="text" value="{{.Value}}" placeholder="Use service hours">
         </div>
         {{end}}
       </div>

@@ -55,7 +55,7 @@ func (h *Handler) handleBrandGet(w http.ResponseWriter, r *http.Request) {
 	d.AllowedOrigins = strings.Join(cfg.Embed.AllowedOrigins, "\n")
 	switch r.URL.Query().Get("saved") {
 	case "1":
-		d.Flash = "Brand and embed settings saved to config.toml."
+		d.Flash = "Brand and embed settings saved."
 	case "logo-removed":
 		d.Flash = "Logo removed."
 	}
@@ -203,7 +203,7 @@ func (h *Handler) handleBrandPost(w http.ResponseWriter, r *http.Request) {
 	}
 	if logo != nil {
 		if cur, _ := config.ConfigHash(h.svc.DataDir); fileHash != "" && cur != fileHash {
-			fail(http.StatusConflict, "config.toml changed on disk since you opened this page. Reload the page and save again.")
+			fail(http.StatusConflict, "These settings changed since you opened this page. Reload the page and save again.")
 			return
 		}
 		// Validate the whole config before the file lands, so a bad accent
@@ -227,7 +227,7 @@ func (h *Handler) handleBrandPost(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) saveBrandConfig(w http.ResponseWriter, r *http.Request, next *config.Config, fileHash string, fail func(int, string)) bool {
 	_, err := config.SaveConfig(h.svc.DataDir, next, fileHash)
 	if errors.Is(err, config.ErrStale) {
-		fail(http.StatusConflict, "config.toml changed on disk since you opened this page. Reload the page and save again.")
+		fail(http.StatusConflict, "These settings changed since you opened this page. Reload the page and save again.")
 		return false
 	}
 	if err != nil {

@@ -34,13 +34,13 @@ type typesListData struct {
 func (h *Handler) handleTypesList(w http.ResponseWriter, r *http.Request) {
 	d := typesListData{shellData: h.newShell(r, "Services", "services")}
 	if r.URL.Query().Get("saved") == "1" {
-		d.Flash = "Event type saved."
+		d.Flash = "Service saved."
 	}
 	switch r.URL.Query().Get("err") {
 	case "stale":
-		d.Error = "That event type file changed on disk since you loaded this page. Reloaded with the latest state; try again."
+		d.Error = "That service changed since you loaded this page. Reloaded with the latest state; try again."
 	case "save_failed":
-		d.Error = "Could not update that event type. Open it to check for errors."
+		d.Error = "Could not update that service. Open it to check for errors."
 	}
 	_, types, err := config.Load(h.svc.DataDir)
 	if err != nil {
@@ -274,17 +274,17 @@ func (h *Handler) handleTypeEditGet(w http.ResponseWriter, r *http.Request) {
 	slug := r.PathValue("slug")
 	cfg, et, err := config.LoadType(h.svc.DataDir, slug)
 	if errors.Is(err, config.ErrNotFound) {
-		h.renderAuthError(w, http.StatusNotFound, "Event type not found", "No event type with that slug exists.")
+		h.renderAuthError(w, http.StatusNotFound, "Service not found", "No service with that link name exists.")
 		return
 	}
 	if err != nil {
-		h.renderAuthError(w, http.StatusInternalServerError, "Could not load event type", err.Error())
+		h.renderAuthError(w, http.StatusInternalServerError, "Could not load service", err.Error())
 		return
 	}
 	fh, _ := config.EventTypeHash(h.svc.DataDir, slug)
 	d := eventTypeToForm(h.newShell(r, "Edit "+et.Name, "services"), cfg, et, fh)
 	if r.URL.Query().Get("saved") == "1" {
-		d.Flash = "Event type saved to " + d.FilePath + "."
+		d.Flash = "Service saved."
 	}
 	h.render(w, http.StatusOK, "type_form.html", d)
 }
@@ -331,7 +331,7 @@ func (h *Handler) saveTypePost(w http.ResponseWriter, r *http.Request, isNew boo
 		if _, curET, lerr := config.LoadType(h.svc.DataDir, et.Slug); lerr == nil {
 			d.CurrentOnDisk = string(config.FormatEventType(curET, cfg.Business.TimeZone))
 		}
-		d.Error = "This file changed on disk since you opened the form. Review the current file below and save again to overwrite it."
+		d.Error = "This service changed since you opened the form. Review the current settings below and save again to overwrite them."
 		h.render(w, http.StatusConflict, "type_form.html", d)
 		return
 	}
@@ -347,11 +347,11 @@ func (h *Handler) handleTypeTogglePost(w http.ResponseWriter, r *http.Request) {
 	slug := r.PathValue("slug")
 	_, et, err := config.LoadType(h.svc.DataDir, slug)
 	if errors.Is(err, config.ErrNotFound) {
-		h.renderAuthError(w, http.StatusNotFound, "Event type not found", "No event type with that slug exists.")
+		h.renderAuthError(w, http.StatusNotFound, "Service not found", "No service with that link name exists.")
 		return
 	}
 	if err != nil {
-		h.renderAuthError(w, http.StatusInternalServerError, "Could not load event type", err.Error())
+		h.renderAuthError(w, http.StatusInternalServerError, "Could not load service", err.Error())
 		return
 	}
 	fh := r.FormValue("file_hash")
@@ -526,7 +526,7 @@ func buildEventTypeFromForm(d typeFormData, cfg *config.Config, isNew bool, data
 	if d.DailyCap != "" {
 		v, err := strconv.Atoi(d.DailyCap)
 		if err != nil || v < 0 {
-			return nil, "daily_cap: enter 0 for no cap, or a whole number of bookings per day"
+			return nil, "daily_cap: enter 0 for no cap, or a whole number of appointments per day"
 		}
 		dailyCap = v
 	}
