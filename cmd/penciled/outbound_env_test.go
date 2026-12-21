@@ -81,4 +81,3 @@ func TestCLICommandsWithDifferentEnvDoNotPause(t *testing.T) {
 		t.Fatalf("a CLI command changed last_origin to %q", snap.PersistedOrigin)
 	}
 }
-
