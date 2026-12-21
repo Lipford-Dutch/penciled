@@ -38,11 +38,14 @@ pub fn choose_port(
 
 fn save_ports(path: &Path, ports: &BTreeMap<String, u16>) -> Result<(), String> {
     if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| format!("failed creating {}: {e}", parent.display()))?;
+        fs::create_dir_all(parent)
+            .map_err(|e| format!("failed creating {}: {e}", parent.display()))?;
     }
-    let json = serde_json::to_string_pretty(ports).map_err(|e| format!("failed serializing ports: {e}"))?;
+    let json = serde_json::to_string_pretty(ports)
+        .map_err(|e| format!("failed serializing ports: {e}"))?;
     let tmp = path.with_extension("json.tmp");
-    fs::write(&tmp, json.as_bytes()).map_err(|e| format!("failed writing {}: {e}", tmp.display()))?;
+    fs::write(&tmp, json.as_bytes())
+        .map_err(|e| format!("failed writing {}: {e}", tmp.display()))?;
     fs::rename(&tmp, path).map_err(|e| format!("failed saving {}: {e}", path.display()))
 }
 
@@ -122,10 +125,15 @@ mod tests {
         let first = choose_port(&ports, &data, |_| true, || Ok(41001)).unwrap();
         assert_eq!(first, 41001);
         let picked = Cell::new(false);
-        let again = choose_port(&ports, &data, |_| true, || {
-            picked.set(true);
-            Ok(42002)
-        })
+        let again = choose_port(
+            &ports,
+            &data,
+            |_| true,
+            || {
+                picked.set(true);
+                Ok(42002)
+            },
+        )
         .unwrap();
         assert_eq!(again, 41001);
         assert!(!picked.get(), "a free stored port must be reused");
@@ -152,8 +160,14 @@ mod tests {
         let a = choose_port(&ports, &dir.join("a"), |_| true, || Ok(41001)).unwrap();
         let b = choose_port(&ports, &dir.join("b"), |_| true, || Ok(42002)).unwrap();
         assert_eq!((a, b), (41001, 42002));
-        assert_eq!(choose_port(&ports, &dir.join("a"), |_| true, || Ok(1)).unwrap(), 41001);
-        assert_eq!(choose_port(&ports, &dir.join("b"), |_| true, || Ok(1)).unwrap(), 42002);
+        assert_eq!(
+            choose_port(&ports, &dir.join("a"), |_| true, || Ok(1)).unwrap(),
+            41001
+        );
+        assert_eq!(
+            choose_port(&ports, &dir.join("b"), |_| true, || Ok(1)).unwrap(),
+            42002
+        );
         fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -164,7 +178,10 @@ mod tests {
         fs::write(&ports, "{ not json").unwrap();
         let port = choose_port(&ports, &dir.join("data"), |_| true, || Ok(41001)).unwrap();
         assert_eq!(port, 41001);
-        assert_eq!(choose_port(&ports, &dir.join("data"), |_| true, || Ok(1)).unwrap(), 41001);
+        assert_eq!(
+            choose_port(&ports, &dir.join("data"), |_| true, || Ok(1)).unwrap(),
+            41001
+        );
         fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -177,7 +194,10 @@ mod tests {
             ("[server]\naddr = \"127.0.0.1:3003\"\n", false),
             ("[server]\nbase_url = \"\"\n", false),
             ("[server]\nbase_url = \"https://book.example.com\"\n", true),
-            ("[business]\nname = \"x\"\n\n[server]\n  base_url=\"https://a.example\" # live\n", true),
+            (
+                "[business]\nname = \"x\"\n\n[server]\n  base_url=\"https://a.example\" # live\n",
+                true,
+            ),
             ("[mail]\nbase_url = \"https://nope.example\"\n", false),
         ];
         for (body, want) in cases {
@@ -194,6 +214,8 @@ mod tests {
         assert_ne!(a, b);
         assert_eq!(a.len(), 19);
         assert_eq!(a.split('-').count(), 4);
-        assert!(a.chars().all(|c| c == '-' || c.is_ascii_lowercase() || c.is_ascii_digit()));
+        assert!(a
+            .chars()
+            .all(|c| c == '-' || c.is_ascii_lowercase() || c.is_ascii_digit()));
     }
 }
