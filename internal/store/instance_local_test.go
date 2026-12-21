@@ -2,6 +2,7 @@ package store_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -112,5 +113,35 @@ func TestHeldOutboundEmpty(t *testing.T) {
 	}
 	if h.Total() != 0 {
 		t.Fatalf("HeldOutbound on a new database = %+v", h)
+	}
+}
+
+// Review round 1 on #72: a production data folder copied onto a laptop and
+// served on loopback is a restore, and must not send.
+func TestReconcileRealToLoopbackPauses(t *testing.T) {
+	for _, local := range []string{"http://127.0.0.1:3003", "http://localhost:3003", "http://127.0.0.1:51234"} {
+		st := openInstanceStore(t)
+		ctx := context.Background()
+		t1 := time.Date(2027, 3, 1, 12, 0, 0, 0, time.UTC)
+		if _, _, err := st.ReconcileOrigin(ctx, "https://book.example.com", t1); err != nil {
+			t.Fatal(err)
+		}
+		inst, newly, err := st.ReconcileOrigin(ctx, local, t1.Add(time.Hour))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !newly || !inst.OutboundPaused {
+			t.Fatalf("%s after a real origin did not pause: %+v", local, inst)
+		}
+		if inst.LastOrigin != "https://book.example.com" {
+			t.Fatalf("LastOrigin = %q, want the real origin kept until resume", inst.LastOrigin)
+		}
+		if !strings.Contains(inst.OutboundPausedReason, local) {
+			t.Fatalf("pause reason %q does not name %s", inst.OutboundPausedReason, local)
+		}
+		// Coming back to the real origin keeps it paused until the owner resumes.
+		if inst, _, _ = st.ReconcileOrigin(ctx, "https://book.example.com", t1.Add(2*time.Hour)); !inst.OutboundPaused {
+			t.Fatal("returning to the real origin cleared the pause")
+		}
 	}
 }

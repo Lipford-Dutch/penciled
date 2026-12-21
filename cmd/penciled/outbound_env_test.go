@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -79,5 +81,38 @@ func TestCLICommandsWithDifferentEnvDoNotPause(t *testing.T) {
 	}
 	if snap.PersistedOrigin != "https://live.example.com" {
 		t.Fatalf("a CLI command changed last_origin to %q", snap.PersistedOrigin)
+	}
+}
+
+// The desktop app as it launches penciled: PENCILED_BASE_URL set to its
+// loopback address while config.toml has no base_url, and unset once it has
+// one. Across launches, port changes and setting a real address, sending
+// never pauses.
+func TestDesktopLaunchesNeverPause(t *testing.T) {
+	dir := fixtureCopy(t)
+	for _, base := range []string{"http://127.0.0.1:51234", "http://127.0.0.1:60001"} {
+		t.Setenv("PENCILED_BASE_URL", base)
+		startServeOnce(t, dir)
+		if snap := outboundStatus(t, dir); snap.OutboundPaused || snap.PersistedOrigin != "" {
+			t.Fatalf("desktop launch on %s: %+v", base, snap)
+		}
+	}
+
+	// The owner sets a real public address; the app stops setting the variable.
+	cfgPath := filepath.Join(dir, "config.toml")
+	raw, err := os.ReadFile(cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw = append(raw, []byte("\n[server]\nbase_url = \"https://book.example.com\"\n")...)
+	if err := os.WriteFile(cfgPath, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PENCILED_BASE_URL", "")
+	for i := 0; i < 2; i++ {
+		startServeOnce(t, dir)
+		if snap := outboundStatus(t, dir); snap.OutboundPaused || snap.PersistedOrigin != "https://book.example.com" {
+			t.Fatalf("desktop launch %d with a real base_url: %+v", i, snap)
+		}
 	}
 }

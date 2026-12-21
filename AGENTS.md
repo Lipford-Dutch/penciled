@@ -116,7 +116,8 @@ docker build -t penciled . && docker run --rm penciled version
   `x-penciled-scope`, and a tool in `internal/mcp`; tests fail when they differ.
 - Restore protection: only `serve` (and the admin it serves) compares the
   configured public address with `instance_state.last_origin`; other commands
-  only read the pause. Loopback and `localhost` origins are never recorded.
+  only read the pause. Loopback and `localhost` origins are never recorded,
+  but a recorded real origin followed by a local one still pauses.
   Resume is `/admin/outbound/resume` or `penciled outbound resume`.
 - Google shows an event description as HTML: escape anything a visitor typed
   before it goes there (`internal/calendar/writer.go`).

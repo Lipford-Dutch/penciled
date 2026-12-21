@@ -334,7 +334,7 @@ func (h *Handler) dispatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	secure := h.secureCookies()
+	secure := h.secureCookies(r)
 	sessToken, ok := h.authenticate(w, r, secure)
 	if !ok {
 		target := "/admin/sign-in"
@@ -367,14 +367,6 @@ func (h *Handler) dispatch(w http.ResponseWriter, r *http.Request) {
 
 	ctx := context.WithValue(r.Context(), sessionTokenKey, sessToken)
 	h.mux.ServeHTTP(w, r.WithContext(ctx))
-}
-
-func (h *Handler) secureCookies() bool {
-	cfg, err := config.LoadConfig(h.svc.DataDir)
-	if err != nil {
-		return false
-	}
-	return isHTTPS(cfg.Server.BaseURL)
 }
 
 // safeNextPath allows only same-site /admin paths and rejects absolute or protocol-relative URLs.

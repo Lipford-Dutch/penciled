@@ -125,13 +125,14 @@ func (s *Store) IsOutboundPaused(ctx context.Context) (bool, error) {
 // ReconcileOrigin compares currentOrigin against the persisted last_origin.
 // Only `penciled serve` (and the admin it serves) calls it.
 //   - A loopback or localhost origin (the built-in default, the desktop app)
-//     is never a home: it is not recorded and never pauses anything.
+//     is never a home: it is never recorded, and moving between local
+//     origins, or from one to a real origin, never pauses (first setup).
 //   - If last_origin is empty or local and currentOrigin is a real origin,
-//     last_origin is recorded and outbound remains unpaused (first setup).
-//   - If last_origin is non-empty, currentOrigin is non-empty, and they differ,
-//     outbound delivery is automatically paused (preserving last_origin until
-//     ResumeOutbound is called). newlyPaused is true when this call transitioned
-//     outbound from active to paused.
+//     last_origin is recorded and outbound remains unpaused.
+//   - If last_origin is a real origin and currentOrigin differs from it,
+//     even when currentOrigin is local (a production copy run on a
+//     laptop), outbound delivery is paused, keeping last_origin until
+//     ResumeOutbound. newlyPaused is true when this call paused it.
 //   - If they match, state is unchanged.
 func (s *Store) ReconcileOrigin(ctx context.Context, currentOrigin string, now time.Time) (state InstanceState, newlyPaused bool, err error) {
 	norm := NormalizeOrigin(currentOrigin)
@@ -143,12 +144,17 @@ func (s *Store) ReconcileOrigin(ctx context.Context, currentOrigin string, now t
 		if err != nil {
 			return err
 		}
-		if norm == "" || IsLocalOrigin(norm) {
+		if norm == "" {
 			state = st
 			return nil
 		}
 		persisted := NormalizeOrigin(st.LastOrigin)
 		if persisted == "" || IsLocalOrigin(persisted) {
+			// No home yet: a local origin is not recorded; a real one becomes home.
+			if IsLocalOrigin(norm) {
+				state = st
+				return nil
+			}
 			_, err := tx.q.ExecContext(ctx, `UPDATE instance_state SET last_origin = ?, updated_at = ? WHERE id = 1`,
 				norm, formatTime(now))
 			if err != nil {

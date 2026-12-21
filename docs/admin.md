@@ -91,6 +91,10 @@ printf '%s\n' 'your password' | docker compose exec -T penciled /penciled admin 
   address counted is the visitor's, taken from the last entry the proxy adds
   to `X-Forwarded-For`, so a stranger's wrong guesses do not lock you out.
   When penciled is reached directly, that header is ignored.
+- The sign-in cookies are marked `Secure` when the request itself arrived
+  over https: TLS on the connection, or `X-Forwarded-Proto: https` from one
+  of those trusted proxies. A plain-http request, such as the desktop app's
+  on `127.0.0.1`, gets cookies without it, whatever the public address is.
 - Change your password any time under **Settings** (*Owner password*, at the
   bottom of the page), or reset it from the command line with `penciled admin password`. Changing the password
   signs out every active browser session.

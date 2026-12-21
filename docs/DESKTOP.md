@@ -18,8 +18,9 @@ On first launch, Penciled starts in **Local workspace** mode with zero setup:
   the app pick a new one and store that.
 - Sets `PENCILED_BASE_URL` to that loopback address only while `config.toml`
   has no `[server] base_url`. Once you set your public address in
-  **Settings**, emailed links use it, and the loopback address never pauses
-  sending (penciled never records a loopback address; see
+  **Settings**, emailed links use it. A new loopback port never pauses
+  sending: penciled never records a loopback address, and once you set a
+  real one that is what each launch compares (see
   [operations.md](operations.md#the-public-address-and-restore-protection)).
 - Makes a new setup code each launch and passes it as
   `PENCILED_SETUP_CODE`, with `PENCILED_SETUP_PREFILL=1`. On first run the

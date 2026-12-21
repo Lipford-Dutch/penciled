@@ -167,7 +167,8 @@ func TestSetupCodeRequired(t *testing.T) {
 
 func TestCookieFlagsSessionExpiryAndSignOut(t *testing.T) {
 	env := newTestEnv(t, true)
-	// Configure https base_url to verify Secure flag.
+	// An https base_url; the Secure flag follows the request instead (see
+	// secure_cookies_test.go).
 	cfg, _ := config.LoadConfig(env.dir)
 	cfg.Server.BaseURL = "https://book.example.com"
 	if _, err := config.SaveConfig(env.dir, cfg, ""); err != nil {
@@ -194,7 +195,7 @@ func TestCookieFlagsSessionExpiryAndSignOut(t *testing.T) {
 	if sessCookie == nil {
 		t.Fatal("penciled_admin cookie not set")
 	}
-	if !sessCookie.HttpOnly || sessCookie.SameSite != http.SameSiteLaxMode || sessCookie.Path != "/admin" || !sessCookie.Secure {
+	if !sessCookie.HttpOnly || sessCookie.SameSite != http.SameSiteLaxMode || sessCookie.Path != "/admin" {
 		t.Fatalf("unexpected cookie flags: %+v", sessCookie)
 	}
 

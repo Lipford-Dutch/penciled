@@ -37,7 +37,7 @@ type signInData struct {
 }
 
 func (h *Handler) handleSignInGet(w http.ResponseWriter, r *http.Request) {
-	secure := h.secureCookies()
+	secure := h.secureCookies(r)
 	if _, ok := h.authenticate(w, r, secure); ok {
 		http.Redirect(w, r, "/admin", http.StatusSeeOther)
 		return
@@ -55,7 +55,7 @@ func (h *Handler) handleSignInGet(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) handleSignInPost(w http.ResponseWriter, r *http.Request) {
-	secure := h.secureCookies()
+	secure := h.secureCookies(r)
 	if err := r.ParseForm(); err != nil {
 		h.renderBadForm(w, err)
 		return
@@ -124,7 +124,7 @@ func (h *Handler) handleSignOut(w http.ResponseWriter, r *http.Request) {
 	if sessToken != "" {
 		_ = h.svc.Store.DeleteAdminSession(r.Context(), hashSessionToken(sessToken))
 	}
-	clearSessionCookie(w, h.secureCookies())
+	clearSessionCookie(w, h.secureCookies(r))
 	http.Redirect(w, r, "/admin/sign-in", http.StatusSeeOther)
 }
 
@@ -144,7 +144,7 @@ type setupData struct {
 }
 
 func (h *Handler) handleSetupGet(w http.ResponseWriter, r *http.Request) {
-	secure := h.secureCookies()
+	secure := h.secureCookies(r)
 	tok, err := ensurePreCSRF(w, r, secure)
 	if err != nil {
 		h.renderAuthError(w, http.StatusInternalServerError, "Something went wrong", "Please try again.")
@@ -175,7 +175,7 @@ func (h *Handler) handleSetupGet(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) handleSetupPost(w http.ResponseWriter, r *http.Request) {
-	secure := h.secureCookies()
+	secure := h.secureCookies(r)
 	if err := r.ParseForm(); err != nil {
 		h.renderBadForm(w, err)
 		return
@@ -336,7 +336,7 @@ func (h *Handler) handleSetupPost(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	if _, err := h.createSession(r.Context(), w, h.secureCookies()); err != nil {
+	if _, err := h.createSession(r.Context(), w, h.secureCookies(r)); err != nil {
 		h.logf("admin: create session after setup: %v", err)
 		h.renderAuthError(w, http.StatusInternalServerError, "Something went wrong", "Please sign in.")
 		return
@@ -393,7 +393,7 @@ func (h *Handler) handlePasswordPost(w http.ResponseWriter, r *http.Request) {
 		h.render(w, http.StatusInternalServerError, "password.html", d)
 		return
 	}
-	clearSessionCookie(w, h.secureCookies())
+	clearSessionCookie(w, h.secureCookies(r))
 	http.Redirect(w, r, "/admin/sign-in", http.StatusSeeOther)
 }
 

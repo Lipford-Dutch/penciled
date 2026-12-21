@@ -36,9 +36,10 @@ that send (`mail test`, `sync`) still respect a pause.
 - A loopback or `localhost` address, including the built-in default
   `http://127.0.0.1:3003` and the desktop app's, is never recorded. Moving
   from one of them to a real address is first setup, not a restore.
-- Moving from one real address to another (a production backup started at a
-  staging address) pauses emails, reminders, Google Calendar and CalDAV
-  writes, and webhooks until the owner resumes.
+- Moving from a recorded real address to any other address pauses emails,
+  reminders, Google Calendar and CalDAV writes, and webhooks until the owner
+  resumes. That covers a production backup started at a staging address and
+  a production data folder copied onto a laptop and run on `127.0.0.1`.
 
 While paused, every admin page shows a banner with what is held and a
 **Resume sending** button. It leads to a confirm page listing the held

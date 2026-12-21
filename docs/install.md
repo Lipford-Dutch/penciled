@@ -373,7 +373,8 @@ ID and the last-acknowledged `base_url` origin in `penciled.db`.
 - **Loopback addresses never count**: the built-in default
   `http://127.0.0.1:3003`, `localhost` and the desktop app's address are
   never recorded, so setting your real public address on a fresh install
-  does not pause anything.
+  does not pause anything. Once a real address is recorded, starting on a
+  loopback one (a production folder copied onto a laptop) does pause.
 - **Restored to the same address**: because the backup carries the same
   `base_url`, pause explicitly with `penciled outbound pause` before
   starting, or start with `penciled serve --restore` / `PENCILED_RESTORE=1`.
