@@ -256,3 +256,16 @@
   border-radius: var(--radius-sm);
   background-color: var(--surface-canvas);
 }
+
+/* Job status on the schedule and the appointment page. */
+.job__status {
+  margin-top: var(--space-3);
+}
+
+.status-form {
+  flex-wrap: wrap;
+}
+
+.status-form__note {
+  width: 12rem;
+}

@@ -86,7 +86,7 @@ func TestMultiCrewAdminFlowAndJobStatusActions(t *testing.T) {
 		t.Fatalf("GET /admin/day = %d", dayPage.Code)
 	}
 	body := dayPage.Body.String()
-	for _, want := range []string{"All crews", "Truck 1", "Truck 2", "Ann", "Bob", "On the way", "Mark done"} {
+	for _, want := range []string{"All crews", "Truck 1", "Truck 2", "Ann", "Bob"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("/admin/day missing %q", want)
 		}
@@ -110,27 +110,40 @@ func TestMultiCrewAdminFlowAndJobStatusActions(t *testing.T) {
 		t.Fatalf("/admin/bookings crew filter failed")
 	}
 
-	// Trigger "On the way" with note and "Mark done" from booking detail.
-	detail := env.get(fmt.Sprintf("/admin/bookings/%d", b1.ID))
+	// A meeting has no job-status actions.
+	if body := env.get(fmt.Sprintf("/admin/bookings/%d", b1.ID)).Body.String(); strings.Contains(body, "/on-the-way") || strings.Contains(body, "/done") {
+		t.Fatalf("meeting detail page offers job-status actions")
+	}
+
+	// A visit on its own day: "On the way" with a note, then "Mark done".
+	visit, err := env.svc.Book(ctx, booking.Request{
+		Type: "estimate-visit", Start: time.Date(2027, 3, 8, 13, 0, 0, 0, time.UTC), Name: "Cy", Email: "cy@example.com",
+		Phone: "555 123 4567", Street: "1 Main St", City: "Town", PostalCode: "32101",
+	}, env.now)
+	if err != nil {
+		t.Fatalf("Book visit: %v", err)
+	}
+	env.now = time.Date(2027, 3, 8, 13, 30, 0, 0, time.UTC)
+	detail := env.get(fmt.Sprintf("/admin/bookings/%d", visit.ID))
 	if detail.Code != http.StatusOK {
 		t.Fatalf("GET detail = %d", detail.Code)
 	}
 	csrf := extractCSRF(t, detail.Body.String())
-	otwRec := env.postForm(fmt.Sprintf("/admin/bookings/%d/on-the-way", b1.ID), url.Values{
+	otwRec := env.postForm(fmt.Sprintf("/admin/bookings/%d/on-the-way", visit.ID), url.Values{
 		"csrf_token": {csrf},
 		"note":       {"20 minutes out"},
 	})
 	if otwRec.Code != http.StatusSeeOther {
 		t.Fatalf("POST on-the-way = %d: %s", otwRec.Code, otwRec.Body.String())
 	}
-	doneRec := env.postForm(fmt.Sprintf("/admin/bookings/%d/done", b1.ID), url.Values{
+	doneRec := env.postForm(fmt.Sprintf("/admin/bookings/%d/done", visit.ID), url.Values{
 		"csrf_token": {csrf},
 	})
 	if doneRec.Code != http.StatusSeeOther {
 		t.Fatalf("POST done = %d: %s", doneRec.Code, doneRec.Body.String())
 	}
 
-	updated, err := env.svc.Get(ctx, booking.ByID(b1.ID))
+	updated, err := env.svc.Get(ctx, booking.ByID(visit.ID))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,14 +151,13 @@ func TestMultiCrewAdminFlowAndJobStatusActions(t *testing.T) {
 		t.Fatalf("status timestamps not persisted: %+v", updated)
 	}
 
-	// After sending, detail page shows status pills and no duplicate send buttons.
-	detailAfter := env.get(fmt.Sprintf("/admin/bookings/%d", b1.ID))
-	afterBody := detailAfter.Body.String()
-	if !strings.Contains(afterBody, "On the way sent") || !strings.Contains(afterBody, "20 minutes out") {
-		t.Fatalf("detail page missing sent status pill")
+	// After sending, detail page shows status pills, Undo, and no duplicate send buttons.
+	afterBody := env.get(fmt.Sprintf("/admin/bookings/%d", visit.ID)).Body.String()
+	if !strings.Contains(afterBody, "On the way ·") || !strings.Contains(afterBody, "20 minutes out") || !strings.Contains(afterBody, "Sending in a moment") {
+		t.Fatalf("detail page missing held status")
 	}
-	if strings.Contains(afterBody, fmt.Sprintf("/admin/bookings/%d/on-the-way", b1.ID)) ||
-		strings.Contains(afterBody, fmt.Sprintf("/admin/bookings/%d/done", b1.ID)) {
+	if strings.Contains(afterBody, fmt.Sprintf(`action="/admin/bookings/%d/on-the-way"`, visit.ID)) ||
+		strings.Contains(afterBody, fmt.Sprintf(`action="/admin/bookings/%d/done"`, visit.ID)) {
 		t.Fatalf("detail page still shows duplicate send forms")
 	}
 

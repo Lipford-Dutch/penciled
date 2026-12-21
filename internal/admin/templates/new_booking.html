@@ -1,7 +1,7 @@
 {{define "content"}}
 <div class="page-heading"><div>
   <h1>New booking</h1>
-  <p>Times are in {{.Zone}}. Normal minimum notice applies.</p>
+  <p>Times are in {{.Zone}}. Minimum notice, hours and limits apply unless you tick Book anyway.</p>
 </div></div>
 {{if .Types}}
 <div class="form-stack">
@@ -21,7 +21,8 @@
     </select></label>
     {{end}}
   </div>
-  <div class="actions"><button class="button" name="action" value="search">Find times</button></div>
+  <label class="checkbox-row"><input type="checkbox" name="anyway" value="1"{{if .Anyway}} checked{{end}}> <span>Book anyway: pick any time, ignoring minimum notice, how far ahead, hours, capacity and the daily cap</span></label>
+  <div class="actions"><button class="button" name="action" value="search">{{if .Anyway}}Continue{{else}}Find times{{end}}</button></div>
 </form>
 {{if .Slots}}
 <form class="admin-card form-stack" method="post" action="/admin/bookings">
@@ -36,6 +37,43 @@
       <option value="">Choose a time</option>
       {{range .Slots}}<option value="{{.Value}}" {{if eq .Value ($.Form.Get "start")}}selected{{end}}>{{.Label}}</option>{{end}}
     </select></label>
+    {{template "customer-fields" .}}
+  <div class="actions"><button class="button button--primary" type="submit">Create booking</button></div>
+</form>
+{{else if and .Selected .Anyway}}
+<form class="admin-card form-stack" method="post" action="/admin/bookings">
+  <h2>{{.Selected.Name}} · {{.Date}} · Book anyway</h2>
+  <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+  <input type="hidden" name="key" value="{{.Key}}">
+  <input type="hidden" name="type" value="{{.Selected.Slug}}">
+  <input type="hidden" name="date" value="{{.Date}}">
+  <input type="hidden" name="anyway" value="1">
+  {{if .CrewSlug}}<input type="hidden" name="crew_slug" value="{{.CrewSlug}}">{{end}}
+  {{if not .Selected.NeedsAddress}}{{if .Postal}}<input type="hidden" name="postal_code" value="{{.Postal}}">{{end}}{{end}}
+  {{if .Conflicts}}
+  <div class="notice notice--attention" role="alert">
+    <div>
+      <p>This time overlaps:</p>
+      <ul>{{range .Conflicts}}<li>{{if .When}}{{.When}} · {{end}}{{.What}}</li>{{end}}</ul>
+      <p>Book anyway to go ahead, or change the time.</p>
+    </div>
+  </div>
+  <input type="hidden" name="confirmed" value="{{.Confirm}}">
+  {{end}}
+  <div class="field-grid">
+    <label class="field">{{if .IsWindow}}Arrival window starts{{else}}Start time{{end}}<input class="input" type="time" name="start_time" value="{{.StartTime}}" required></label>
+    {{if .IsWindow}}<label class="field">Arrival window ends<input class="input" type="time" name="end_time" value="{{.EndTime}}" required></label>{{end}}
+    {{template "customer-fields" .}}
+  <div class="actions"><button class="button button--primary" type="submit">{{if .Conflicts}}Book anyway{{else}}Create appointment{{end}}</button></div>
+</form>
+{{else if .Searched}}<p>No available times for this date. Try another day.</p>{{end}}
+</div>
+{{else}}<p>Enable an event type to create a booking.</p>{{end}}
+{{end}}
+
+{{/* The customer's details and answers: the end of a form's field grid
+     (it closes the grid the caller opened), the questions and the note. */}}
+{{define "customer-fields"}}
     <label class="field">Customer name<input class="input" name="name" value="{{.Form.Get "name"}}" required></label>
     <label class="field">Email<input class="input" type="email" name="email" value="{{.Form.Get "email"}}" required></label>
     {{if .Selected.NeedsAddress}}
@@ -63,9 +101,4 @@
   </div>
   {{end}}
   <label class="field">Notes (optional)<textarea class="input" name="note">{{.Form.Get "note"}}</textarea></label>
-  <div class="actions"><button class="button button--primary" type="submit">Create booking</button></div>
-</form>
-{{else if .Searched}}<p>No available times for this date. Try another day.</p>{{end}}
-</div>
-{{else}}<p>Enable an event type to create a booking.</p>{{end}}
 {{end}}

@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/Lipford-Dutch/penciled/internal/store"
 )
 
 func TestAPIMultiCrewAndStatusPayloads(t *testing.T) {
@@ -34,11 +36,17 @@ func TestAPIMultiCrewAndStatusPayloads(t *testing.T) {
 	}
 	id := int64(created["id"].(float64))
 
-	// Record job-status updates and verify GET /api/v1/bookings/{id} exposes them.
-	if _, err := e.svc.SendOnTheWay(t.Context(), id, "10 min out", e.now); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := e.svc.MarkDone(t.Context(), id, e.now); err != nil {
+	// Record job-status updates and verify GET /api/v1/bookings/{id} exposes
+	// them. A meeting cannot take them through the service, so they are
+	// written to the store directly.
+	if err := e.svc.Store.WithTx(t.Context(), func(tx *store.Tx) error {
+		b, err := tx.ByID(t.Context(), id)
+		if err != nil {
+			return err
+		}
+		b.OnTheWaySent, b.OnTheWayNote, b.CompletedAt = e.now, "10 min out", e.now
+		return tx.Update(t.Context(), b)
+	}); err != nil {
 		t.Fatal(err)
 	}
 	rec = e.do(http.MethodGet, fmt.Sprintf("/api/v1/bookings/%d", id), tok, "")

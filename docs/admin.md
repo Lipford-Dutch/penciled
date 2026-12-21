@@ -124,8 +124,9 @@ Every settings page in the web admin reads from and writes directly to
   and the booking page tells the customer to save the page instead.
 - **Day sheet (`/admin/day`):** today's (or any day's) confirmed jobs in order
   with arrival windows, phone numbers, addresses, notes, answers to the
-  booking questions, travel times between visits and one-click job-status
-  actions (**On the way** with an optional ETA note, and **Mark done**). When
+  booking questions, travel times between visits and job-status actions
+  (**On the way** with an optional ETA note, and **Mark done**; see
+  [Job status](#job-status)). When
   two or more crews are configured, the day sheet adds crew filters and groups
   jobs by crew with per-crew travel times. Tap a number to call, an address to
   open your maps app or an email address to write. **Print** gives a clipboard
@@ -196,12 +197,33 @@ Both are set per event type on its edit page.
   public booking page and on **New booking**. See
   [`[[question]]`](config.md#question-optional).
 
+## Job status
+
+**On the way** and **Mark done** are offered only for appointments at the
+customer's address (services with `needs_address`). **On the way** is offered
+on the appointment's own day, in the business time zone, until it ends;
+**Mark done** from its start onward. At other times the buttons are hidden
+and the server refuses with a short message.
+
+The customer's email and the `booking.on_the_way` / `booking.completed`
+webhooks wait 2 minutes before they go out. Until then the Schedule and the
+appointment page show **Sending in a moment — Undo**; **Undo** clears the
+status and nothing is sent. The wait is stored with the queued email, so a
+restart does not send it early or lose it. When the email or webhook is
+finally sent, it is skipped if the appointment was cancelled, moved to
+another start, or its status undone in the meantime. After **Done** on the
+Schedule you return to the same appointment on the page.
+
+Moving an appointment to a new start clears **On the way** and **Done**, so
+they can be sent again for the new day. A customer cannot cancel or
+reschedule an appointment marked done; you still can.
+
 ## Book for a customer
 
 Choose **New booking** on Bookings or the day sheet. The day sheet carries
 over the date you are viewing. Select an event type and date, enter the
 postal code for a visit, then choose **Find times**. Times use the business
-time zone. The usual minimum notice applies.
+time zone. The usual minimum notice applies unless you tick **Book anyway**.
 
 Pick a time, enter the customer's name and email, answer the event type's
 questions, and add a note if needed.
@@ -213,6 +235,15 @@ took the last place, choose another time. A repeated submission of the same
 form creates only one booking. Confirmation mail, Google Calendar updates
 and booking webhooks follow the same delivery settings and restore pause
 as online bookings.
+
+**Book anyway** lets you book a phoned-in or urgent appointment outside the
+public rules. Tick it, choose **Continue**, then enter any start time (and,
+for an arrival-window service, the time the window ends). Minimum notice, how
+far ahead, weekly hours, window capacity and the daily cap are not applied;
+the service area still is. If the time overlaps another appointment or busy
+time on a calendar (or a calendar cannot be read), the overlaps are listed
+first and **Book anyway** goes ahead. The appointment is recorded as made by
+you, and mail, calendar write-back and webhooks follow as for any booking.
 
 ## Change availability for one day
 

@@ -108,7 +108,8 @@ curl -s -X POST -H "Authorization: Bearer $PENCILED_TOKEN" \
 `POST /api/v1/bookings` / MCP `create_booking` accept an optional `crew_slug`),
 and job-status updates expose `on_the_way_sent_at` and `completed_at` on
 booking responses and emit `booking.on_the_way` / `booking.completed` Standard
-Webhooks events. Booking takes the same single transaction as the booking page,
+Webhooks events. Those two events wait 2 minutes so the owner can undo the
+status, and are skipped if the booking was cancelled, moved or undone first. Booking takes the same single transaction as the booking page,
 so two requests for the last place cannot both win. Mail and calendar
 write-back follow as for any booking.
 

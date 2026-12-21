@@ -248,6 +248,8 @@ func (h *Handler) registerRoutes() {
 	h.addRoute("POST", "/admin/bookings/{id}/crew", false, h.handleBookingCrewPost)
 	h.addRoute("POST", "/admin/bookings/{id}/on-the-way", false, h.handleBookingOnTheWayPost)
 	h.addRoute("POST", "/admin/bookings/{id}/done", false, h.handleBookingDonePost)
+	h.addRoute("POST", "/admin/bookings/{id}/on-the-way/undo", false, h.handleBookingOnTheWayUndoPost)
+	h.addRoute("POST", "/admin/bookings/{id}/done/undo", false, h.handleBookingDoneUndoPost)
 	h.addRoute("GET", "/admin/day", false, h.handleDaySheetGet)
 	h.addRoute("GET", "/admin/webhooks", false, h.handleWebhooks)
 	h.addRoute("POST", "/admin/webhooks", false, h.handleWebhooks)
