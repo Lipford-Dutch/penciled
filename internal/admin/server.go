@@ -69,6 +69,7 @@ type Handler struct {
 	triggerSync func()
 	caldavHTTP  *http.Client
 	setupCode   func() string
+	ownerCode   func() string // PENCILED_SETUP_CODE (or Options.SetupCode) only, never the generated one
 	limiter     *rateLimiter
 	authSem     chan struct{} // bounds concurrent PBKDF2 checks
 	setupMu     sync.Mutex
@@ -122,6 +123,7 @@ func New(svc *booking.Service, opts Options) (*Handler, error) {
 		triggerSync: opts.TriggerSync,
 		caldavHTTP:  opts.CalDAVHTTP,
 		setupCode:   setupCode,
+		ownerCode:   ownerCode,
 		limiter:     newRateLimiter(),
 		authSem:     make(chan struct{}, 4),
 		oauthStates: make(map[string]oauthPending),
@@ -180,6 +182,7 @@ func (h *Handler) loadTemplates() error {
 		"dashboard.html", "password.html", "types.html", "type_form.html",
 		"availability.html", "crews.html", "new_booking.html", "business.html", "brand.html", "calendars.html", "mail.html",
 		"bookings.html", "booking_detail.html", "day.html", "tokens.html", "webhooks.html",
+		"outbound_resume.html",
 	}
 	for _, p := range shellPages {
 		t, err := template.New("layout.html").Funcs(funcs).ParseFS(templateFS, "templates/layout.html", "templates/"+p)
@@ -254,6 +257,8 @@ func (h *Handler) registerRoutes() {
 	h.addRoute("GET", "/admin/tokens", false, h.handleTokensGet)
 	h.addRoute("POST", "/admin/tokens", false, h.handleTokensCreatePost)
 	h.addRoute("POST", "/admin/tokens/{id}/revoke", false, h.handleTokensRevokePost)
+	h.addRoute("GET", "/admin/outbound/resume", false, h.handleOutboundResumeGet)
+	h.addRoute("POST", "/admin/outbound/resume", false, h.handleOutboundResumePost)
 }
 
 // SetupCode is the code /admin/setup asks for while no owner password
@@ -331,7 +336,7 @@ func (h *Handler) dispatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	secure := h.secureCookies()
+	secure := h.secureCookies(r)
 	sessToken, ok := h.authenticate(w, r, secure)
 	if !ok {
 		target := "/admin/sign-in"
@@ -364,14 +369,6 @@ func (h *Handler) dispatch(w http.ResponseWriter, r *http.Request) {
 
 	ctx := context.WithValue(r.Context(), sessionTokenKey, sessToken)
 	h.mux.ServeHTTP(w, r.WithContext(ctx))
-}
-
-func (h *Handler) secureCookies() bool {
-	cfg, err := config.LoadConfig(h.svc.DataDir)
-	if err != nil {
-		return false
-	}
-	return isHTTPS(cfg.Server.BaseURL)
 }
 
 // safeNextPath allows only same-site /admin paths and rejects absolute or protocol-relative URLs.
@@ -424,6 +421,7 @@ type shellData struct {
 	Error          string
 	OutboundPaused bool
 	OutboundReason string
+	OutboundHeld   string // what the pause holds back, with counts
 }
 
 func (h *Handler) newShell(r *http.Request, title, section string) shellData {
@@ -441,7 +439,13 @@ func (h *Handler) newShell(r *http.Request, title, section string) shellData {
 		if inst, err := h.svc.Store.InstanceState(r.Context()); err == nil && inst.OutboundPaused {
 			sh.OutboundPaused = true
 			sh.OutboundReason = inst.OutboundPausedReason
+			if held, err := h.svc.Store.HeldOutbound(r.Context()); err == nil {
+				sh.OutboundHeld = heldSummary(held)
+			}
 		}
+	}
+	if r.URL.Query().Get("outbound") == "resumed" {
+		sh.Flash = "Sending resumed. Held emails, calendar writes and webhooks go out now."
 	}
 	return sh
 }

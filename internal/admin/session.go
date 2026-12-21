@@ -8,7 +8,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/Lipford-Dutch/penciled/internal/store"
@@ -32,10 +31,6 @@ func randomToken(n int) (string, error) {
 		return "", err
 	}
 	return base64.RawURLEncoding.EncodeToString(buf), nil
-}
-
-func isHTTPS(baseURL string) bool {
-	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(baseURL)), "https://")
 }
 
 func (h *Handler) createSession(ctx context.Context, w http.ResponseWriter, secure bool) (string, error) {

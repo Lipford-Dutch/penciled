@@ -12,6 +12,11 @@
 #
 #   sudo -u penciled PENCILED_DATA=/var/lib/penciled penciled check
 #
+# CLI commands only read the restore pause; only `serve` compares the public
+# address, so one run without the override's PENCILED_BASE_URL is harmless.
+# `outbound resume` records the address it sees, so for that one pass the
+# same PENCILED_BASE_URL, or use Resume sending in the admin instead.
+#
 # Settings that are not in config.toml go in an override, made with
 # `systemctl edit penciled`, for example:
 #

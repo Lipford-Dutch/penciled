@@ -114,6 +114,11 @@ docker build -t penciled . && docker run --rm penciled version
   operation is an `ops.Op` in `ops.All()`, a route in `Handler.table()`, an
   entry in `internal/api/openapi.json` with that `operationId` and
   `x-penciled-scope`, and a tool in `internal/mcp`; tests fail when they differ.
+- Restore protection: only `serve` (and the admin it serves) compares the
+  configured public address with `instance_state.last_origin`; other commands
+  only read the pause. Loopback and `localhost` origins are never recorded,
+  but a recorded real origin followed by a local one still pauses.
+  Resume is `/admin/outbound/resume` or `penciled outbound resume`.
 - Google shows an event description as HTML: escape anything a visitor typed
   before it goes there (`internal/calendar/writer.go`).
 - Tests never contact Google, a CalDAV server or a real feed:

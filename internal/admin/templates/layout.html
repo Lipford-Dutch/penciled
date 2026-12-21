@@ -34,7 +34,7 @@
   </header>
   <main class="admin-main">
     {{if .OutboundPaused}}
-    <div class="notice notice--attention" role="alert" data-outbound-paused="true">{{iconSm "circle-alert"}}<span><strong>Outbound delivery is paused.</strong> Google Calendar write-backs, webhooks and outgoing emails are held in the database{{if .OutboundReason}} ({{.OutboundReason}}){{end}}. Verify this instance should send live updates, then run <code>penciled outbound resume</code>.</span></div>
+    <div class="notice notice--attention" role="alert" data-outbound-paused="true">{{iconSm "circle-alert"}}<div><p><strong>Outbound delivery is paused.</strong> penciled is holding {{if .OutboundHeld}}{{.OutboundHeld}}{{else}}emails, Google Calendar and CalDAV writes, and webhook deliveries{{end}}{{if .OutboundReason}} ({{.OutboundReason}}){{end}}. Resume only if this copy is the live one.</p><p><a class="button button--primary button--small" href="/admin/outbound/resume">Resume sending</a> <span class="hint">Or run <code>penciled outbound resume</code>.</span></p></div></div>
     {{end}}
     {{if .Flash}}
     <div class="notice notice--confirmed" role="status">{{iconSm "circle-check"}}<span>{{.Flash}}</span></div>

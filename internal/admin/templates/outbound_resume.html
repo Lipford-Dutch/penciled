@@ -1,0 +1,34 @@
+{{define "content"}}
+<div class="page-heading">
+  <div>
+    <h1>Resume sending</h1>
+    <p class="hint">Check this is the live copy of penciled before anything goes out.</p>
+  </div>
+</div>
+{{if .Paused}}
+<section class="admin-card">
+  {{if .Reason}}<p>Sending was paused: {{.Reason}}.</p>{{end}}
+  <p>When you resume, penciled sends what it has been holding:</p>
+  <ul>
+    <li>{{.Held.Emails}} {{if eq .Held.Emails 1}}email{{else}}emails{{end}} to customers and to you</li>
+    <li>{{.Held.GoogleWrites}} Google Calendar {{if eq .Held.GoogleWrites 1}}write{{else}}writes{{end}}</li>
+    <li>{{.Held.CalDAVWrites}} CalDAV calendar {{if eq .Held.CalDAVWrites 1}}write{{else}}writes{{end}}</li>
+    <li>{{.Held.Webhooks}} webhook {{if eq .Held.Webhooks 1}}delivery{{else}}deliveries{{end}}</li>
+  </ul>
+  {{if .Local}}
+  <p>This install has no public address yet ({{.Origin}} only works on this computer), so none is recorded.</p>
+  {{else if .Origin}}
+  <p>penciled records <span class="mono">{{.Origin}}</span> as this install's public address. If it later starts at another public address, sending pauses again.</p>
+  {{end}}
+  <p>If this is a restored backup or a test copy, do not resume: its emails and calendar changes would reach real customers.</p>
+  <form method="post" action="/admin/outbound/resume" class="actions">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <button class="button button--primary" type="submit">Resume sending</button>
+    <a class="button" href="/admin">Keep paused</a>
+  </form>
+</section>
+{{else}}
+<div class="notice notice--confirmed" role="status">{{iconSm "circle-check"}}<span>Sending is not paused. Nothing is being held.</span></div>
+<p><a href="/admin">Back to the dashboard</a></p>
+{{end}}
+{{end}}

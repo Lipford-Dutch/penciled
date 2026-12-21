@@ -93,13 +93,27 @@ func serveWithRestore(ctx context.Context, addrFlag, dataDir string, restoreFlag
 		}
 		return time.Now().UTC()
 	}
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return err
+	}
+	defer ln.Close()
+	// With no base_url, the public address follows the address actually
+	// listened on (flag, PENCILED_ADDR or config), not the config default.
+	defer config.SetListenAddr(dir, ln.Addr().String())()
+
+	// Only serve reconciles the origin: it is the one process that runs with
+	// the server's own environment.
+	if _, _, err := reconcileOutbound(ctx, dir, svc.Store, sweepNow()); err != nil {
+		return err
+	}
 	if restoreFlag || envBool(envRestore) {
 		if _, err := svc.Store.PauseOutbound(ctx, "started in restore mode", sweepNow()); err != nil {
 			return err
 		}
 	}
 	if inst, err := svc.Store.InstanceState(ctx); err == nil && inst.OutboundPaused {
-		logf("penciled: outbound delivery is paused (%s); run 'penciled outbound resume' to re-enable", inst.OutboundPausedReason)
+		logf("penciled: outbound delivery is paused (%s); resume it from the admin dashboard or run 'penciled outbound resume'", inst.OutboundPausedReason)
 	}
 	_ = svc.Store.DeleteExpiredAdminSessions(ctx, sweepNow())
 	go func() {
@@ -140,10 +154,6 @@ func serveWithRestore(ctx context.Context, addrFlag, dataDir string, restoreFlag
 		return err
 	}
 
-	ln, err := net.Listen("tcp", addr)
-	if err != nil {
-		return err
-	}
 	httpSrv := &http.Server{
 		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
