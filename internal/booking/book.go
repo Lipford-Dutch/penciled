@@ -43,6 +43,14 @@ type Request struct {
 	// available eligible crew.
 	CrewSlug string
 
+	// Override ("Book anyway") is for the owner only (Admin must be set):
+	// Start is taken as given and notice, how far ahead, hours, window
+	// capacity and the daily cap are not applied. End is the window's end
+	// for a window type; an exact type ends Start plus its length. The
+	// caller shows Conflicts to the owner first.
+	Override bool
+	End      time.Time
+
 	// Optional public-web guards.
 	IdempotencyKey      string // if already used, returns the original booking without re-notifying
 	MaxUpcomingPerEmail int    // if > 0, enforces max upcoming confirmed bookings per email
@@ -84,6 +92,9 @@ func (s *Service) Book(ctx context.Context, req Request, now time.Time) (Booking
 	}
 	if b.InviteUID, err = newInviteUID(cfg.Server.BaseURL); err != nil {
 		return Booking{}, err
+	}
+	if req.Override {
+		return s.bookAnyway(ctx, req, b, cfg, et, now)
 	}
 	start := req.Start.UTC()
 	// External busy time is fetched before the write lock is taken.
@@ -158,28 +169,8 @@ func (s *Service) Book(ctx context.Context, req Request, now time.Time) (Booking
 		}
 		b.EventType, b.Kind = et.Slug, et.Kind
 		b.Start, b.End = sl.Start, sl.End
-		b.Status = StatusConfirmed
-		if req.Admin {
-			b.ChangedBy = store.ChangedByAdmin
-		}
-		b.CreatedAt, b.UpdatedAt = now.UTC(), now.UTC()
-		b, err = tx.Insert(ctx, b)
-		if err != nil {
-			return err
-		}
-		if req.IdempotencyKey != "" {
-			if err := tx.PutIdempotencyKey(ctx, req.IdempotencyKey, b.ID, now); err != nil {
-				return err
-			}
-		}
-		for _, n := range s.Notifiers {
-			if tn, ok := n.(TxNotifier); ok {
-				if err := tn.OnBookedTx(ctx, tx, b); err != nil {
-					return err
-				}
-			}
-		}
-		return tx.EnqueueBooking(ctx, "booking.created", b)
+		b, err = s.insertBooked(ctx, tx, b, req, now)
+		return err
 	})
 	if err != nil {
 		return Booking{}, err
@@ -188,6 +179,33 @@ func (s *Service) Book(ctx context.Context, req Request, now time.Time) (Booking
 		s.notify(ctx, "booked", b.ID, func(nctx context.Context, n Notifier) error { return n.Booked(nctx, b) })
 	}
 	return b, nil
+}
+
+// insertBooked stores b as confirmed and queues its mail, calendar
+// write-back and webhook inside tx: the end of every way of booking.
+func (s *Service) insertBooked(ctx context.Context, tx *store.Tx, b Booking, req Request, now time.Time) (Booking, error) {
+	b.Status = StatusConfirmed
+	if req.Admin {
+		b.ChangedBy = store.ChangedByAdmin
+	}
+	b.CreatedAt, b.UpdatedAt = now.UTC(), now.UTC()
+	b, err := tx.Insert(ctx, b)
+	if err != nil {
+		return b, err
+	}
+	if req.IdempotencyKey != "" {
+		if err := tx.PutIdempotencyKey(ctx, req.IdempotencyKey, b.ID, now); err != nil {
+			return b, err
+		}
+	}
+	for _, n := range s.Notifiers {
+		if tn, ok := n.(TxNotifier); ok {
+			if err := tn.OnBookedTx(ctx, tx, b); err != nil {
+				return b, err
+			}
+		}
+	}
+	return b, tx.EnqueueBooking(ctx, "booking.created", b)
 }
 
 // Cancel cancels a booking by id or by its cancel token. Cancelling a
