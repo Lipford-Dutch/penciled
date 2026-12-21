@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod local_server;
 mod profiles;
 
 use profiles::{
@@ -177,9 +178,17 @@ fn resolve_penciled_binary(app: &AppHandle) -> Result<PathBuf, String> {
     ))
 }
 
-fn spawn_penciled(bin_path: &Path, data_dir: &Path, port: u16) -> Result<Child, String> {
+/// Starts `penciled serve` for the data folder on 127.0.0.1:`port`. The
+/// loopback address becomes the public address only when config.toml has no
+/// base_url, so an owner's real address is never overridden. The setup code
+/// lets the first-run page arrive filled in (see PENCILED_SETUP_PREFILL).
+fn spawn_penciled(
+    bin_path: &Path,
+    data_dir: &Path,
+    port: u16,
+    setup_code: &str,
+) -> Result<Child, String> {
     let addr = format!("127.0.0.1:{port}");
-    let base_url = format!("http://{addr}");
 
     let log_path = data_dir.join("penciled.log");
     let (stdout_cfg, stderr_cfg) =
@@ -199,10 +208,17 @@ fn spawn_penciled(bin_path: &Path, data_dir: &Path, port: u16) -> Result<Child, 
         .arg(&addr)
         .env("PENCILED_DATA", data_dir)
         .env("PENCILED_ADDR", &addr)
-        .env("PENCILED_BASE_URL", &base_url)
+        .env("PENCILED_SETUP_CODE", setup_code)
+        .env("PENCILED_SETUP_PREFILL", "1")
         .stdin(Stdio::null())
         .stdout(stdout_cfg)
         .stderr(stderr_cfg);
+
+    if local_server::config_has_base_url(data_dir) {
+        cmd.env_remove("PENCILED_BASE_URL");
+    } else {
+        cmd.env("PENCILED_BASE_URL", format!("http://{addr}"));
+    }
 
     #[cfg(target_os = "windows")]
     {
@@ -558,7 +574,15 @@ fn start_local(handle: AppHandle, state: AppState, generation: u64) {
         Ok(p) => p,
         Err(e) => return show_error_if_current(&handle, &state, generation, &e),
     };
-    let port = match find_free_port() {
+    // One port per data folder, kept next to the app's own settings, so the
+    // local address stays the same from one launch to the next.
+    let ports_path = state.config_path.with_file_name(local_server::PORTS_FILE);
+    let port = match local_server::choose_port(
+        &ports_path,
+        &state.app_data_dir,
+        local_server::port_is_free,
+        find_free_port,
+    ) {
         Ok(p) => p,
         Err(e) => return show_error_if_current(&handle, &state, generation, &e),
     };
@@ -567,7 +591,9 @@ fn start_local(handle: AppHandle, state: AppState, generation: u64) {
         return;
     }
 
-    let child = match spawn_penciled(&bin_path, &state.app_data_dir, port) {
+    let setup_code = local_server::new_setup_code();
+    let first_run = !local_server::has_owner_password(&state.app_data_dir);
+    let child = match spawn_penciled(&bin_path, &state.app_data_dir, port, &setup_code) {
         Ok(c) => c,
         Err(e) => return show_error_if_current(&handle, &state, generation, &e),
     };
@@ -612,7 +638,13 @@ fn start_local(handle: AppHandle, state: AppState, generation: u64) {
                 rt.status_message = "Connected to the local workspace.".to_string();
                 rt.last_error = None;
             }
-            if let Ok(url) = Url::parse(&format!("{local_origin}/")) {
+            // On first run, open setup with this launch's code filled in.
+            let start = if first_run {
+                format!("{local_origin}/admin/setup?code={setup_code}")
+            } else {
+                format!("{local_origin}/")
+            };
+            if let Ok(url) = Url::parse(&start) {
                 navigate_webview(&handle, &url);
             }
             return;

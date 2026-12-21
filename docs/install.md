@@ -366,9 +366,14 @@ first.
 ID and the last-acknowledged `base_url` origin in `penciled.db`.
 
 - **Restored to a different address** (for example, copying a production
-  database to a staging or test URL): penciled detects that `base_url`
-  changed and automatically pauses outbound delivery (Google Calendar
-  write-backs, webhooks and outgoing SMTP emails) before sending anything.
+  database to a staging or test URL): when `penciled serve` starts, it
+  detects that `base_url` changed and automatically pauses outbound delivery
+  (Google Calendar and CalDAV writes, webhooks and outgoing emails) before
+  sending anything. Only `serve` checks this; other commands only read it.
+- **Loopback addresses never count**: the built-in default
+  `http://127.0.0.1:3003`, `localhost` and the desktop app's address are
+  never recorded, so setting your real public address on a fresh install
+  does not pause anything.
 - **Restored to the same address**: because the backup carries the same
   `base_url`, pause explicitly with `penciled outbound pause` before
   starting, or start with `penciled serve --restore` / `PENCILED_RESTORE=1`.
@@ -376,10 +381,12 @@ ID and the last-acknowledged `base_url` origin in `penciled.db`.
   pages keep working normally. Any new or retrying calendar write-backs, webhooks and
   emails stay queued in `penciled.db` so nothing is lost, and `/admin`
   shows a warning banner on every page.
-- **Resuming**: inspect the status with `penciled outbound status`. Once
-  you are sure this instance should send live calendar updates, webhooks and emails,
-  run `penciled outbound resume` (and remove `PENCILED_RESTORE=1` if you
-  set it). That acknowledges the current `base_url` and lets queued jobs
+- **Resuming**: inspect the status with `penciled outbound status`, or
+  the banner in `/admin`. Once you are sure this instance should send live
+  calendar updates, webhooks and emails, choose **Resume sending** in the
+  admin and confirm, or run `penciled outbound resume` with the server's own
+  environment (`PENCILED_BASE_URL` included), and remove `PENCILED_RESTORE=1`
+  if you set it. That acknowledges the current `base_url` and lets queued jobs
   deliver on the next worker tick. Webhook delivery requires `serve`.
 
 **Docker**: stop the container for a moment and copy the volume out as a
@@ -503,7 +510,8 @@ can do it all by hand, or have a script or an assistant write them.
 7. Start it with `./penciled serve`. Where it listens and its public
    address come from, in order: the `--addr` flag, then `PENCILED_ADDR` and
    `PENCILED_BASE_URL`, then `[server]` in `config.toml`, then the default
-   `127.0.0.1:3003`. The data folder comes from `--data`, then
+   `127.0.0.1:3003`. With no public address set, it is the address `serve`
+   listens on, so `--addr 127.0.0.1:3791` gives `http://127.0.0.1:3791`. The data folder comes from `--data`, then
    `PENCILED_DATA`, then `./data`.
 
 `penciled help` lists every command.

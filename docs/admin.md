@@ -44,6 +44,25 @@ print it:
 PENCILED_SETUP_CODE="pick-a-long-one-time-code" penciled serve
 ```
 
+The desktop app makes a code each launch and opens the setup page with it
+already filled in, so you never type it. That happens only for the desktop
+app: it needs `PENCILED_SETUP_PREFILL=1` (which only the app sets), a code
+from `PENCILED_SETUP_CODE`, a request straight from this computer with no
+proxy headers, and the same code in the page's address. A server install
+asks for the code exactly as above.
+
+## Paused sending
+
+After a restore to another public address (see
+[install.md](install.md#10-backup-and-restore)), every admin page shows
+**Outbound delivery is paused** with the number of held emails, Google
+Calendar writes, CalDAV calendar writes and webhook deliveries. **Resume
+sending** opens a confirm page that lists what will go out and the public
+address penciled will record as this install's own. Resume only on the live
+copy: a restored backup or test copy would email real customers.
+**Keep paused** leaves everything held. `penciled outbound resume` does the
+same from the command line.
+
 With Docker Compose put `PENCILED_SETUP_CODE=...` in a `.env` file beside
 `compose.yaml`; with systemd add it with `systemctl edit penciled`. See
 [install.md](install.md#9-put-it-on-the-internet).

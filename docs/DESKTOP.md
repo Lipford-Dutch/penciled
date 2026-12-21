@@ -11,8 +11,20 @@ server (for example, `https://penciled.example.org`).
 
 On first launch, Penciled starts in **Local workspace** mode with zero setup:
 
-- Launches the bundled `penciled` Go binary on a free loopback port
-  (`127.0.0.1`).
+- Launches the bundled `penciled` Go binary on a loopback port
+  (`127.0.0.1`). The app keeps one port per data folder in
+  `local-ports.json`, next to its own `server-profiles.json`, and reuses it
+  on every launch while it is free; only when another program holds it does
+  the app pick a new one and store that.
+- Sets `PENCILED_BASE_URL` to that loopback address only while `config.toml`
+  has no `[server] base_url`. Once you set your public address in
+  **Settings**, emailed links use it, and the loopback address never pauses
+  sending (penciled never records a loopback address; see
+  [operations.md](operations.md#the-public-address-and-restore-protection)).
+- Makes a new setup code each launch and passes it as
+  `PENCILED_SETUP_CODE`, with `PENCILED_SETUP_PREFILL=1`. On first run the
+  window opens `/admin/setup` with the code filled in, so you only choose a
+  password. The code also stays out of `penciled.log`.
 - Stores `config.toml`, `types/`, `penciled.db`, and `penciled.log` in the
   platform app data directory.
 - Stops the local server cleanly when you quit the app or switch to a remote

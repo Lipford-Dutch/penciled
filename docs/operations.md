@@ -16,6 +16,36 @@ While a calendar has never been read, visitors see "Online booking is paused"
 of services and existing bookings' pages still work, and cancelling still
 works. The cause goes to the log, never to the visitor.
 
+## The public address and restore protection
+
+With no `base_url` (in `config.toml` or `PENCILED_BASE_URL`), the public
+address is derived from the address `serve` actually listens on: the `--addr`
+flag, then `PENCILED_ADDR`, then `[server] addr`. So `serve --addr
+127.0.0.1:3791` puts `http://127.0.0.1:3791` in emailed links, the dashboard
+link, the Google redirect URI and the agent endpoints. A wildcard host
+(`0.0.0.0`, `::`) becomes `localhost`. The derived address is never written
+to `config.toml`.
+
+penciled records the public address it last sent from in `penciled.db`. Only
+`serve` compares it with the configured one, at start and when Settings are
+saved in the admin. Every other command (`check`, `outbound status`, `book`,
+`sync`, `mail test` ...) only reads the pause state, so running one from a
+shell without the server's environment never pauses a live server. Commands
+that send (`mail test`, `sync`) still respect a pause.
+
+- A loopback or `localhost` address, including the built-in default
+  `http://127.0.0.1:3003` and the desktop app's, is never recorded. Moving
+  from one of them to a real address is first setup, not a restore.
+- Moving from one real address to another (a production backup started at a
+  staging address) pauses emails, reminders, Google Calendar and CalDAV
+  writes, and webhooks until the owner resumes.
+
+While paused, every admin page shows a banner with what is held and a
+**Resume sending** button. It leads to a confirm page listing the held
+emails, calendar writes and webhook deliveries; confirming records the
+configured public address and sends them. `penciled outbound resume` does the
+same from the command line, using that shell's environment.
+
 ## `GET /healthz`
 
 Always JSON with a single `status` field. The HTTP status says whether bookings
