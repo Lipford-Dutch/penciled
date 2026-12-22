@@ -2,9 +2,54 @@
 
 Notable changes to penciled. Releases are tagged `vX.Y.Z` on GitHub.
 
-## Unreleased
+## v0.3.0 (2026-12-22)
 
-### Added
+penciled is now a booking app for small businesses and freelancers. Visits to
+a customer's address are one way to meet, not the default.
+
+### Highlights
+
+- **How you meet (#60, #68).** Each service lists the ways it meets: at the
+  customer's address, at your office, we call you, you call us, a video link,
+  a Google Meet made for each booking, or other. With more than one, the
+  customer picks. Links and phone numbers are shown only after booking, on
+  the confirmation page, in every email, the `.ics` file, calendar events, the
+  API, MCP and webhooks.
+- **Small-business mode (#65).** `[business] mode = meetings | visits | both`.
+  Setup asks how you meet customers and creates a 30-minute call or a visit
+  service to match. Meetings mode hides crews, service area, travel and job
+  status. The admin uses plain words (Appointments, Customer, Services,
+  Schedule) and new navigation: Today, Appointments, Services, Calendars &
+  email, Settings. "Close this day" on the schedule.
+- **Find and manage customers (#69).** Search on Appointments, customer
+  history with Book again, editing customer details, and private notes that
+  never leave the admin.
+- **Week view and CSV export (#70).**
+- **Emails that reach you (#71).** Reply-To and a contact footer on customer
+  emails, your brand color and logo in emails, an optional cancellation reason,
+  a Book again link, and embeds that resize to fit your page.
+- **Admin forms (#67).** Plain errors next to the field, durations as a number
+  and unit, 12-hour times, confirm steps for destructive actions, an "Email
+  and calendar delivery" page with Retry, and archiving services.
+- **Booking pages (#66).** The visitor's own time zone with friendly names,
+  "1 hr 30 min" lengths, 44px tap targets on phones, no inline styles.
+
+### Fixed
+
+- Restore protection no longer pauses sending after a desktop launch or a port
+  change; owners can resume from the admin, and the desktop app fills in the
+  setup code (#61).
+- Crew rules apply on reassign and to arrival windows, crew and service hours
+  intersect, `daily_cap` counts across crews, and US national holidays can be
+  closed (#62).
+- "On the way" and "Done" are for visits on the appointment's own day, wait two
+  minutes so they can be undone, and reset on reschedule. Owners can "Book
+  anyway" outside the usual rules (#63).
+- One outbound address guard for feeds, CalDAV and webhooks (Tailscale
+  addresses allowed in local mode), CalDAV credentials scoped to their host,
+  orphaned calendar writes abandoned, and email fixes (#64).
+
+### Also added
 
 - **Multi-crew support (#43).** Optional `[[crews]]` in `config.toml` (and
   **Settings → Crews** at `/admin/crews`) let a small shop run two or more
