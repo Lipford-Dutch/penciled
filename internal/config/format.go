@@ -391,7 +391,7 @@ func tomlStringSlice(xs []string) string {
 }
 
 func writeBrandTOML(b *strings.Builder, br Brand) {
-	if br.Accent == "" && br.Logo == "" {
+	if br.Accent == "" && br.Logo == "" && br.EmailFooter == "" {
 		return
 	}
 	b.WriteString("\n[brand]\n")
@@ -400,6 +400,9 @@ func writeBrandTOML(b *strings.Builder, br Brand) {
 	}
 	if br.Logo != "" {
 		fmt.Fprintf(b, "logo = %s\n", tomlString(br.Logo))
+	}
+	if br.EmailFooter != "" {
+		fmt.Fprintf(b, "email_footer = %s\n", tomlString(br.EmailFooter))
 	}
 }
 

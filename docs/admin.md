@@ -199,7 +199,10 @@ a second line. Settings has its own row of links: **Business**, **Days off**,
   (when the service offers more than one way; the customer is emailed and the
   calendar event updated), or reschedule or cancel on the customer's behalf
   (sending email and updating Google and CalDAV calendars). Cancelling asks
-  you to confirm first.
+  you to confirm first and lets you add an optional reason (shown to the
+  customer when you cancel; a reason the customer writes when they cancel
+  shows to you, in your email and in the `booking.canceled` webhook, and
+  never in calendar events).
 - **Services (`/admin/event-types`):** create, edit, pause, resume, archive
   and restore services with exact start times or arrival windows, multiline
   descriptions, friendly duration inputs (minutes, hours or days), 12-hour or
@@ -229,8 +232,9 @@ a second line. Settings has its own row of links: **Business**, **Days off**,
     and time, lets you retry individual items or retry all failed items at
     once, and links to **Resume sending** when outbound delivery is paused.
 - **Settings → Business (`/admin/business`):** how you meet customers,
-  business name, optional business phone and email (shown to customers when
-  booking is paused or a page cannot be shown), optional office address (for
+  business name, optional business phone and email (shown on the public
+  booking pages, in customer email footers, and as the `Reply-To` address on
+  customer emails—falling back to `mail.owner_to`), optional office address (for
   services met "At our office"), default time zone, 12-hour or
   24-hour clock format, national holidays, public booking address
   (`base_url`; while `PENCILED_BASE_URL` is set, that wins), appointment
@@ -245,10 +249,13 @@ a second line. Settings has its own row of links: **Business**, **Days off**,
   crew chrome.
 - **Settings → Brand & embed (`/admin/brand`):** your accent color (checked
   for WCAG AA contrast when you save; the page says which button text penciled
-  picked and the ratios it reached), a PNG, JPEG or WebP logo of at most
-  256 KB (SVG is refused), the websites allowed to show your booking pages in
-  an iframe, and a copy-ready `<iframe>` for each enabled service. With no
-  website listed, no site can frame the pages. The admin is never framed. See
+  picked and the ratios it reached; also styles customer email heading rules
+  and buttons), a PNG, JPEG or WebP logo of at most 256 KB (SVG is refused;
+  also embedded inline in customer emails), an optional plain-text custom
+  email footer (up to 500 characters), the websites allowed to show your
+  booking pages in an iframe, and copy-ready auto-height embed snippets for
+  the all-services page and each enabled service. With no website listed, no
+  site can frame the pages. The admin is never framed. See
   [config.md](config.md#brand-optional).
 - **Settings → Integrations (`/admin/integrations`):** links to **API tokens**
   (`/admin/tokens`, see [api.md](api.md)) and **Webhooks** (`/admin/webhooks`).

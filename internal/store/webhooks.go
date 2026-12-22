@@ -117,6 +117,9 @@ func bookingData(kind string, b Booking) map[string]any {
 	if kind == "booking.completed" && !b.CompletedAt.IsZero() {
 		data["completed_at"] = b.CompletedAt.UTC()
 	}
+	if kind == "booking.canceled" && b.CancelReason != "" {
+		data["reason"] = b.CancelReason
+	}
 	return data
 }
 

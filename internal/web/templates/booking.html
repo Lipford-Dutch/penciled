@@ -23,6 +23,9 @@
       <span class="status status--cancelled">{{icon "calendar-x"}} Cancelled</span>
     </div>
     <p>This booking has been cancelled and the time has been released.</p>
+    {{if .OwnerCancelReason}}
+    <p class="small">Reason: {{.OwnerCancelReason}}</p>
+    {{end}}
   {{end}}
 
   {{if .BannerError}}
@@ -96,13 +99,17 @@
     <div class="cancel-confirm" role="region" aria-label="Cancel booking confirmation">
       <h2>Cancel this booking</h2>
       <p class="small">You are cancelling {{.EventName}} on {{.DateLabel}} ({{.TimeLabel}}). We will release this time.</p>
-      <div class="cancel-confirm__actions">
-        <form method="post" action="/b/{{.Token}}/cancel">
-          {{if .Embed}}<input type="hidden" name="embed" value="1">{{end}}
+      <form class="form" method="post" action="/b/{{.Token}}/cancel">
+        {{if .Embed}}<input type="hidden" name="embed" value="1">{{end}}
+        <div class="field">
+          <label for="cancel-reason">Reason (optional)</label>
+          <textarea class="input" id="cancel-reason" name="reason" maxlength="500" rows="3"></textarea>
+        </div>
+        <div class="cancel-confirm__actions">
           <button class="button button--danger" type="submit">Confirm cancellation</button>
-        </form>
-        <a class="button button--quiet" href="/b/{{.Token}}{{if .Embed}}?embed=1{{end}}">Keep booking</a>
-      </div>
+          <a class="button button--quiet" href="/b/{{.Token}}{{if .Embed}}?embed=1{{end}}">Keep booking</a>
+        </div>
+      </form>
     </div>
     {{else if .ShowResched}}
     <div class="reschedule-compare" role="group" aria-label="Current booking time">

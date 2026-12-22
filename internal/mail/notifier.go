@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"html"
 	"net/mail"
+	"strings"
 	"time"
 
 	"github.com/Lipford-Dutch/penciled/internal/booking"
@@ -371,16 +372,22 @@ func (n *Notifier) sendStatusEvent(ctx context.Context, kind Kind, b booking.Boo
 		record(store.MailStatusFailed, err.Error())
 		return err
 	}
+	logoData, logoType, logoCID := n.loadLogo(cfg)
 	rendered, err := Render(RenderInput{
-		Kind:         kind,
-		Role:         RoleVisitor,
-		Booking:      b,
-		StatusNote:   note,
-		EventName:    eventName,
-		BusinessName: cfg.Business.Name,
-		BusinessZone: cfg.Business.TimeZone,
-		TimeFormat:   cfg.Business.TimeFormat,
-		BaseURL:      cfg.Server.BaseURL,
+		Kind:          kind,
+		Role:          RoleVisitor,
+		Booking:       b,
+		StatusNote:    note,
+		EventName:     eventName,
+		BusinessName:  cfg.Business.Name,
+		BusinessPhone: cfg.Business.Phone,
+		BusinessEmail: cfg.Business.Email,
+		BusinessZone:  cfg.Business.TimeZone,
+		TimeFormat:    cfg.Business.TimeFormat,
+		BaseURL:       cfg.Server.BaseURL,
+		Accent:        cfg.Brand.Accent,
+		LogoCID:       logoCID,
+		FooterText:    cfg.Brand.EmailFooter,
 	})
 	if err != nil {
 		record(store.MailStatusFailed, err.Error())
@@ -388,13 +395,17 @@ func (n *Notifier) sendStatusEvent(ctx context.Context, kind Kind, b booking.Boo
 	}
 	to := mail.Address{Name: b.Name, Address: b.Email}
 	raw, err := BuildMIME(Message{
-		From:    cfg.Mail.From,
-		To:      to,
-		Subject: rendered.Subject,
-		Date:    at,
-		BaseURL: cfg.Server.BaseURL,
-		Text:    rendered.Text,
-		HTML:    rendered.HTML,
+		From:     cfg.Mail.From,
+		To:       to,
+		ReplyTo:  customerReplyTo(cfg),
+		Subject:  rendered.Subject,
+		Date:     at,
+		BaseURL:  cfg.Server.BaseURL,
+		Text:     rendered.Text,
+		HTML:     rendered.HTML,
+		Logo:     logoData,
+		LogoType: logoType,
+		LogoCID:  logoCID,
 	})
 	if err != nil {
 		record(store.MailStatusFailed, err.Error())
@@ -601,22 +612,39 @@ func (n *Notifier) sendOne(
 	seq int,
 	at time.Time,
 ) error {
+	var logoData []byte
+	var logoType, logoCID string
+	var replyTo mail.Address
+	if role == RoleVisitor {
+		logoData, logoType, logoCID = n.loadLogo(cfg)
+		replyTo = customerReplyTo(cfg)
+	}
 	rendered, err := Render(RenderInput{
-		Kind:         kind,
-		Role:         role,
-		Booking:      b,
-		OldBooking:   old,
-		Details:      details,
-		EventName:    eventName,
-		BusinessName: cfg.Business.Name,
-		BusinessZone: cfg.Business.TimeZone,
-		TimeFormat:   cfg.Business.TimeFormat,
-		BaseURL:      cfg.Server.BaseURL,
+		Kind:          kind,
+		Role:          role,
+		Booking:       b,
+		OldBooking:    old,
+		Details:       details,
+		EventName:     eventName,
+		BusinessName:  cfg.Business.Name,
+		BusinessPhone: cfg.Business.Phone,
+		BusinessEmail: cfg.Business.Email,
+		BusinessZone:  cfg.Business.TimeZone,
+		TimeFormat:    cfg.Business.TimeFormat,
+		BaseURL:       cfg.Server.BaseURL,
+		Accent:        cfg.Brand.Accent,
+		LogoCID:       logoCID,
+		FooterText:    cfg.Brand.EmailFooter,
 	})
 	if err != nil {
 		return err
 	}
 
+	icsDesc := rendered.Text
+	if kind == KindCancellation {
+		// Never put cancellation reasons into calendar events.
+		icsDesc = ""
+	}
 	icsBytes, err := BuildICS(ICSParams{
 		Booking:      b,
 		EventName:    eventName,
@@ -626,7 +654,7 @@ func (n *Notifier) sendOne(
 		Sequence:     seq,
 		Cancel:       kind == KindCancellation,
 		Now:          at,
-		Description:  rendered.Text,
+		Description:  icsDesc,
 	})
 	if err != nil {
 		return err
@@ -640,11 +668,15 @@ func (n *Notifier) sendOne(
 	raw, err := BuildMIME(Message{
 		From:      cfg.Mail.From,
 		To:        to,
+		ReplyTo:   replyTo,
 		Subject:   rendered.Subject,
 		Date:      at,
 		BaseURL:   cfg.Server.BaseURL,
 		Text:      rendered.Text,
 		HTML:      rendered.HTML,
+		Logo:      logoData,
+		LogoType:  logoType,
+		LogoCID:   logoCID,
 		ICS:       icsBytes,
 		ICSMethod: method,
 	})
@@ -652,6 +684,34 @@ func (n *Notifier) sendOne(
 		return err
 	}
 	return sess.Send(cfg.Mail.From.Address, to.Address, raw)
+}
+
+const inlineLogoCID = "penciled-logo"
+
+// customerReplyTo returns the Reply-To address for customer emails:
+// business.email first, falling back to mail.owner_to, then empty (no header).
+func customerReplyTo(cfg *config.Config) mail.Address {
+	if cfg == nil {
+		return mail.Address{}
+	}
+	if addr := strings.TrimSpace(cfg.Business.Email); addr != "" {
+		return mail.Address{Name: cfg.Business.Name, Address: addr}
+	}
+	if cfg.Mail != nil && strings.TrimSpace(cfg.Mail.OwnerTo.Address) != "" {
+		return cfg.Mail.OwnerTo
+	}
+	return mail.Address{}
+}
+
+func (n *Notifier) loadLogo(cfg *config.Config) ([]byte, string, string) {
+	if cfg == nil || cfg.Brand.Logo == "" {
+		return nil, "", ""
+	}
+	data, ct, err := config.ReadLogo(n.DataDir, cfg.Brand)
+	if err != nil {
+		return nil, "", ""
+	}
+	return data, ct, inlineLogoCID
 }
 
 func (n *Notifier) recordBothFailed(ctx context.Context, bookingID int64, kind Kind, err error, at time.Time) {

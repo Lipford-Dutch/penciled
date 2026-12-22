@@ -2146,6 +2146,21 @@ textarea.input {
   min-height: 44px;
 }
 
+.event-list-sheet__contact {
+  padding: var(--space-4) var(--space-6);
+  border-top: 1px solid var(--line);
+  color: var(--ink-muted);
+  font: var(--text-small);
+}
+
+.booking-rail__contact {
+  margin-top: auto;
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+  color: var(--ink-muted);
+  font: var(--text-small);
+}
+
 .empty-state {
   display: grid;
   gap: var(--space-3);

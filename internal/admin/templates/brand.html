@@ -16,7 +16,7 @@
     <div class="field">
       <label for="accent">Accent color (hex)</label>
       <input class="input input--color" id="accent" name="accent" type="text" value="{{.Accent}}" placeholder="#0c6b7d" maxlength="7" pattern="#?[0-9a-fA-F]{6}" aria-describedby="accent-hint">
-      <p class="hint" id="accent-hint">Fills the confirm button and the chosen day and time on your booking pages. Leave empty for penciled's teal. penciled checks it for contrast (WCAG AA): it must stand out from the page by 3:1, and it picks white or dark button text that reads at 4.5:1 or better.</p>
+      <p class="hint" id="accent-hint">Fills the confirm button and the chosen day and time on your booking pages, and styles the heading rule and buttons in customer emails. Leave empty for penciled's teal. penciled checks it for contrast (WCAG AA): it must stand out from the page by 3:1, and it picks white or dark button text that reads at 4.5:1 or better.</p>
     </div>
     {{with .AccentPreview}}
     <p class="hint" data-accent-preview>Buttons use {{.OnBrand}} text ({{.ButtonRatio}}); the color stands out from the page at {{.PageRatio}}.{{if .LinkAdjusted}} Links use the darker shade {{.LinkColor}} so they stay readable.{{end}} In dark mode the color is lightened to {{.DarkModeColor}}.</p>
@@ -31,11 +31,20 @@
     <div class="field">
       <label for="logo">{{if .HasLogo}}Replace logo{{else}}Upload a logo{{end}}</label>
       <input class="input" id="logo" name="logo" type="file" accept="image/png,image/jpeg,image/webp" aria-describedby="logo-hint">
-      <p class="hint" id="logo-hint">PNG, JPEG or WebP, at most 256 KB. Shown above your booking pages. SVG is not accepted.</p>
+      <p class="hint" id="logo-hint">PNG, JPEG or WebP, at most 256 KB. Shown above your booking pages and in customer emails. SVG is not accepted.</p>
     </div>
     {{if .HasLogo}}
     <button class="button button--small button--quiet" type="submit" form="remove-logo">Remove logo</button>
     {{end}}
+  </section>
+
+  <section class="admin-card">
+    <h2>Email footer</h2>
+    <div class="field">
+      <label for="email_footer">Custom footer text (optional)</label>
+      <textarea class="input" id="email_footer" name="email_footer" rows="3" maxlength="500" aria-describedby="email-footer-hint">{{.EmailFooter}}</textarea>
+      <p class="hint" id="email-footer-hint">Plain text, up to 500 characters. Shown at the bottom of customer emails below your business name, phone and email.</p>
+    </div>
   </section>
 
   <section class="admin-card">
@@ -67,12 +76,12 @@
   {{range $i, $s := .Snippets}}
   <div class="field">
     <label for="snippet_{{$i}}">{{.Name}}</label>
-    <textarea class="input mono" id="snippet_{{$i}}" rows="3" readonly>{{.Snippet}}</textarea>
+    <textarea class="input mono" id="snippet_{{$i}}" rows="4" readonly>{{.Snippet}}</textarea>
   </div>
   {{else}}
   <p class="hint">Turn on a service to get its embed code.</p>
   {{end}}
-  <p class="hint">Paste the code into your site's HTML. The page inside the frame has no header or footer. Prefill details with plain query values, like <span class="mono">&amp;name=Ann&amp;email=ann@example.com</span>; nothing is booked until the customer confirms.</p>
+  <p class="hint">Paste the code into your site's HTML. The page inside the frame has no header or footer and resizes to fit its content. Prefill details with plain query values, like <span class="mono">&amp;name=Ann&amp;email=ann@example.com</span>; nothing is booked until the customer confirms.</p>
 </section>
 {{template "storage" "config.toml"}}
 {{end}}

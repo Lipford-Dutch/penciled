@@ -74,6 +74,20 @@ webhook). The owner's private note lives in `booking_private_notes`
 (`0021_customer_notes.sql`), never on `store.Booking`, so nothing that sends a
 booking can carry it; `ops` adds it as `private_note` for admin-scope callers
 only.
+Email contact, brand, cancel reason & auto-height embed (#71): every customer
+email sets `Reply-To` (`business.email`, falling back to `mail.owner_to`),
+includes a footer with business name, phone, email and optional
+`[brand] email_footer` (up to 500 chars), applies `[brand] accent` with WCAG
+AA contrast to heading rules and buttons, and embeds `[brand] logo` inline as
+a CID attachment (`multipart/related`). Public index and picker pages show
+business phone and email when set. Customer and owner cancel forms accept an
+optional `reason` (`0023_cancel_reason.sql`, included in `booking.canceled`
+webhooks and owner emails, shown to the customer only when the owner cancelled
+and wrote it, never in calendar events), and customer cancellation emails
+include a Book again link to the service page. Embedded pages (`?embed=1`)
+load `embed.js` to post `{type:"penciled:resize",height}` only to
+`[embed] allowed_origins`, and Brand & embed offers auto-height snippets for
+both All services and each enabled service.
 
 ## Commands
 ```bash

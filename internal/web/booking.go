@@ -50,8 +50,9 @@ type bookingPageData struct {
 	PhoneURI   template.URL
 	Email      string
 
-	Meeting       *meetingBlock     // how they meet, after booking; nil when the booking has no method
-	MeetingFields meetingFieldsData // the meeting choice on the reschedule form
+	Meeting           *meetingBlock     // how they meet, after booking; nil when the booking has no method
+	MeetingFields     meetingFieldsData // the meeting choice on the reschedule form
+	OwnerCancelReason string            // shown on a cancelled booking only when the owner cancelled and wrote it
 }
 
 // meetingFieldsData is what the "meeting-fields" template reads.
@@ -102,10 +103,16 @@ func (s *Server) handleBookingCancel(w http.ResponseWriter, r *http.Request) {
 		s.renderBookingPage(w, r, http.StatusForbidden, token, b, "", "", "", "", "", lockedMessage("cancel"))
 		return
 	}
-	_, err = s.svc.Cancel(r.Context(), booking.ByToken(b.CancelToken), s.now())
+	reason := r.FormValue("reason")
+	_, err = s.svc.CancelWithReason(r.Context(), booking.ByToken(b.CancelToken), reason, s.now())
 	if err != nil && !errors.Is(err, booking.ErrAlreadyCancelled) {
 		if errors.Is(err, booking.ErrBookingEnded) {
 			s.renderBookingPage(w, r, http.StatusBadRequest, token, b, "", "", "", "", "", "This booking has already ended and can no longer be cancelled.")
+			return
+		}
+		var ve *booking.ValidationError
+		if errors.As(err, &ve) {
+			s.renderBookingPage(w, r, http.StatusBadRequest, token, b, "cancel", "", "", "", "", "Reason must be at most 500 characters.")
 			return
 		}
 		s.logf("web: cancel booking %d: %v", b.ID, err)
@@ -382,6 +389,9 @@ func (s *Server) renderBookingPage(
 	if bizCfg != nil {
 		data.Phone, data.Email = bizCfg.Business.Phone, bizCfg.Business.Email
 		data.PhoneURI = template.URL(config.PhoneURI(bizCfg.Business.Phone)) // digits only
+	}
+	if !isConfirmed && b.ChangedBy == booking.ChangedByOwner {
+		data.OwnerCancelReason = strings.TrimSpace(b.CancelReason)
 	}
 	data.Meeting = newMeetingBlock(b, bizName)
 	if showResched && bizCfg != nil {

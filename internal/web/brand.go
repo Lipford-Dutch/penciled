@@ -15,10 +15,11 @@ import (
 // owner's brand and whether the page is shown chromeless inside an iframe.
 // Page data types embed it; render fills it in.
 type chrome struct {
-	Embed    bool   // ?embed=1: no header, footer or "All services" link
-	BrandCSS string // URL of the accent stylesheet, or ""
-	LogoURL  string // URL of the owner's logo, or ""
-	LogoAlt  string // the business name
+	Embed        bool   // ?embed=1: no header, footer or "All services" link
+	EmbedOrigins string // space-separated allowed_origins for embed.js, when Embed is true
+	BrandCSS     string // URL of the accent stylesheet, or ""
+	LogoURL      string // URL of the owner's logo, or ""
+	LogoAlt      string // the business name
 }
 
 func (c *chrome) setChrome(v chrome) { *c = v }
@@ -52,6 +53,9 @@ func (s *Server) chromeFor(r *http.Request, cfg *config.Config) chrome {
 		return c
 	}
 	c.LogoAlt = cfg.Business.Name
+	if c.Embed && len(cfg.Embed.AllowedOrigins) > 0 {
+		c.EmbedOrigins = strings.Join(cfg.Embed.AllowedOrigins, " ")
+	}
 	if cfg.Brand.Accent != "" {
 		c.BrandCSS = "/static/brand.css?v=" + shortHash([]byte(cfg.Brand.Accent))
 	}

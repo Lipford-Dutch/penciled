@@ -34,12 +34,14 @@
   {{else}}
   <div class="empty-state">
     <p>No services are open for booking right now.</p>
-    {{if or .Phone .Email}}
+  </div>
+  {{end}}
+  {{if or .Phone .Email}}
+  <div class="event-list-sheet__contact">
     <ul class="contact-lines" aria-label="Contact us">
       {{if .Phone}}<li>{{icon "phone"}}{{if .PhoneURI}}<a href="{{.PhoneURI}}">{{.Phone}}</a>{{else}}{{.Phone}}{{end}}</li>{{end}}
       {{if .Email}}<li>{{icon "mail"}}<a href="mailto:{{.Email}}">{{.Email}}</a></li>{{end}}
     </ul>
-    {{end}}
   </div>
   {{end}}
 </main>

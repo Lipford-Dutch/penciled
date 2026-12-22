@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
+	"html/template"
 	"math"
 	"net/http"
 	"net/url"
@@ -67,6 +68,9 @@ type pickerPageData struct {
 	Carry        []hiddenField // embed flag and prefilled details kept by GET forms
 	CutoffNote   string        // when online changes close, "" without a cutoff
 	Meeting      meetingForm   // how the customer would like to meet
+	Phone        string
+	PhoneURI     template.URL
+	Email        string
 
 	// A visit asks for the postal code first; the picker shows once it is
 	// in the service area.
@@ -289,6 +293,9 @@ func (s *Server) renderPicker(
 		Carry:        hiddenFields(carry),
 		CutoffNote:   cutoffNote(et),
 		Meeting:      newMeetingForm(et.MeetingsFor(cfg.Business), fv.Meeting),
+		Phone:        cfg.Business.Phone,
+		PhoneURI:     template.URL(config.PhoneURI(cfg.Business.Phone)),
+		Email:        cfg.Business.Email,
 		Day:          dayParam,
 		CheckedCode:  postal,
 		ShowPicker:   !et.NeedsAddress || postal != "",

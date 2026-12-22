@@ -14,13 +14,15 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
-// Brand holds the [brand] table: the owner's accent color and logo, shown
-// on the public booking pages. Both are optional; empty keeps penciled's own.
+// Brand holds the [brand] table: the owner's accent color, logo and custom
+// email footer. All are optional; empty keeps penciled's defaults.
 type Brand struct {
-	Accent string // "#rrggbb" (lowercase) or ""
-	Logo   string // one of LogoFiles, relative to the data folder, or ""
+	Accent      string // "#rrggbb" (lowercase) or ""
+	Logo        string // one of LogoFiles, relative to the data folder, or ""
+	EmailFooter string // plain text shown at the bottom of customer emails, <= 500 chars
 }
 
 // Embed holds the [embed] table: the sites that may show the booking pages
@@ -30,8 +32,9 @@ type Embed struct {
 }
 
 type rawBrand struct {
-	Accent string `toml:"accent"`
-	Logo   string `toml:"logo"`
+	Accent      string `toml:"accent"`
+	Logo        string `toml:"logo"`
+	EmailFooter string `toml:"email_footer"`
 }
 
 type rawEmbed struct {
@@ -46,6 +49,9 @@ const maxLogoSide = 4096
 
 // MaxEmbedOrigins caps [embed] allowed_origins.
 const MaxEmbedOrigins = 20
+
+// MaxEmailFooterRunes caps [brand] email_footer.
+const MaxEmailFooterRunes = 500
 
 // Logo file names, relative to the data folder, by content type. A logo is
 // always stored under one of these names, so config.toml can never point
@@ -89,6 +95,13 @@ func parseBrand(rel string, raw rawBrand) (Brand, []FieldError) {
 			errs = append(errs, FieldError{File: rel, Key: "brand.logo", Msg: `must be "brand/logo.png", "brand/logo.jpg" or "brand/logo.webp"`})
 		} else {
 			b.Logo = l
+		}
+	}
+	if f := strings.TrimSpace(strings.ReplaceAll(strings.ReplaceAll(raw.EmailFooter, "\r\n", "\n"), "\r", "\n")); f != "" {
+		if hasNonNewlineControl(f) || utf8.RuneCountInString(f) > MaxEmailFooterRunes {
+			errs = append(errs, FieldError{File: rel, Key: "brand.email_footer", Msg: fmt.Sprintf("must be at most %d characters with no control characters", MaxEmailFooterRunes)})
+		} else {
+			b.EmailFooter = f
 		}
 	}
 	return b, errs
