@@ -8,6 +8,8 @@
     <a class="button button--small button--primary" href="/admin/bookings/new">New appointment</a>
     <a class="button {{if eq .Tab "upcoming"}}button--primary{{end}} button--small" href="/admin/bookings?tab=upcoming{{if .CrewFilter}}&crew={{.CrewFilter}}{{end}}">Upcoming</a>
     <a class="button {{if eq .Tab "past"}}button--primary{{end}} button--small" href="/admin/bookings?tab=past{{if .CrewFilter}}&crew={{.CrewFilter}}{{end}}">Past</a>
+    <a class="button button--small" href="{{.WeekHref}}">Week</a>
+    <a class="button button--small" href="{{.ExportHref}}">Export CSV</a>
   </div>
 </div>
 
@@ -75,4 +77,20 @@
 </div>
 {{end}}
 {{end}}
+
+<details class="export-range">
+  <summary>Export a date range as CSV</summary>
+  <form class="export-range__form" method="get" action="/admin/bookings/export">
+    {{if .CrewFilter}}<input type="hidden" name="crew" value="{{.CrewFilter}}">{{end}}
+    <div class="field">
+      <label class="field__label" for="export-from">From</label>
+      <input class="input" id="export-from" type="date" name="from">
+    </div>
+    <div class="field">
+      <label class="field__label" for="export-to">To</label>
+      <input class="input" id="export-to" type="date" name="to">
+    </div>
+    <button class="button button--small" type="submit">Download CSV</button>
+  </form>
+</details>
 {{end}}

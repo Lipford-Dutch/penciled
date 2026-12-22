@@ -129,3 +129,29 @@ func newBookingMeetings(cfg *config.Config, et *config.EventType, selected strin
 	}
 	return opts, askPhone
 }
+
+// meetingLabel names how b happens ("Video call"), or "" for a visit or a
+// booking with no method.
+func meetingLabel(b booking.Booking) string {
+	if v := booking.ViewMeeting(b, ""); v.Shown() {
+		return v.Label
+	}
+	return ""
+}
+
+// meetingDetails is the one detail of b's meeting for an export: the join
+// link, the number to dial, the office address or the owner's text.
+func meetingDetails(b booking.Booking) string {
+	v := booking.ViewMeeting(b, "")
+	switch v.Method {
+	case config.MethodVideo:
+		return v.URL
+	case config.MethodWeCall, config.MethodYouCall:
+		return v.Phone
+	case config.MethodOffice:
+		return v.Address
+	case config.MethodOther:
+		return v.Line
+	}
+	return ""
+}

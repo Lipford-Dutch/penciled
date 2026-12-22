@@ -1,0 +1,59 @@
+{{define "content"}}
+<div class="week-page">
+  <div class="day-sheet-bar">
+    <div>
+      <h1>{{.RangeLabel}}</h1>
+      <p class="day-sheet-bar__summary">{{.Summary}} · Times are shown in {{.TimeZone}}.</p>
+    </div>
+    <nav class="day-sheet-bar__nav" aria-label="Choose week">
+      <a class="button button--small button--primary" href="/admin/bookings/new?date={{.MondayISO}}">New appointment</a>
+      <a class="button button--small" href="{{.PrevHref}}">{{iconSm "chevron-left"}} Prev</a>
+      <a class="button button--small" href="{{.ThisWeekHref}}">This week</a>
+      <a class="button button--small" href="{{.NextHref}}">Next {{iconSm "chevron-right"}}</a>
+      <a class="button button--small" href="{{.DayHref}}">Day view</a>
+    </nav>
+  </div>
+
+  {{if .MultiCrew}}
+  <nav class="actions crew-filter" aria-label="Filter week by crew">
+    {{range .CrewLinks}}
+    <a class="button button--small {{if .Active}}button--primary{{end}}" href="{{.Href}}">{{.Name}}</a>
+    {{end}}
+  </nav>
+  {{end}}
+
+  <div class="week-grid" role="region" aria-label="Week schedule">
+    {{range .Days}}
+    <section class="week-day{{if .IsToday}} week-day--today{{end}}{{if .Holiday}} week-day--holiday{{else if .Closed}} week-day--closed{{end}}" data-date="{{.DateISO}}">
+      <header class="week-day__head">
+        <a class="week-day__link" href="{{.DayHref}}">
+          <span class="week-day__name">{{.DayName}}</span>
+          <span class="week-day__date">{{.DateShort}}</span>
+        </a>
+        {{if .Closed}}
+        <span class="week-day__badge{{if .Holiday}} week-day__badge--holiday{{end}}">{{.ClosedLabel}}</span>
+        {{end}}
+      </header>
+      {{if .Items}}
+      <ol class="week-day__list">
+        {{range .Items}}
+        <li class="week-appt">
+          <a class="week-appt__link" href="{{.Href}}">
+            <span class="week-appt__time">{{.When}}</span>
+            <span class="week-appt__customer">{{.Name}}</span>
+            <span class="week-appt__service">{{.EventName}}{{with .Meeting}} · {{.}}{{end}}</span>
+            {{if $.MultiCrew}}
+            <span class="week-appt__crew">{{if .CrewName}}{{.CrewName}}{{else}}Unassigned{{end}}</span>
+            {{end}}
+          </a>
+        </li>
+        {{end}}
+      </ol>
+      {{else}}
+      <p class="week-day__empty">{{if .Closed}}No appointments{{else}}Open{{end}}</p>
+      {{end}}
+    </section>
+    {{end}}
+  </div>
+</div>
+{{end}}

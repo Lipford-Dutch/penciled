@@ -418,6 +418,247 @@ fieldset.field > legend {
   }
 }
 
+/* Date-range CSV export disclosure on /admin/bookings. */
+.export-range {
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background-color: var(--surface-raised);
+  font: var(--text-sm);
+}
+
+.export-range summary {
+  cursor: pointer;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.export-range__form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+
+/* Week view (/admin/week): 7 columns Monday to Sunday, stacking on phones. */
+.week-page {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.week-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--space-2);
+  align-items: start;
+}
+
+.week-day {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: 10rem;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background-color: var(--surface-raised);
+  box-shadow: var(--shadow-card);
+  align-content: start;
+}
+
+.week-day--today {
+  border-color: var(--brand);
+}
+
+.week-day--closed {
+  background-color: var(--surface-subtle);
+}
+
+.week-day--holiday {
+  background-color: var(--attention-tint);
+  border-color: var(--line);
+}
+
+.week-day__head {
+  display: grid;
+  gap: var(--space-1);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--line);
+}
+
+.week-day__link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.week-day__link:hover {
+  color: var(--brand-text);
+}
+
+.week-day__name {
+  font: var(--text-sm);
+  font-weight: 600;
+}
+
+.week-day__date {
+  font: var(--text-xs);
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.week-day__badge {
+  display: inline-block;
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-sm);
+  background-color: var(--surface-muted);
+  color: var(--ink-muted);
+  font: var(--text-xs);
+  word-break: break-word;
+}
+
+.week-day__badge--holiday {
+  background-color: var(--attention-tint);
+  color: var(--attention);
+}
+
+.week-day__list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.week-appt__link {
+  display: grid;
+  gap: 2px;
+  padding: var(--space-2);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--brand);
+  border-radius: var(--radius-sm);
+  background-color: var(--surface-raised);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.week-appt__link:hover {
+  border-color: var(--brand);
+  background-color: var(--brand-tint);
+}
+
+.week-appt__time {
+  font: var(--text-xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--brand-text);
+}
+
+.week-appt__customer {
+  font: var(--text-sm);
+  font-weight: 600;
+  word-break: break-word;
+}
+
+.week-appt__service {
+  font: var(--text-xs);
+  color: var(--ink-muted);
+  word-break: break-word;
+}
+
+.week-appt__crew {
+  font: var(--text-xs);
+  color: var(--ink-muted);
+}
+
+.week-day__empty {
+  margin: 0;
+  font: var(--text-xs);
+  color: var(--ink-muted);
+}
+
+@media (max-width: 899px) {
+  .week-grid {
+    grid-template-columns: 1fr;
+    gap: var(--space-3);
+  }
+
+  .week-day {
+    min-height: 0;
+  }
+}
+
+@page week-landscape {
+  size: landscape;
+  margin: 10mm;
+}
+
+@media print {
+  .week-page {
+    page: week-landscape;
+    gap: var(--space-2);
+  }
+
+  .week-grid {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .week-day {
+    min-height: 0;
+    padding: 6px;
+    border: 1px solid #000;
+    box-shadow: none;
+    background-color: #fff;
+    color: #000;
+    break-inside: avoid;
+  }
+
+  .week-day--closed,
+  .week-day--holiday {
+    background-color: #f0f0f0;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .week-day__head {
+    border-bottom-color: #000;
+    padding-bottom: 4px;
+  }
+
+  .week-day__name,
+  .week-day__date,
+  .week-day__badge,
+  .week-day__empty,
+  .week-appt__time,
+  .week-appt__customer,
+  .week-appt__service,
+  .week-appt__crew {
+    color: #000;
+    font-size: 9pt;
+    line-height: 1.25;
+  }
+
+  .week-day__badge {
+    background-color: transparent;
+    border: 1px solid #000;
+    padding: 1px 4px;
+  }
+
+  .week-appt__link {
+    padding: 4px;
+    border: 1px solid #000;
+    border-left: 2px solid #000;
+    background-color: #fff;
+    break-inside: avoid;
+  }
+}
+
 /* Service form, "How you meet": each method's settings sit under its box. */
 .meeting-methods {
   display: grid;

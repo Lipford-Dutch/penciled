@@ -30,6 +30,7 @@ type daySheetData struct {
 	PrevHref   string
 	TodayHref  string
 	NextHref   string
+	WeekHref   string
 	ReturnTo   string
 	MultiCrew  bool
 	CrewFilter string
@@ -97,6 +98,10 @@ func (h *Handler) handleDaySheetGet(w http.ResponseWriter, r *http.Request) {
 	if crewFilter != "" {
 		todayHref = "/admin/day?" + url.Values{"crew": {crewFilter}}.Encode()
 	}
+	weekVals := url.Values{"date": {dateISO}}
+	if crewFilter != "" {
+		weekVals.Set("crew", crewFilter)
+	}
 	d := daySheetData{
 		shellData:  h.newShell(r, "Schedule "+dateISO, "today"),
 		DateISO:    dateISO,
@@ -106,6 +111,7 @@ func (h *Handler) handleDaySheetGet(w http.ResponseWriter, r *http.Request) {
 		PrevHref:   link(sheet.Date.AddDate(0, 0, -1), crewFilter),
 		TodayHref:  todayHref,
 		NextHref:   link(sheet.Date.AddDate(0, 0, 1), crewFilter),
+		WeekHref:   "/admin/week?" + weekVals.Encode(),
 		ReturnTo:   link(sheet.Date, crewFilter),
 		MultiCrew:  multiCrew,
 		CrewFilter: crewFilter,
