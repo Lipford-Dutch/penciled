@@ -16,6 +16,7 @@ const (
 	MailKindCancellation = "cancellation"
 	MailKindOnTheWay     = "on_the_way"
 	MailKindCompleted    = "completed"
+	MailKindMeetingLink  = "meeting_link"
 
 	MailRoleVisitor = "visitor"
 	MailRoleOwner   = "owner"

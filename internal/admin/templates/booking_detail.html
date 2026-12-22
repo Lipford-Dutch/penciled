@@ -190,6 +190,25 @@
   </form>
 </section>
 {{end}}
+{{if .CanEditMeetLink}}
+<section class="admin-card">
+  <h2>Google Meet link</h2>
+  {{if .MeetLinkError}}
+  <div class="notice notice--attention" role="status"><span>Could not create a Google Meet link: {{.MeetLinkError}}. Add a link by hand below, or retry on the <a href="/admin/delivery">delivery page</a>.</span></div>
+  {{end}}
+  <p class="hint">{{if .Booking.Meeting.URL}}Replace the Google Meet link if needed.{{else}}Add a link by hand if Google Meet could not create one.{{end}}{{if .MailOn}} The customer is emailed the link.{{end}}</p>
+  <form class="form-stack" method="post" action="/admin/bookings/{{.Booking.ID}}/meeting-link">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <div class="field">
+      <label for="meeting_url">Meeting link</label>
+      <input class="input" id="meeting_url" name="meeting_url" type="url" maxlength="2000" placeholder="https://meet.google.com/..." value="{{.Booking.Meeting.URL}}" required>
+    </div>
+    <div class="actions">
+      <button class="button button--small" type="submit">Save meeting link</button>
+    </div>
+  </form>
+</section>
+{{end}}
 <section class="admin-card">
   <h2>Reschedule on customer's behalf</h2>
   {{if .OpenSlots}}

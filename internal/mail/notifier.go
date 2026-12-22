@@ -22,6 +22,7 @@ type Notifier struct {
 	Clock          func() time.Time // nil means time.Now
 	ConnectTimeout time.Duration    // optional override for tests
 	TotalTimeout   time.Duration    // optional override for tests
+	MeetLinkWait   time.Duration    // how long confirmation waits for a Google Meet link (default 60s)
 	RootCAs        *x509.CertPool   // optional extra CA pool for tests
 }
 
@@ -40,7 +41,17 @@ var (
 // stays pending, with no attempt counted.
 var errPaused = errors.New("outbound delivery is paused")
 
-const maxMailAttempts = 5
+const (
+	maxMailAttempts     = 5
+	defaultMeetLinkWait = 60 * time.Second
+)
+
+func (n *Notifier) meetLinkWait() time.Duration {
+	if n.MeetLinkWait > 0 {
+		return n.MeetLinkWait
+	}
+	return defaultMeetLinkWait
+}
 
 func mailRetryDelay(attempt int) time.Duration {
 	switch attempt {
@@ -187,12 +198,33 @@ func (n *Notifier) processJob(ctx context.Context, job store.MailOutboxJob) erro
 		return err
 	}
 	var sendErr error
-	if job.Kind == string(KindOnTheWay) || job.Kind == string(KindCompleted) {
+	switch job.Kind {
+	case string(KindOnTheWay), string(KindCompleted):
 		if reason := staleStatus(job, b); reason != "" {
 			return n.Store.MarkMailOutboxSkipped(ctx, job.ID, reason, now)
 		}
 		sendErr = n.sendStatusEvent(ctx, Kind(job.Kind), b, job.Note)
-	} else {
+	case string(KindMeetingLink):
+		switch {
+		case b.Status != booking.StatusConfirmed:
+			return n.Store.MarkMailOutboxSkipped(ctx, job.ID, "the appointment was cancelled", now)
+		case !config.ValidVideoURL(b.Meeting.URL):
+			return n.Store.MarkMailOutboxSkipped(ctx, job.ID, "no meeting link", now)
+		}
+		sendErr = n.sendMeetingLink(ctx, b)
+	default:
+		if job.Kind == string(KindConfirmation) && b.Meeting.Method == config.MethodGoogleMeet && b.Meeting.URL == "" {
+			if ev, ok, err := n.Store.CalendarEvent(ctx, b.ID, "google"); err == nil && ok && ev.State == store.EventPending {
+				deadline := job.CreatedAt.Add(n.meetLinkWait())
+				if now.Before(deadline) {
+					next := now.Add(5 * time.Second)
+					if next.After(deadline) {
+						next = deadline
+					}
+					return n.Store.DeferMailOutbox(ctx, job.ID, next, now)
+				}
+			}
+		}
 		var old *booking.Booking
 		if !job.OldStart.IsZero() {
 			o := b
@@ -206,7 +238,13 @@ func (n *Notifier) processJob(ctx context.Context, job store.MailOutboxJob) erro
 		return sendErr
 	}
 	if sendErr == nil {
-		return n.Store.MarkMailOutboxSent(ctx, job.ID, now)
+		if err := n.Store.MarkMailOutboxSent(ctx, job.ID, now); err != nil {
+			return err
+		}
+		if job.Kind == string(KindConfirmation) && b.Meeting.Method == config.MethodGoogleMeet && b.Meeting.URL == "" {
+			_ = n.Store.EnqueueMeetingLinkIfNeeded(ctx, b.ID, now)
+		}
+		return nil
 	}
 	attempts := job.Attempts + 1
 	if attempts >= maxMailAttempts {
@@ -369,6 +407,76 @@ func (n *Notifier) sendStatusEvent(ctx context.Context, kind Kind, b booking.Boo
 		RootCAs:        n.RootCAs,
 	}
 	if err := sender.Send(ctx, cfg.Mail.From.Address, to.Address, raw); err != nil {
+		record(store.MailStatusFailed, err.Error())
+		return err
+	}
+	record(store.MailStatusSent, "")
+	return nil
+}
+
+// sendMeetingLink sends the follow-up "Your meeting link" email (with an
+// updated .ics invite carrying the join URL) to the customer only.
+func (n *Notifier) sendMeetingLink(ctx context.Context, b booking.Booking) error {
+	if n.Store != nil {
+		if paused, err := n.Store.IsOutboundPaused(ctx); err != nil {
+			return err
+		} else if paused {
+			return errPaused
+		}
+	}
+	cfg, et, err := config.LoadType(n.DataDir, b.EventType)
+	if err != nil {
+		cfg, _, err = config.Load(n.DataDir)
+		if err != nil {
+			return err
+		}
+	}
+	if cfg.Mail == nil {
+		return nil
+	}
+	at := n.now()
+	eventName := b.EventType
+	if et != nil {
+		eventName = et.Name
+	}
+	record := func(status, errText string) {
+		if n.Store == nil {
+			return
+		}
+		_ = n.Store.RecordMail(ctx, store.MailLog{
+			BookingID:     b.ID,
+			Kind:          string(KindMeetingLink),
+			RecipientRole: store.MailRoleVisitor,
+			Status:        status,
+			Error:         errText,
+			At:            at,
+		})
+	}
+	password, err := cfg.Mail.Password(n.DataDir)
+	if err != nil {
+		record(store.MailStatusFailed, err.Error())
+		return err
+	}
+	seq, err := n.Store.NextICSSequence(ctx, b.ID)
+	if err != nil {
+		record(store.MailStatusFailed, err.Error())
+		return err
+	}
+	sender := &Sender{
+		Config:         cfg.Mail,
+		Password:       password,
+		ConnectTimeout: n.ConnectTimeout,
+		TotalTimeout:   n.TotalTimeout,
+		RootCAs:        n.RootCAs,
+	}
+	sess, err := sender.Open(ctx)
+	if err != nil {
+		record(store.MailStatusFailed, err.Error())
+		return err
+	}
+	defer func() { _ = sess.Close() }()
+	to := mail.Address{Name: b.Name, Address: b.Email}
+	if err := n.sendOne(sess, cfg, eventName, KindMeetingLink, RoleVisitor, to, b, nil, seq, at); err != nil {
 		record(store.MailStatusFailed, err.Error())
 		return err
 	}

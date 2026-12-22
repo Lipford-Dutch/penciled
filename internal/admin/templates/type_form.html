@@ -272,6 +272,21 @@
         {{with fieldErr $.FieldErrors "meeting_video_instructions"}}<p class="hint field__error" id="err-meeting_video_instructions">{{.}}</p>{{end}}
       </div>
 
+      <label class="checkbox-row{{if fieldErr $.FieldErrors "meeting_google_meet"}} field--error{{end}}" id="meeting_google_meet">
+        <input type="checkbox" name="meeting" value="google_meet"{{if .Has "google_meet"}} checked{{end}}{{if not .GoogleMeetReady}} disabled{{end}}>
+        <span>Google Meet (a fresh link made for each appointment)</span>
+      </label>
+      {{with fieldErr $.FieldErrors "meeting_google_meet"}}<p class="hint field__error" id="err-meeting_google_meet">{{.}}</p>{{end}}
+      {{if not .GoogleMeetReady}}
+      <p class="hint meeting-setting">{{.GoogleMeetHint}} <a href="/admin/calendars">Set up Google Calendar</a>.</p>
+      {{else}}
+      <div class="field meeting-setting{{if fieldErr $.FieldErrors "meeting_google_meet_instructions"}} field--error{{end}}">
+        <label for="meeting_google_meet_instructions">Words for the customer (optional)</label>
+        <input class="input" id="meeting_google_meet_instructions" name="meeting_google_meet_instructions" type="text" maxlength="500" value="{{.GoogleMeetInstructions}}"{{if fieldErr $.FieldErrors "meeting_google_meet_instructions"}} aria-invalid="true" aria-describedby="err-meeting_google_meet_instructions"{{end}}>
+        {{with fieldErr $.FieldErrors "meeting_google_meet_instructions"}}<p class="hint field__error" id="err-meeting_google_meet_instructions">{{.}}</p>{{end}}
+      </div>
+      {{end}}
+
       <label class="checkbox-row">
         <input type="checkbox" name="meeting" value="other"{{if .Has "other"}} checked{{end}}>
         <span>Other</span>

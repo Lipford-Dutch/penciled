@@ -57,18 +57,22 @@ func startDeliveryWorker(svc *booking.Service, nowFn func() time.Time, logf func
 
 	mn := &mail.Notifier{DataDir: svc.DataDir, Store: svc.Store, Clock: nowFn}
 	cw := calendar.NewWriter(svc.DataDir, svc.Store, googleEndpoints)
+	cw.Now = nowFn
 
 	runOnce := func(ctx context.Context) {
+		// Write pending calendar events before sending mail so a Google Meet
+		// link created for a new booking is already stored when confirmation
+		// goes out.
+		if cfg, err := config.LoadConfig(svc.DataDir); err == nil && (cfg.Calendar.Google != nil || cfg.Calendar.WritesBack()) {
+			if _, err := cw.Retry(ctx); err != nil && ctx.Err() == nil {
+				logf("penciled: calendar write-back: %v", err)
+			}
+		}
 		if _, err := mn.ProcessPending(ctx, 20); err != nil && ctx.Err() == nil {
 			logf("penciled: mail delivery: %v", err)
 		}
 		if _, err := mn.ProcessReminders(ctx, 20); err != nil && ctx.Err() == nil {
 			logf("penciled: reminder mail: %v", err)
-		}
-		if cfg, err := config.LoadConfig(svc.DataDir); err == nil && (cfg.Calendar.Google != nil || cfg.Calendar.WritesBack()) {
-			if _, err := cw.Retry(ctx); err != nil && ctx.Err() == nil {
-				logf("penciled: calendar write-back: %v", err)
-			}
 		}
 	}
 

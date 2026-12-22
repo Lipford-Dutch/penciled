@@ -266,6 +266,7 @@ func (h *Handler) registerRoutes() {
 	h.addRoute("POST", "/admin/bookings/{id}/reschedule", false, h.handleBookingReschedulePost)
 	h.addRoute("POST", "/admin/bookings/{id}/crew", false, h.handleBookingCrewPost)
 	h.addRoute("POST", "/admin/bookings/{id}/meeting", false, h.handleBookingMeetingPost)
+	h.addRoute("POST", "/admin/bookings/{id}/meeting-link", false, h.handleBookingMeetingLinkPost)
 	h.addRoute("POST", "/admin/bookings/{id}/on-the-way", false, h.handleBookingOnTheWayPost)
 	h.addRoute("POST", "/admin/bookings/{id}/done", false, h.handleBookingDonePost)
 	h.addRoute("POST", "/admin/bookings/{id}/on-the-way/undo", false, h.handleBookingOnTheWayUndoPost)

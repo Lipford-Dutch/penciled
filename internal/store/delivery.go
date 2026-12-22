@@ -182,7 +182,7 @@ func (s *Store) deliveryReminderItems(ctx context.Context, paused bool, now time
 }
 
 func (s *Store) deliveryCalendarItems(ctx context.Context, paused bool) ([]DeliveryItem, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT e.booking_id, e.provider, e.calendar_id, e.last_error, e.attempts, e.next_attempt_at, b.updated_at
+	rows, err := s.db.QueryContext(ctx, `SELECT e.booking_id, e.provider, e.calendar_id, e.last_error, e.attempts, e.next_attempt_at, b.updated_at, b.meeting_method, b.meeting_url
 		FROM calendar_events e
 		JOIN bookings b ON b.id = e.booking_id
 		WHERE e.state = ? ORDER BY e.booking_id DESC, e.provider`, EventPending)
@@ -193,9 +193,9 @@ func (s *Store) deliveryCalendarItems(ctx context.Context, paused bool) ([]Deliv
 	var out []DeliveryItem
 	for rows.Next() {
 		var bid int64
-		var provider, calID, lastErr, nextStr, bUpdStr string
+		var provider, calID, lastErr, nextStr, bUpdStr, meetMethod, meetURL string
 		var attempts int
-		if err := rows.Scan(&bid, &provider, &calID, &lastErr, &attempts, &nextStr, &bUpdStr); err != nil {
+		if err := rows.Scan(&bid, &provider, &calID, &lastErr, &attempts, &nextStr, &bUpdStr, &meetMethod, &meetURL); err != nil {
 			return nil, err
 		}
 		at, _ := parseTime(bUpdStr)
@@ -213,11 +213,15 @@ func (s *Store) deliveryCalendarItems(ctx context.Context, paused bool) ([]Deliv
 		default:
 			continue
 		}
+		subKind := calID
+		if provider == "google" && meetMethod == "google_meet" && meetURL == "" {
+			subKind = calID + " · Google Meet link"
+		}
 		out = append(out, DeliveryItem{
 			Kind:      DeliveryKindCalendar,
 			ID:        bid,
 			Provider:  provider,
-			SubKind:   calID,
+			SubKind:   subKind,
 			BookingID: bid,
 			State:     state,
 			Attempts:  attempts,

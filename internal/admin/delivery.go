@@ -73,10 +73,14 @@ func (h *Handler) handleDeliveryGet(w http.ResponseWriter, r *http.Request) {
 
 	bookingCache := map[int64]string{}
 	for _, it := range items {
+		detail := it.SubKind
+		if it.Kind == store.DeliveryKindMail && detail == store.MailKindMeetingLink {
+			detail = "Meeting link"
+		}
 		row := deliveryRow{
 			Kind:       it.Kind,
 			KindLabel:  deliveryKindLabel(it.Kind, it.Provider),
-			Detail:     it.SubKind,
+			Detail:     detail,
 			ID:         it.ID,
 			Provider:   it.Provider,
 			BookingID:  it.BookingID,
@@ -140,7 +144,7 @@ func (h *Handler) handleDeliveryRetryAllPost(w http.ResponseWriter, r *http.Requ
 }
 
 func (h *Handler) wakeDelivery(kind string) {
-	if kind == "" || kind == store.DeliveryKindMail || kind == store.DeliveryKindReminder || kind == store.DeliveryKindWebhook {
+	if kind == "" || kind == store.DeliveryKindMail || kind == store.DeliveryKindReminder || kind == store.DeliveryKindWebhook || kind == store.DeliveryKindCalendar {
 		if h.svc.WakeNotify != nil {
 			h.svc.WakeNotify()
 		}

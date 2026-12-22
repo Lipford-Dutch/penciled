@@ -41,6 +41,12 @@ func meetingCellFor(r *http.Request, b booking.Booking) *meetingCell {
 		if v.URL != "" {
 			c.Href, c.Action = template.URL(v.URL), "Join" // checked https:// by ValidVideoURL
 		}
+	case config.MethodGoogleMeet:
+		if v.URL != "" {
+			c.Href, c.Action = template.URL(v.URL), "Join" // checked https:// by ValidVideoURL
+		} else {
+			c.Detail = "Link pending"
+		}
 	case config.MethodOther:
 		c.Detail = v.Line
 	}
@@ -112,6 +118,32 @@ func (h *Handler) handleBookingMeetingPost(w http.ResponseWriter, r *http.Reques
 	http.Redirect(w, r, fmt.Sprintf("/admin/bookings/%d?flash=meeting", id), http.StatusSeeOther)
 }
 
+// handleBookingMeetingLinkPost saves a manual Google Meet link on a confirmed
+// appointment. The link must pass config.ValidVideoURL.
+func (h *Handler) handleBookingMeetingLinkPost(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		h.renderAuthError(w, http.StatusNotFound, "Appointment not found", "No appointment with that ID exists.")
+		return
+	}
+	rawURL := strings.TrimSpace(r.PostFormValue("meeting_url"))
+	_, err = h.svc.SetMeetingURL(r.Context(), booking.ByID(id), rawURL, h.now())
+	if err != nil {
+		var ve *booking.ValidationError
+		switch {
+		case errors.Is(err, booking.ErrNotFound), errors.Is(err, store.ErrNoBooking):
+			h.renderAuthError(w, http.StatusNotFound, "Appointment not found", "No appointment with that ID exists.")
+		case errors.As(err, &ve) && ve.Field == "meeting_url":
+			h.renderBookingDetail(w, r, id, http.StatusBadRequest, "Enter a link starting with https://.")
+		default:
+			h.logf("admin: set meeting link booking %d: %v", id, err)
+			h.renderBookingDetail(w, r, id, http.StatusBadRequest, plainBookingError(nil, err))
+		}
+		return
+	}
+	http.Redirect(w, r, fmt.Sprintf("/admin/bookings/%d?flash=meeting_link", id), http.StatusSeeOther)
+}
+
 // newBookingMeetings is the meeting choice on the owner's new appointment
 // form: the options when the service offers several, and whether "We call
 // you" needs the customer's phone.
@@ -144,7 +176,7 @@ func meetingLabel(b booking.Booking) string {
 func meetingDetails(b booking.Booking) string {
 	v := booking.ViewMeeting(b, "")
 	switch v.Method {
-	case config.MethodVideo:
+	case config.MethodVideo, config.MethodGoogleMeet:
 		return v.URL
 	case config.MethodWeCall, config.MethodYouCall:
 		return v.Phone

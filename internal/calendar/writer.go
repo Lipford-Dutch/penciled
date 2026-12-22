@@ -27,11 +27,12 @@ var errCalendarRemoved = errors.New("calendar removed")
 // booking, and is retried by the background worker and Syncer (CalDAV rows
 // with a bounded backoff).
 type Writer struct {
-	DataDir    string
-	Store      *store.Store
-	Endpoints  Endpoints
-	CalDAVHTTP *http.Client     // nil means the default CalDAV client
-	Now        func() time.Time // nil means time.Now; used for retry backoff
+	DataDir       string
+	Store         *store.Store
+	Endpoints     Endpoints
+	CalDAVHTTP    *http.Client     // nil means the default CalDAV client
+	Now           func() time.Time // nil means time.Now; used for retry backoff
+	OnMeetingLink func()           // optional hook called when a new Google Meet link is stored
 
 	locksMu sync.Mutex
 	locks   map[int64]*sync.Mutex
@@ -311,7 +312,27 @@ func (w *Writer) push(ctx context.Context, cfg *config.Config, ev store.Calendar
 	if b.Status != store.StatusConfirmed {
 		return b.UpdatedAt, g.remove(ctx, ev.CalendarID, ev.EventID)
 	}
-	return b.UpdatedAt, g.upsert(ctx, ev.CalendarID, w.event(b, ev.EventID, cfg.Business.TimeFormat))
+	created, err := g.upsert(ctx, ev.CalendarID, w.event(b, ev.EventID, cfg.Business.TimeFormat))
+	if err != nil {
+		return b.UpdatedAt, err
+	}
+	if b.Meeting.Method == config.MethodGoogleMeet && b.Meeting.URL == "" {
+		link := meetLink(created)
+		if link == "" {
+			if conferenceFailed(created) {
+				return b.UpdatedAt, errors.New("google calendar: Google Meet link creation failed")
+			}
+			return b.UpdatedAt, errors.New("google calendar: event created without a Google Meet link")
+		}
+		changed, err := w.Store.SetBookingMeetingURL(ctx, b.ID, link, cfg.Mail != nil, w.now())
+		if err != nil {
+			return b.UpdatedAt, err
+		}
+		if changed && w.OnMeetingLink != nil {
+			w.OnMeetingLink()
+		}
+	}
+	return b.UpdatedAt, nil
 }
 
 // event is the Google Calendar event for a confirmed booking.
@@ -326,12 +347,21 @@ func (w *Writer) event(b store.Booking, id, timeFormat string) gEvent {
 	if _, et, err := config.LoadType(w.DataDir, b.EventType); err == nil {
 		loc = et.Location
 	}
-	return gEvent{
+	ev := gEvent{
 		ID: id, Status: "confirmed", Summary: summary, Description: desc, Location: booking.EventLocation(b),
 		Start:              gTime{DateTime: b.Start.UTC().Format(time.RFC3339), TimeZone: loc.String()},
 		End:                gTime{DateTime: b.End.UTC().Format(time.RFC3339), TimeZone: loc.String()},
 		ExtendedProperties: privateProps(b.ID),
 	}
+	if b.Meeting.Method == config.MethodGoogleMeet && b.Meeting.URL == "" {
+		ev.ConferenceData = &gConferenceData{
+			CreateRequest: &gConferenceCreate{
+				RequestID:             id,
+				ConferenceSolutionKey: &gConferenceSolution{Type: "hangoutsMeet"},
+			},
+		}
+	}
+	return ev
 }
 
 // eventText is the title and description of a confirmed booking's event. A

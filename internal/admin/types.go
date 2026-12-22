@@ -330,6 +330,7 @@ func (h *Handler) handleTypeNewGet(w http.ResponseWriter, r *http.Request) {
 	if cfg == nil || cfg.Business.ShowsVisits() {
 		d.Meeting.Methods, d.NeedsAddress = []string{config.MethodAddress}, true
 	}
+	d.Meeting.GoogleMeetReady, d.Meeting.GoogleMeetHint = googleMeetReady(h.svc.DataDir, cfg)
 	h.render(w, http.StatusOK, "type_form.html", d)
 }
 
@@ -347,6 +348,10 @@ func (h *Handler) handleTypeEditGet(w http.ResponseWriter, r *http.Request) {
 	}
 	fh, _ := config.EventTypeHash(h.svc.DataDir, slug)
 	d := eventTypeToForm(h.newShell(r, "Edit "+et.Name, "services"), cfg, et, fh)
+	d.Meeting.GoogleMeetReady, d.Meeting.GoogleMeetHint = googleMeetReady(h.svc.DataDir, cfg)
+	if d.Meeting.Has(config.MethodGoogleMeet) && !d.Meeting.GoogleMeetReady && d.Meeting.Problem == "" {
+		d.Meeting.Problem = d.Meeting.GoogleMeetHint
+	}
 	if h.svc != nil && h.svc.Store != nil {
 		d.BookingCount, _ = h.svc.Store.BookingCountForType(r.Context(), slug)
 	}
@@ -377,6 +382,7 @@ func (h *Handler) saveTypePost(w http.ResponseWriter, r *http.Request, isNew boo
 		return
 	}
 	d := parseTypeForm(r, h.newShell(r, "Service", "services"), cfg, isNew, slug)
+	d.Meeting.GoogleMeetReady, d.Meeting.GoogleMeetHint = googleMeetReady(h.svc.DataDir, cfg)
 
 	// No-JS "Add another window" button: append an empty row and re-render.
 	if r.FormValue("action") == "add_window" {

@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/Lipford-Dutch/penciled/internal/config"
 	"github.com/Lipford-Dutch/penciled/internal/slots"
 )
 
@@ -19,16 +20,42 @@ const marker = "penciled"
 
 // gEvent is the part of a Calendar API event resource penciled uses.
 type gEvent struct {
-	ID                 string       `json:"id,omitempty"`
-	Status             string       `json:"status,omitempty"`
-	Summary            string       `json:"summary,omitempty"`
-	Description        string       `json:"description,omitempty"`
-	Location           string       `json:"location,omitempty"`
-	Transparency       string       `json:"transparency,omitempty"`
-	Start              gTime        `json:"start"`
-	End                gTime        `json:"end"`
-	Attendees          []gAttendee  `json:"attendees,omitempty"`
-	ExtendedProperties *gProperties `json:"extendedProperties,omitempty"`
+	ID                 string           `json:"id,omitempty"`
+	Status             string           `json:"status,omitempty"`
+	Summary            string           `json:"summary,omitempty"`
+	Description        string           `json:"description,omitempty"`
+	Location           string           `json:"location,omitempty"`
+	Transparency       string           `json:"transparency,omitempty"`
+	Start              gTime            `json:"start"`
+	End                gTime            `json:"end"`
+	Attendees          []gAttendee      `json:"attendees,omitempty"`
+	ExtendedProperties *gProperties     `json:"extendedProperties,omitempty"`
+	ConferenceData     *gConferenceData `json:"conferenceData,omitempty"`
+	HangoutLink        string           `json:"hangoutLink,omitempty"`
+}
+
+type gConferenceData struct {
+	CreateRequest *gConferenceCreate `json:"createRequest,omitempty"`
+	EntryPoints   []gEntryPoint      `json:"entryPoints,omitempty"`
+}
+
+type gConferenceCreate struct {
+	RequestID             string               `json:"requestId,omitempty"`
+	ConferenceSolutionKey *gConferenceSolution `json:"conferenceSolutionKey,omitempty"`
+	Status                *gConferenceStatus   `json:"status,omitempty"`
+}
+
+type gConferenceSolution struct {
+	Type string `json:"type,omitempty"`
+}
+
+type gConferenceStatus struct {
+	StatusCode string `json:"statusCode,omitempty"`
+}
+
+type gEntryPoint struct {
+	EntryPointType string `json:"entryPointType,omitempty"`
+	URI            string `json:"uri,omitempty"`
 }
 
 type gTime struct {
@@ -120,14 +147,43 @@ func (t gTime) instant(loc *time.Location) (time.Time, error) {
 }
 
 // upsert makes calID hold ev under ev.ID. It inserts first; when the id is
-// already taken (a retry after a lost answer, or a reschedule) it updates,
-// so repeating it never makes a second event.
-func (g *Google) upsert(ctx context.Context, calID string, ev gEvent) error {
-	err := g.do(ctx, http.MethodPost, eventPath(calID), nil, ev, nil)
+// already taken (a retry after a lost answer, or a reschedule) it patches,
+// so repeating it never makes a second event and a reschedule preserves any
+// Google Meet conference. conferenceDataVersion=1 is always sent so Google
+// processes and returns conferenceData.
+func (g *Google) upsert(ctx context.Context, calID string, ev gEvent) (gEvent, error) {
+	q := url.Values{"conferenceDataVersion": {"1"}}
+	var out gEvent
+	err := g.do(ctx, http.MethodPost, eventPath(calID), q, ev, &out)
 	if !statusIs(err, http.StatusConflict) {
-		return err
+		return out, err
 	}
-	return g.do(ctx, http.MethodPut, eventPath(calID)+"/"+url.PathEscape(ev.ID), nil, ev, nil)
+	err = g.do(ctx, http.MethodPatch, eventPath(calID)+"/"+url.PathEscape(ev.ID), q, ev, &out)
+	return out, err
+}
+
+// meetLink returns the valid https:// Google Meet join link from ev, checking
+// hangoutLink first and then video entry points in conferenceData.
+func meetLink(ev gEvent) string {
+	if config.ValidVideoURL(ev.HangoutLink) {
+		return ev.HangoutLink
+	}
+	if ev.ConferenceData != nil {
+		for _, ep := range ev.ConferenceData.EntryPoints {
+			if ep.EntryPointType == "video" && config.ValidVideoURL(ep.URI) {
+				return ep.URI
+			}
+		}
+	}
+	return ""
+}
+
+// conferenceFailed reports whether Google explicitly failed conference creation.
+func conferenceFailed(ev gEvent) bool {
+	return ev.ConferenceData != nil &&
+		ev.ConferenceData.CreateRequest != nil &&
+		ev.ConferenceData.CreateRequest.Status != nil &&
+		ev.ConferenceData.CreateRequest.Status.StatusCode == "failure"
 }
 
 // remove deletes event id from calID; an event already gone counts as done.

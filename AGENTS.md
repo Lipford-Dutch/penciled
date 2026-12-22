@@ -48,15 +48,21 @@ Days off, Crews, Brand & embed, Integrations at `/admin/integrations`,
 Password). Close this day on the schedule (`POST /admin/day/close`). Owner
 words: appointment, customer, service, schedule; URLs, CLI, config keys and
 the API keep their names.
-Meeting methods (#60): a service's `[[meeting]]` tables (`address`, `office`,
-`we_call`, `you_call`, `video`, `other`; `needs_address = true` is `address`,
+Meeting methods (#60, #68): a service's `[[meeting]]` tables (`address`, `office`,
+`we_call`, `you_call`, `video`, `google_meet`, `other`; `needs_address = true` is `address`,
 which stands alone) and `[business] office_address`; the customer picks when
 several are allowed. `internal/booking/meeting*.go` chooses and describes
 the method; the booking keeps a copy (`0020_booking_meeting.sql`), shown
 after booking only (confirmation page, emails, `.ics`, calendar events, admin
 with Call or Join) and as `meeting` in the API, MCP and webhooks. The owner
-changes it on the appointment page (`booking.updated`). Google Meet links
-made per booking are #68.
+changes it on the appointment page (`booking.updated`). For `google_meet` (#68),
+available only while Google Calendar is connected with write-back on, the
+Google writer requests `conferenceData` (`hangoutsMeet`, `conferenceDataVersion=1`
+on insert and patch), reads back the Meet link into `meeting_url` without
+adding the customer as an attendee, preserves it on reschedule, holds
+confirmation mail up to 60s without blocking HTTP, sends a follow-up
+`meeting_link` email (`0022_meeting_link_mail.sql`) if the link arrives later,
+and lets the owner add a link by hand on failure.
 
 ## Commands
 ```bash

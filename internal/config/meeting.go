@@ -9,16 +9,17 @@ import (
 // Meeting methods: how a service's appointments happen. A service allows
 // one or more; with several, the customer picks one while booking.
 const (
-	MethodAddress = "address"  // at the customer's address (a visit)
-	MethodOffice  = "office"   // at the owner's office
-	MethodWeCall  = "we_call"  // the owner calls the customer
-	MethodYouCall = "you_call" // the customer calls the owner
-	MethodVideo   = "video"    // a fixed video link
-	MethodOther   = "other"    // free text
+	MethodAddress    = "address"     // at the customer's address (a visit)
+	MethodOffice     = "office"      // at the owner's office
+	MethodWeCall     = "we_call"     // the owner calls the customer
+	MethodYouCall    = "you_call"    // the customer calls the owner
+	MethodVideo      = "video"       // a fixed video link
+	MethodGoogleMeet = "google_meet" // a Google Meet link made per booking
+	MethodOther      = "other"       // free text
 )
 
 // methodOrder is the order methods are listed in, everywhere.
-var methodOrder = []string{MethodAddress, MethodOffice, MethodWeCall, MethodYouCall, MethodVideo, MethodOther}
+var methodOrder = []string{MethodAddress, MethodOffice, MethodWeCall, MethodYouCall, MethodVideo, MethodGoogleMeet, MethodOther}
 
 // Methods returns every meeting method key, in display order.
 func Methods() []string { return append([]string(nil), methodOrder...) }
@@ -36,6 +37,8 @@ func MethodLabel(method string) string {
 		return "You call us"
 	case MethodVideo:
 		return "Video call"
+	case MethodGoogleMeet:
+		return "Google Meet"
 	case MethodOther:
 		return "Other"
 	}
@@ -142,6 +145,8 @@ func checkMeeting(rel, key string, m Meeting) []FieldError {
 		if !ValidVideoURL(m.URL) {
 			errs = append(errs, FieldError{File: rel, Key: key + ".url", Msg: "must be a link starting with https://"})
 		}
+	case MethodGoogleMeet:
+		allowed["instructions"] = true
 	case MethodOther:
 		allowed["text"] = true
 		if m.Text == "" {

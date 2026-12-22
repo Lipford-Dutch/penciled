@@ -1,7 +1,9 @@
 package fakegoogle
 
 import (
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"sort"
 	"strconv"
@@ -20,6 +22,37 @@ type Event struct {
 	End                Time                         `json:"end"`
 	Attendees          []Attendee                   `json:"attendees,omitempty"`
 	ExtendedProperties map[string]map[string]string `json:"extendedProperties,omitempty"`
+	ConferenceData     *ConferenceData              `json:"conferenceData,omitempty"`
+	HangoutLink        string                       `json:"hangoutLink,omitempty"`
+}
+
+// ConferenceData models Google Calendar's conferenceData resource.
+type ConferenceData struct {
+	CreateRequest *ConferenceCreate `json:"createRequest,omitempty"`
+	EntryPoints   []EntryPoint      `json:"entryPoints,omitempty"`
+}
+
+// ConferenceCreate models conferenceData.createRequest.
+type ConferenceCreate struct {
+	RequestID             string              `json:"requestId,omitempty"`
+	ConferenceSolutionKey *ConferenceSolution `json:"conferenceSolutionKey,omitempty"`
+	Status                *ConferenceStatus   `json:"status,omitempty"`
+}
+
+// ConferenceSolution identifies the conference provider ("hangoutsMeet").
+type ConferenceSolution struct {
+	Type string `json:"type,omitempty"`
+}
+
+// ConferenceStatus reports whether conference creation succeeded.
+type ConferenceStatus struct {
+	StatusCode string `json:"statusCode,omitempty"`
+}
+
+// EntryPoint is one way to join a conference (video, phone, etc.).
+type EntryPoint struct {
+	EntryPointType string `json:"entryPointType,omitempty"`
+	URI            string `json:"uri,omitempty"`
 }
 
 // Time is an event start or end: Date for all-day, DateTime otherwise.
@@ -156,7 +189,9 @@ func (f *Fake) insert(w http.ResponseWriter, r *http.Request) {
 		apiError(w, http.StatusBadRequest, "invalid event")
 		return
 	}
+	confVer := r.URL.Query().Get("conferenceDataVersion")
 	f.write(w, r, func(cal map[string]*Event) (int, any) {
+		f.writeQs = append(f.writeQs, r.Method+" "+r.URL.RawQuery)
 		if e.ID == "" {
 			e.ID = newID()
 		}
@@ -166,6 +201,7 @@ func (f *Fake) insert(w http.ResponseWriter, r *http.Request) {
 		if e.Status == "" {
 			e.Status = "confirmed"
 		}
+		f.applyConference(&e, confVer)
 		cal[e.ID] = &e
 		return http.StatusOK, e
 	})
@@ -177,7 +213,9 @@ func (f *Fake) update(w http.ResponseWriter, r *http.Request) {
 		apiError(w, http.StatusBadRequest, "invalid event")
 		return
 	}
+	confVer := r.URL.Query().Get("conferenceDataVersion")
 	f.write(w, r, func(cal map[string]*Event) (int, any) {
+		f.writeQs = append(f.writeQs, r.Method+" "+r.URL.RawQuery)
 		id := r.PathValue("id")
 		if cal[id] == nil {
 			return http.StatusNotFound, nil
@@ -186,9 +224,70 @@ func (f *Fake) update(w http.ResponseWriter, r *http.Request) {
 		if e.Status == "" {
 			e.Status = "confirmed"
 		}
+		f.applyConference(&e, confVer)
 		cal[id] = &e
 		return http.StatusOK, e
 	})
+}
+
+func (f *Fake) patch(w http.ResponseWriter, r *http.Request) {
+	e, ok := decodeEvent(r)
+	if !ok {
+		apiError(w, http.StatusBadRequest, "invalid event")
+		return
+	}
+	confVer := r.URL.Query().Get("conferenceDataVersion")
+	f.write(w, r, func(cal map[string]*Event) (int, any) {
+		f.writeQs = append(f.writeQs, r.Method+" "+r.URL.RawQuery)
+		id := r.PathValue("id")
+		prev := cal[id]
+		if prev == nil {
+			return http.StatusNotFound, nil
+		}
+		e.ID = id
+		if e.Status == "" {
+			e.Status = "confirmed"
+		}
+		if prev.HangoutLink != "" {
+			// Patch preserves the existing conference and Meet link.
+			e.HangoutLink = prev.HangoutLink
+			e.ConferenceData = prev.ConferenceData
+		} else {
+			f.applyConference(&e, confVer)
+		}
+		cal[id] = &e
+		return http.StatusOK, e
+	})
+}
+
+// applyConference fulfills conferenceData.createRequest for hangoutsMeet when
+// conferenceDataVersion=1 is set on the request.
+func (f *Fake) applyConference(e *Event, confVer string) {
+	if confVer != "1" || e.ConferenceData == nil || e.ConferenceData.CreateRequest == nil {
+		return
+	}
+	cr := e.ConferenceData.CreateRequest
+	if cr.RequestID == "" || cr.ConferenceSolutionKey == nil || cr.ConferenceSolutionKey.Type != "hangoutsMeet" {
+		return
+	}
+	if f.failMeet {
+		cr.Status = &ConferenceStatus{StatusCode: "failure"}
+		return
+	}
+	link := fakeMeetURL(cr.RequestID)
+	cr.Status = &ConferenceStatus{StatusCode: "success"}
+	e.HangoutLink = link
+	e.ConferenceData.EntryPoints = []EntryPoint{{EntryPointType: "video", URI: link}}
+}
+
+func fakeMeetURL(requestID string) string {
+	sum := sha256.Sum256([]byte(requestID))
+	const alpha = "abcdefghijklmnopqrstuvwxyz"
+	var code [10]byte
+	for i := range code {
+		code[i] = alpha[int(sum[i])%len(alpha)]
+	}
+	return fmt.Sprintf("https://meet.google.com/%s-%s-%s", string(code[0:3]), string(code[3:7]), string(code[7:10]))
 }
 
 func (f *Fake) delete(w http.ResponseWriter, r *http.Request) {

@@ -232,23 +232,25 @@ type bookingDetailData struct {
 	MultiCrew     bool
 	EligibleCrews []config.Crew
 	jobStatusView
-	DateLabel   string
-	WhenLabel   string
-	TimeZone    string
-	IsConfirmed bool
-	IsPast      bool // confirmed and over: shown, never changed
-	MailOn      bool
-	ShowCancel  bool // the confirmation step, before anything is cancelled
-	PhoneURI    template.URL
-	Address     string
-	MapsURL     template.URL
-	Meeting     *meetingCell
-	MeetingEdit *meetingChange // the owner's choice of method, when the service offers several
-	MailLogs    []mailLogRow
-	HasCalEvent bool
-	CalEvents   []calEventRow
-	OpenSlots   []reschedGroup
-	Reminders   []reminderRow
+	DateLabel       string
+	WhenLabel       string
+	TimeZone        string
+	IsConfirmed     bool
+	IsPast          bool // confirmed and over: shown, never changed
+	MailOn          bool
+	ShowCancel      bool // the confirmation step, before anything is cancelled
+	PhoneURI        template.URL
+	Address         string
+	MapsURL         template.URL
+	Meeting         *meetingCell
+	MeetingEdit     *meetingChange // the owner's choice of method, when the service offers several
+	CanEditMeetLink bool           // confirmed google_meet appointment: owner can add or replace link by hand
+	MeetLinkError   string         // non-empty when Google Meet link creation failed
+	MailLogs        []mailLogRow
+	HasCalEvent     bool
+	CalEvents       []calEventRow
+	OpenSlots       []reschedGroup
+	Reminders       []reminderRow
 }
 
 // reminderRow is one reminder email on the booking page.
@@ -343,6 +345,7 @@ func (h *Handler) renderBookingDetail(w http.ResponseWriter, r *http.Request, id
 	}
 	if d.IsConfirmed && !d.IsPast {
 		d.MeetingEdit = meetingChangeFor(cfg, et, b)
+		d.CanEditMeetLink = b.Meeting.Method == config.MethodGoogleMeet
 	}
 	d.MailOn = cfg.Mail != nil
 	d.ShowCancel = d.IsConfirmed && !d.IsPast && r.Method == http.MethodGet && r.URL.Query().Get("action") == "cancel"
@@ -360,6 +363,12 @@ func (h *Handler) renderBookingDetail(w http.ResponseWriter, r *http.Request, id
 			d.Flash = "Crew updated."
 		case "meeting":
 			d.Flash = "How you meet was changed. The customer is sent the update."
+		case "meeting_link":
+			if d.MailOn {
+				d.Flash = "Meeting link saved. The customer is emailed the link."
+			} else {
+				d.Flash = "Meeting link saved."
+			}
 		default:
 			d.Flash = statusFlash(r.URL.Query().Get("flash"))
 		}
@@ -395,6 +404,9 @@ func (h *Handler) renderBookingDetail(w http.ResponseWriter, r *http.Request, id
 		if ce, ok, err := h.svc.Store.CalendarEvent(r.Context(), b.ID, p.provider); err == nil && ok {
 			d.HasCalEvent = true
 			d.CalEvents = append(d.CalEvents, calEventRow{Label: p.label, CalendarID: ce.CalendarID, State: ce.State, Error: ce.LastError})
+			if p.provider == "google" && b.Meeting.Method == config.MethodGoogleMeet && b.Meeting.URL == "" && ce.LastError != "" {
+				d.MeetLinkError = ce.LastError
+			}
 		}
 	}
 

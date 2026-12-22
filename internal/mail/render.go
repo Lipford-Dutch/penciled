@@ -19,9 +19,10 @@ const (
 	KindConfirmation Kind = "confirmation"
 	KindReschedule   Kind = "reschedule"
 	KindCancellation Kind = "cancellation"
-	KindReminder     Kind = "reminder"   // sent to the visitor only, a set time before the start
-	KindOnTheWay     Kind = "on_the_way" // sent to the visitor only when the owner/crew heads out
-	KindCompleted    Kind = "completed"  // sent to the customer only when the owner marks the visit done
+	KindReminder     Kind = "reminder"     // sent to the visitor only, a set time before the start
+	KindOnTheWay     Kind = "on_the_way"   // sent to the visitor only when the owner/crew heads out
+	KindCompleted    Kind = "completed"    // sent to the customer only when the owner marks the visit done
+	KindMeetingLink  Kind = "meeting_link" // sent to the customer only when a Google Meet link arrives after confirmation
 )
 
 // Role identifies whether the recipient is the visitor or the owner.
@@ -248,6 +249,13 @@ func Render(in RenderInput) (Rendered, error) {
 		subject = fmt.Sprintf("Appointment complete: %s — %s", in.EventName, in.BusinessName)
 		d.Heading = "Your appointment is complete"
 		d.Lead = fmt.Sprintf("Thank you for choosing %s. Your %s on %s is complete.", in.BusinessName, in.EventName, dateStr)
+	case KindMeetingLink:
+		d.StatusWord = "Confirmed"
+		d.StatusColor = "#2a6936"
+		d.StatusColorDk = "#6fcf87"
+		subject = fmt.Sprintf("Your meeting link: %s on %s", in.EventName, dateStr)
+		d.Heading = "Your meeting link"
+		d.Lead = fmt.Sprintf("Here is your link to join %s with %s.", in.EventName, in.BusinessName)
 	}
 
 	if in.Role == RoleVisitor && in.Kind != KindCancellation && in.Kind != KindOnTheWay && in.Kind != KindCompleted {
