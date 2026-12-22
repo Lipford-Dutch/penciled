@@ -104,10 +104,10 @@ func TestAppointmentMeetingViewsAndChange(t *testing.T) {
 	}
 	detail := fmt.Sprintf("/admin/bookings/%d", b.ID)
 	for path, wants := range map[string][]string{
-		"/admin/bookings":            {"Video call", `href="https://meet.example.com/room"`, "Join"},
-		detail:                       {"How you meet", "Join", "Change how you meet", `<option value="we_call">We call you</option>`},
-		"/admin/day?date=2027-03-08": {"Video call", `href="https://meet.example.com/room"`},
-		"/admin/week?date=2027-03-08": {"Consult · Video call"},
+		"/admin/bookings":                     {"Video call", `href="https://meet.example.com/room"`, "Join"},
+		detail:                                {"How you meet", "Join", "Change how you meet", `<option value="we_call">We call you</option>`},
+		"/admin/day?date=2027-03-08":          {"Video call", `href="https://meet.example.com/room"`},
+		"/admin/week?date=2027-03-08":         {"Consult · Video call"},
 		"/admin/bookings/export?tab=upcoming": {"meeting method,meeting details", "Video call,https://meet.example.com/room"},
 	} {
 		body := env.get(path).Body.String()
