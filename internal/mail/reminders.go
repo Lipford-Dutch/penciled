@@ -130,6 +130,7 @@ func (n *Notifier) sendReminder(ctx context.Context, b booking.Booking, now time
 	if err != nil {
 		return err
 	}
+	logoData, logoType, logoCID := n.loadLogo(cfg)
 	rendered, err := Render(RenderInput{
 		Kind:          KindReminder,
 		Role:          RoleVisitor,
@@ -142,19 +143,26 @@ func (n *Notifier) sendReminder(ctx context.Context, b booking.Booking, now time
 		TimeFormat:    cfg.Business.TimeFormat,
 		BaseURL:       cfg.Server.BaseURL,
 		Locked:        booking.CutoffPassed(et, b.Start, now),
+		Accent:        cfg.Brand.Accent,
+		LogoCID:       logoCID,
+		FooterText:    cfg.Brand.EmailFooter,
 	})
 	if err != nil {
 		return err
 	}
 	to := mail.Address{Name: b.Name, Address: b.Email}
 	raw, err := BuildMIME(Message{
-		From:    cfg.Mail.From,
-		To:      to,
-		Subject: rendered.Subject,
-		Date:    now,
-		BaseURL: cfg.Server.BaseURL,
-		Text:    rendered.Text,
-		HTML:    rendered.HTML,
+		From:     cfg.Mail.From,
+		To:       to,
+		ReplyTo:  customerReplyTo(cfg),
+		Subject:  rendered.Subject,
+		Date:     now,
+		BaseURL:  cfg.Server.BaseURL,
+		Text:     rendered.Text,
+		HTML:     rendered.HTML,
+		Logo:     logoData,
+		LogoType: logoType,
+		LogoCID:  logoCID,
 	})
 	if err != nil {
 		return err

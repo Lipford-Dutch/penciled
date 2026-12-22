@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/Lipford-Dutch/penciled/internal/config"
 )
@@ -26,6 +28,7 @@ type brandFormData struct {
 	AccentPreview  *accentPreview // the checked palette, when an accent is set and valid
 	HasLogo        bool
 	LogoURL        string
+	EmailFooter    string
 	AllowedOrigins string // one origin per line
 	BaseURL        string
 	Snippets       []embedSnippet
@@ -52,6 +55,7 @@ func (h *Handler) handleBrandGet(w http.ResponseWriter, r *http.Request) {
 	d := h.brandForm(r, cfg, fh)
 	d.Accent = cfg.Brand.Accent
 	d.AccentPreview = previewAccent(cfg.Brand.Accent)
+	d.EmailFooter = cfg.Brand.EmailFooter
 	d.AllowedOrigins = strings.Join(cfg.Embed.AllowedOrigins, "\n")
 	switch r.URL.Query().Get("saved") {
 	case "1":
@@ -73,21 +77,50 @@ func (h *Handler) brandForm(r *http.Request, cfg *config.Config, hash string) br
 		sum := sha256.Sum256(data)
 		d.LogoURL = "/static/logo?v=" + hex.EncodeToString(sum[:6])
 	}
+	base := strings.TrimRight(cfg.Server.BaseURL, "/")
+	origin := baseOrigin(cfg.Server.BaseURL)
 	if types, _ := config.LoadValidTypes(h.svc.DataDir, cfg); len(types) > 0 {
+		var enabled []*config.EventType
 		for _, et := range types {
 			if !et.Enabled || et.Archived {
 				continue
 			}
-			u := cfg.Server.BaseURL + "/" + et.Slug + "?embed=1"
+			enabled = append(enabled, et)
+		}
+		if len(enabled) > 0 {
+			indexURL := base + "/?embed=1"
 			d.Snippets = append(d.Snippets, embedSnippet{
-				Name: et.Name,
-				URL:  u,
-				Snippet: fmt.Sprintf(`<iframe src="%s" title="Book %s with %s" width="100%%" height="900" style="border:0;max-width:100%%" loading="lazy"></iframe>`,
-					u, attrText(et.Name), attrText(cfg.Business.Name)),
+				Name:    "All services",
+				URL:     indexURL,
+				Snippet: buildEmbedSnippet(origin, indexURL, "Book with "+cfg.Business.Name),
 			})
+			for _, et := range enabled {
+				u := base + "/" + et.Slug + "?embed=1"
+				d.Snippets = append(d.Snippets, embedSnippet{
+					Name:    et.Name,
+					URL:     u,
+					Snippet: buildEmbedSnippet(origin, u, "Book "+et.Name+" with "+cfg.Business.Name),
+				})
+			}
 		}
 	}
 	return d
+}
+
+func baseOrigin(baseURL string) string {
+	u, err := url.Parse(strings.TrimSpace(baseURL))
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return strings.TrimRight(baseURL, "/")
+	}
+	return strings.ToLower(u.Scheme) + "://" + strings.ToLower(u.Host)
+}
+
+func buildEmbedSnippet(origin, iframeURL, title string) string {
+	return fmt.Sprintf(
+		`<iframe src="%s" title="%s" style="width:100%%;height:600px;border:0;max-width:100%%" loading="lazy"></iframe>`+"\n"+
+			`<script>(function(){var o="%s";window.addEventListener("message",function(e){if(e.origin!==o||!e.data||e.data.type!=="penciled:resize"||!(e.data.height>0))return;var fs=document.querySelectorAll('iframe[src^="'+o+'/"]');for(var i=0;i<fs.length;i++)if(fs[i].contentWindow===e.source)fs[i].style.height=Math.ceil(e.data.height)+"px";});})();</script>`,
+		attrText(iframeURL), attrText(title), attrText(origin),
+	)
 }
 
 // attrText makes s safe inside a double-quoted HTML attribute of the
@@ -124,6 +157,7 @@ func (h *Handler) handleBrandPost(w http.ResponseWriter, r *http.Request) {
 	fileHash := r.FormValue("file_hash")
 	d := h.brandForm(r, cfg, fileHash)
 	d.Accent = strings.TrimSpace(r.FormValue("accent"))
+	d.EmailFooter = strings.TrimSpace(strings.ReplaceAll(strings.ReplaceAll(r.FormValue("email_footer"), "\r\n", "\n"), "\r", "\n"))
 	d.AllowedOrigins = strings.TrimSpace(r.FormValue("allowed_origins"))
 	fail := func(status int, msg string) {
 		d.Error = msg
@@ -154,6 +188,11 @@ func (h *Handler) handleBrandPost(w http.ResponseWriter, r *http.Request) {
 		d.Accent = accent
 	}
 	next.Brand.Accent = d.Accent
+	if utf8.RuneCountInString(d.EmailFooter) > config.MaxEmailFooterRunes {
+		fail(http.StatusBadRequest, fmt.Sprintf("brand.email_footer: must be at most %d characters", config.MaxEmailFooterRunes))
+		return
+	}
+	next.Brand.EmailFooter = d.EmailFooter
 
 	var origins []string
 	for _, line := range strings.FieldsFunc(d.AllowedOrigins, func(r rune) bool { return r == '\n' || r == '\r' || r == ',' || r == ' ' }) {

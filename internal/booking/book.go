@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/Lipford-Dutch/penciled/internal/config"
 	"github.com/Lipford-Dutch/penciled/internal/slots"
@@ -61,8 +62,9 @@ type Request struct {
 }
 
 const (
-	maxName = 200
-	maxNote = 2000
+	maxName         = 200
+	maxNote         = 2000
+	MaxCancelReason = 500
 )
 
 // Book books req.Start if it is still offered at now. One write transaction
@@ -219,6 +221,16 @@ func (s *Service) insertBooked(ctx context.Context, tx *store.Tx, b Booking, req
 // cancelled booking returns it with ErrAlreadyCancelled. Visitors cannot
 // cancel a booking after it has ended.
 func (s *Service) Cancel(ctx context.Context, ref Ref, now time.Time) (Booking, error) {
+	return s.CancelWithReason(ctx, ref, "", now)
+}
+
+// CancelWithReason cancels a booking and stores an optional plain-text reason.
+// The reason is trimmed and capped at MaxCancelReason characters.
+func (s *Service) CancelWithReason(ctx context.Context, ref Ref, reason string, now time.Time) (Booking, error) {
+	reason = cleanCancelReason(reason)
+	if utf8.RuneCountInString(reason) > MaxCancelReason {
+		return Booking{}, &ValidationError{Field: "reason", Msg: fmt.Sprintf("must be at most %d characters", MaxCancelReason)}
+	}
 	var b Booking
 	var already bool
 	err := s.Store.WithTx(ctx, func(tx *store.Tx) error {
@@ -236,7 +248,7 @@ func (s *Service) Cancel(ctx context.Context, ref Ref, now time.Time) (Booking, 
 		if ref.Token != "" && !b.CompletedAt.IsZero() {
 			return ErrBookingDone
 		}
-		b.Status, b.UpdatedAt, b.ChangedBy = StatusCancelled, now.UTC(), ref.changedBy()
+		b.Status, b.UpdatedAt, b.ChangedBy, b.CancelReason = StatusCancelled, now.UTC(), ref.changedBy(), reason
 		if err := tx.Update(ctx, b); err != nil {
 			return err
 		}
@@ -257,6 +269,21 @@ func (s *Service) Cancel(ctx context.Context, ref Ref, now time.Time) (Booking, 
 	}
 	s.notify(ctx, "cancelled", b.ID, func(nctx context.Context, n Notifier) error { return n.Cancelled(nctx, b) })
 	return b, nil
+}
+
+func cleanCancelReason(s string) string {
+	s = strings.ReplaceAll(s, "\r\n", "\n")
+	s = strings.ReplaceAll(s, "\r", "\n")
+	s = strings.Map(func(r rune) rune {
+		if r == '\n' || r == '\t' {
+			return r
+		}
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, s)
+	return strings.TrimSpace(s)
 }
 
 // Reschedule moves a confirmed booking (by id or reschedule token) to

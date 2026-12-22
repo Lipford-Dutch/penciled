@@ -65,6 +65,9 @@ type Booking struct {
 	// How the appointment happens; the zero value for a booking made
 	// before meeting methods, or for a service with none.
 	Meeting Meeting
+
+	// Optional reason written when the appointment was cancelled.
+	CancelReason string
 }
 
 // Meeting is the meeting method chosen for a booking and what the customer
@@ -119,7 +122,7 @@ const bookingCols = `id, event_type, kind, start_utc, end_utc, name, email, phon
 	status, cancel_token, reschedule_token, invite_uid, reschedule_count, changed_by, created_at, updated_at,
 	crew_slug, on_the_way_sent_at, on_the_way_note, completed_at,
 	coalesce(street, ''), coalesce(city, ''), coalesce(postal_code, ''), coalesce(zone, ''),
-	meeting_method, meeting_address, meeting_phone, meeting_url, meeting_note`
+	meeting_method, meeting_address, meeting_phone, meeting_url, meeting_note, cancel_reason`
 
 // bookingFrom joins each booking to its address, if it has one.
 const bookingFrom = ` FROM bookings LEFT JOIN booking_addresses ON booking_addresses.booking_id = bookings.id`
@@ -198,12 +201,12 @@ func (tx *Tx) Insert(ctx context.Context, b Booking) (Booking, error) {
 	res, err := tx.q.ExecContext(ctx, `INSERT INTO bookings (event_type, kind, start_utc, end_utc,
 		name, email, phone, time_zone, note, status, cancel_token, reschedule_token, invite_uid, reschedule_count, changed_by,
 		crew_slug, on_the_way_sent_at, on_the_way_note, completed_at, created_at, updated_at,
-		meeting_method, meeting_address, meeting_phone, meeting_url, meeting_note)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		meeting_method, meeting_address, meeting_phone, meeting_url, meeting_note, cancel_reason)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		b.EventType, b.Kind, formatTime(b.Start), formatTime(b.End), b.Name, b.Email, b.Phone, b.TimeZone,
 		b.Note, b.Status, b.CancelToken, b.RescheduleToken, b.InviteUID, b.RescheduleCount, b.ChangedBy,
 		b.CrewSlug, otw, b.OnTheWayNote, comp, formatTime(b.CreatedAt), formatTime(b.UpdatedAt),
-		b.Meeting.Method, b.Meeting.Address, b.Meeting.Phone, b.Meeting.URL, b.Meeting.Note)
+		b.Meeting.Method, b.Meeting.Address, b.Meeting.Phone, b.Meeting.URL, b.Meeting.Note, b.CancelReason)
 	if err != nil {
 		return Booking{}, err
 	}
@@ -237,11 +240,12 @@ func (tx *Tx) Update(ctx context.Context, b Booking) error {
 	}
 	res, err := tx.q.ExecContext(ctx, `UPDATE bookings SET start_utc = ?, end_utc = ?, status = ?,
 		reschedule_count = ?, changed_by = ?, crew_slug = ?, on_the_way_sent_at = ?, on_the_way_note = ?, completed_at = ?,
-		updated_at = ?, phone = ?, meeting_method = ?, meeting_address = ?, meeting_phone = ?, meeting_url = ?, meeting_note = ?
+		updated_at = ?, phone = ?, meeting_method = ?, meeting_address = ?, meeting_phone = ?, meeting_url = ?, meeting_note = ?,
+		cancel_reason = ?
 		WHERE id = ?`,
 		formatTime(b.Start), formatTime(b.End), b.Status, b.RescheduleCount, b.ChangedBy,
 		b.CrewSlug, otw, b.OnTheWayNote, comp, formatTime(b.UpdatedAt),
-		b.Phone, b.Meeting.Method, b.Meeting.Address, b.Meeting.Phone, b.Meeting.URL, b.Meeting.Note, b.ID)
+		b.Phone, b.Meeting.Method, b.Meeting.Address, b.Meeting.Phone, b.Meeting.URL, b.Meeting.Note, b.CancelReason, b.ID)
 	if err != nil {
 		return err
 	}
@@ -342,7 +346,7 @@ func queryBookings(ctx context.Context, q querier, query string, args ...any) ([
 			&b.TimeZone, &b.Note, &b.Status, &b.CancelToken, &b.RescheduleToken, &b.InviteUID, &b.RescheduleCount, &b.ChangedBy, &created, &updated,
 			&b.CrewSlug, &otw, &b.OnTheWayNote, &comp,
 			&b.Street, &b.City, &b.PostalCode, &b.Zone,
-			&b.Meeting.Method, &b.Meeting.Address, &b.Meeting.Phone, &b.Meeting.URL, &b.Meeting.Note); err != nil {
+			&b.Meeting.Method, &b.Meeting.Address, &b.Meeting.Phone, &b.Meeting.URL, &b.Meeting.Note, &b.CancelReason); err != nil {
 			return nil, err
 		}
 		for _, p := range []struct {

@@ -465,10 +465,16 @@ func (h *Handler) handleBookingCancelPost(w http.ResponseWriter, r *http.Request
 		h.renderAuthError(w, http.StatusNotFound, "Appointment not found", "No appointment with that ID exists.")
 		return
 	}
-	_, err = h.svc.Cancel(r.Context(), booking.ByID(id), h.now())
+	reason := r.FormValue("reason")
+	_, err = h.svc.CancelWithReason(r.Context(), booking.ByID(id), reason, h.now())
 	if err != nil && !errors.Is(err, booking.ErrAlreadyCancelled) {
 		if errors.Is(err, booking.ErrNotFound) {
 			h.renderAuthError(w, http.StatusNotFound, "Appointment not found", "No appointment with that ID exists.")
+			return
+		}
+		var ve *booking.ValidationError
+		if errors.As(err, &ve) {
+			h.renderBookingDetail(w, r, id, http.StatusBadRequest, plainBookingError(nil, err))
 			return
 		}
 		h.logf("admin: cancel booking %d: %v", id, err)

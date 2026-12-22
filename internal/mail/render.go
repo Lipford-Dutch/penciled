@@ -44,12 +44,15 @@ type RenderInput struct {
 	StatusNote    string           // optional short note/ETA for KindOnTheWay
 	EventName     string
 	BusinessName  string
-	BusinessPhone string // shown instead of self-service links when Locked
-	BusinessEmail string // shown instead of self-service links when Locked
+	BusinessPhone string // shown in customer email footer and when Locked
+	BusinessEmail string // shown in customer email footer and when Locked
 	BusinessZone  string
 	TimeFormat    string // "24h" (default) or "12h"
 	BaseURL       string
-	Locked        bool // true inside cancel_cutoff; omits cancel/reschedule links
+	Locked        bool   // true inside cancel_cutoff; omits cancel/reschedule links
+	Accent        string // optional #rrggbb from [brand] accent; customer emails only
+	LogoCID       string // optional inline CID for [brand] logo; customer emails only
+	FooterText    string // optional plain-text [brand] email_footer; customer emails only
 }
 
 // Rendered is the output of Render: subject plus text/plain and text/html bodies.
@@ -64,6 +67,14 @@ type tmplData struct {
 	BusinessPhone    string
 	BusinessPhoneURI template.URL
 	BusinessEmail    string
+	LogoSrc          template.URL // "cid:..." when customer email has a brand logo
+	FooterText       string
+	Accent           template.CSS
+	AccentDk         template.CSS
+	OnAccent         template.CSS
+	OnAccentDk       template.CSS
+	AccentText       template.CSS
+	AccentTextDk     template.CSS
 	Heading          string
 	StatusWord       string
 	StatusColor      template.CSS // light mode accent
@@ -78,10 +89,12 @@ type tmplData struct {
 	Address          string
 	Note             string
 	StatusNote       string
+	CancelReason     string
 	Answers          []booking.Answer // the intake answers; owner mail only
 	Meeting          *meetingBlock    // how the appointment happens; nil when it has no method
 	CancelURL        string
 	RescheduleURL    string
+	BookAgainURL     string
 	Locked           bool
 	IsOwner          bool
 	IsCancelled      bool
@@ -151,6 +164,12 @@ func Render(in RenderInput) (Rendered, error) {
 
 	d := tmplData{
 		BusinessName: in.BusinessName,
+		Accent:       "#0c6b7d",
+		AccentDk:     "#5cc8dc",
+		OnAccent:     "#ffffff",
+		OnAccentDk:   "#0f1113",
+		AccentText:   "#0c6b7d",
+		AccentTextDk: "#5cc8dc",
 		EventName:    in.EventName,
 		TimeLine:     timeLine,
 		OldTimeLine:  oldTimeLine,
@@ -163,8 +182,35 @@ func Render(in RenderInput) (Rendered, error) {
 		IsOwner:      in.Role == RoleOwner,
 		IsCancelled:  in.Kind == KindCancellation,
 	}
+	if in.Role == RoleVisitor {
+		d.BusinessPhone = strings.TrimSpace(in.BusinessPhone)
+		d.BusinessEmail = strings.TrimSpace(in.BusinessEmail)
+		if d.BusinessPhone != "" {
+			d.BusinessPhoneURI = template.URL(config.PhoneURI(d.BusinessPhone))
+		}
+		d.FooterText = strings.TrimSpace(in.FooterText)
+		if in.LogoCID != "" {
+			d.LogoSrc = template.URL("cid:" + sanitizeLine(in.LogoCID))
+		}
+		if a := strings.TrimSpace(in.Accent); a != "" && config.CheckAccent(a) == "" {
+			p := config.AccentPalette(a)
+			d.Accent = template.CSS(p.Light.Brand)
+			d.OnAccent = template.CSS(p.Light.OnBrand)
+			d.AccentText = template.CSS(p.Light.BrandText)
+			d.AccentDk = template.CSS(p.Dark.Brand)
+			d.OnAccentDk = template.CSS(p.Dark.OnBrand)
+			d.AccentTextDk = template.CSS(p.Dark.BrandText)
+		}
+	}
 	if in.Role == RoleOwner {
 		d.Answers = in.Booking.Answers
+	}
+	if in.Kind == KindCancellation {
+		if r := strings.TrimSpace(in.Booking.CancelReason); r != "" {
+			if in.Role == RoleOwner || (in.Role == RoleVisitor && in.Booking.ChangedBy == booking.ChangedByOwner) {
+				d.CancelReason = r
+			}
+		}
 	}
 	if in.Kind != KindCancellation && in.Kind != KindCompleted {
 		d.Meeting = newMeetingBlock(in.Booking, in.Role, in.BusinessName)
@@ -261,14 +307,12 @@ func Render(in RenderInput) (Rendered, error) {
 		d.Lead = fmt.Sprintf("Here is your link to join %s with %s.", in.EventName, in.BusinessName)
 	}
 
+	if in.Role == RoleVisitor && in.Kind == KindCancellation && in.BaseURL != "" && in.Booking.EventType != "" {
+		d.BookAgainURL = strings.TrimRight(in.BaseURL, "/") + "/" + in.Booking.EventType
+	}
 	if in.Role == RoleVisitor && in.Kind != KindCancellation && in.Kind != KindOnTheWay && in.Kind != KindCompleted {
 		if in.Locked {
 			d.Locked = true
-			d.BusinessPhone = strings.TrimSpace(in.BusinessPhone)
-			d.BusinessEmail = strings.TrimSpace(in.BusinessEmail)
-			if d.BusinessPhone != "" {
-				d.BusinessPhoneURI = template.URL(config.PhoneURI(d.BusinessPhone))
-			}
 		} else if in.BaseURL != "" {
 			base := strings.TrimRight(in.BaseURL, "/")
 			d.RescheduleURL = base + "/b/" + in.Booking.RescheduleToken
@@ -330,6 +374,9 @@ func renderPlain(d tmplData) string {
 	if d.Meeting != nil {
 		d.Meeting.plain(&b)
 	}
+	if d.CancelReason != "" {
+		fmt.Fprintf(&b, "\nReason:\n%s\n", d.CancelReason)
+	}
 	if d.Note != "" {
 		fmt.Fprintf(&b, "\nNote:\n%s\n", d.Note)
 	}
@@ -338,6 +385,9 @@ func renderPlain(d tmplData) string {
 		for _, a := range d.Answers {
 			fmt.Fprintf(&b, "%s: %s\n", a.Label, a.Value)
 		}
+	}
+	if d.BookAgainURL != "" {
+		fmt.Fprintf(&b, "\nBook again: %s\n", d.BookAgainURL)
 	}
 	if d.RescheduleURL != "" || d.CancelURL != "" {
 		b.WriteString("\nNeed to make a change?\n")
@@ -361,6 +411,17 @@ func renderPlain(d tmplData) string {
 		}
 	}
 	fmt.Fprintf(&b, "\n— %s\n", d.BusinessName)
+	if !d.IsOwner {
+		if d.BusinessPhone != "" {
+			fmt.Fprintf(&b, "Phone: %s\n", d.BusinessPhone)
+		}
+		if d.BusinessEmail != "" {
+			fmt.Fprintf(&b, "Email: %s\n", d.BusinessEmail)
+		}
+		if d.FooterText != "" {
+			fmt.Fprintf(&b, "\n%s\n", d.FooterText)
+		}
+	}
 	return b.String()
 }
 
@@ -373,8 +434,10 @@ var emailHTMLTmpl = template.Must(template.Must(template.New("mail").Parse(`<!DO
 <style>
   body { margin: 0; padding: 24px 16px; background-color: #f4f6f8; color: #14181c; font-family: system-ui, -apple-system, sans-serif; font-size: 16px; line-height: 1.5; }
   .sheet { max-width: 580px; margin: 0 auto; background-color: #ffffff; border: 1px solid #d8dde3; border-radius: 12px; padding: 24px; }
+  .logo-wrap { margin: 0 0 12px 0; }
+  .logo { display: block; max-width: 180px; max-height: 48px; width: auto; height: auto; }
   .biz { font-size: 14px; color: #525b66; margin: 0 0 8px 0; }
-  h1 { font-size: 22px; line-height: 1.25; margin: 0 0 12px 0; color: #14181c; }
+  h1 { font-size: 22px; line-height: 1.25; margin: 0 0 12px 0; padding-bottom: 10px; border-bottom: 2px solid {{.Accent}}; color: #14181c; }
   .lead { margin: 0 0 16px 0; }
   .details { border-top: 1px solid #d8dde3; border-bottom: 1px solid #d8dde3; padding: 12px 0; margin: 16px 0; }
   .row { margin: 6px 0; }
@@ -382,25 +445,30 @@ var emailHTMLTmpl = template.Must(template.Must(template.New("mail").Parse(`<!DO
   .status { color: {{.StatusColor}}; }
   .note { background-color: #edf0f3; border-left: 3px solid #7d8690; padding: 12px; margin: 16px 0; white-space: pre-wrap; }
   .links { margin: 16px 0 0 0; font-size: 14px; }
-  .links a, .meeting a { color: #0c6b7d; }
+  .links a, .meeting a, .foot a { color: {{.AccentText}}; }
   .cta { margin: 12px 0; }
-  .meeting a.button { display: inline-block; padding: 10px 18px; border-radius: 8px; background-color: #0c6b7d; color: #ffffff; text-decoration: none; font-weight: 600; }
+  .cta a.button, .meeting a.button { display: inline-block; padding: 10px 18px; border-radius: 8px; background-color: {{.Accent}}; color: {{.OnAccent}}; text-decoration: none; font-weight: 600; }
   .foot { max-width: 580px; margin: 12px auto 0 auto; font-size: 13px; color: #525b66; }
+  .foot p { margin: 4px 0; }
+  .foot-custom { white-space: pre-wrap; }
   @media (prefers-color-scheme: dark) {
     body { background-color: #0f1113 !important; color: #edf0f2 !important; }
     .sheet { background-color: #171a1d !important; border-color: #2b3137 !important; }
     .biz, .label, .foot { color: #9ba4ae !important; }
     .status { color: {{.StatusColorDk}} !important; }
-    h1 { color: #edf0f2 !important; }
+    h1 { color: #edf0f2 !important; border-bottom-color: {{.AccentDk}} !important; }
     .details { border-color: #2b3137 !important; }
     .note { background-color: #1e2226 !important; border-left-color: #6c757f !important; }
-    .links a, .meeting a { color: #5cc8dc !important; }
-    .meeting a.button { background-color: #5cc8dc !important; color: #0f1113 !important; }
+    .links a, .meeting a, .foot a { color: {{.AccentTextDk}} !important; }
+    .cta a.button, .meeting a.button { background-color: {{.AccentDk}} !important; color: {{.OnAccentDk}} !important; }
   }
 </style>
 </head>
 <body>
   <div class="sheet">
+    {{- if .LogoSrc}}
+    <p class="logo-wrap"><img class="logo" src="{{.LogoSrc}}" alt="{{.BusinessName}}"></p>
+    {{- end}}
     <p class="biz">{{.BusinessName}}</p>
     <h1>{{.Heading}}</h1>
     <p class="lead">{{.Lead}}</p>
@@ -429,6 +497,9 @@ var emailHTMLTmpl = template.Must(template.Must(template.New("mail").Parse(`<!DO
       {{- end}}
     </div>
     {{- with .Meeting}}{{template "meeting" .}}{{end}}
+    {{- if .CancelReason}}
+    <div class="note"><span class="label">Reason</span><br>{{.CancelReason}}</div>
+    {{- end}}
     {{- if .Note}}
     <div class="note"><span class="label">Note</span><br>{{.Note}}</div>
     {{- end}}
@@ -438,6 +509,9 @@ var emailHTMLTmpl = template.Must(template.Must(template.New("mail").Parse(`<!DO
       <div class="row"><span class="label">{{.Label}}:</span> {{.Value}}</div>
       {{- end}}
     </div>
+    {{- end}}
+    {{- if .BookAgainURL}}
+    <p class="cta"><a class="button" href="{{.BookAgainURL}}">Book again</a></p>
     {{- end}}
     {{- if or .RescheduleURL .CancelURL}}
     <div class="links">
@@ -452,7 +526,16 @@ var emailHTMLTmpl = template.Must(template.Must(template.New("mail").Parse(`<!DO
     </div>
     {{- end}}
   </div>
+  {{- if not .IsOwner}}
+  <div class="foot">
+    <p>{{.BusinessName}}{{if .BusinessPhone}} · {{if .BusinessPhoneURI}}<a href="{{.BusinessPhoneURI}}">{{.BusinessPhone}}</a>{{else}}{{.BusinessPhone}}{{end}}{{end}}{{if .BusinessEmail}} · <a href="mailto:{{.BusinessEmail}}">{{.BusinessEmail}}</a>{{end}}</p>
+    {{- if .FooterText}}
+    <p class="foot-custom">{{.FooterText}}</p>
+    {{- end}}
+  </div>
+  {{- else}}
   <p class="foot">{{.BusinessName}}</p>
+  {{- end}}
 </body>
 </html>
 `)).Parse(meetingHTML))

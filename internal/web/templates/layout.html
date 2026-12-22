@@ -17,5 +17,6 @@
     {{block "content" .}}{{end}}
     {{if not .Embed}}<footer class="powered">Scheduled with penciled</footer>{{end}}
   </div>
+  {{if and .Embed .EmbedOrigins}}<script src="{{asset "embed.js"}}" data-origins="{{.EmbedOrigins}}" defer></script>{{end}}
 </body>
 </html>

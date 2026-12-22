@@ -296,19 +296,22 @@ A code is letters and digits only, at most 12 after that.
 
 ### `[brand]` (optional)
 
-Your accent color and logo on the public booking pages. The admin's
-**Settings → Brand and embed** page (`/admin/brand`) edits both.
+Your accent color, logo and optional customer email footer on the public
+booking pages and customer emails. The admin's **Settings → Brand and embed**
+page (`/admin/brand`) edits all three.
 
 ```toml
 [brand]
 accent = "#1f3a93"
 logo = "brand/logo.png"
+email_footer = "Licensed & insured. Reply to this email with any questions."
 ```
 
 | Key | Required | Default | Notes |
 |---|---|---|---|
-| `brand.accent` | no | penciled's teal | A `#rrggbb` color that fills the confirm button and the chosen day and time. It is checked against WCAG 2.2 AA: it must stand out from the light page background (`#f4f6f8`) by at least 3:1, and penciled picks white or dark button text, whichever reads better, which must reach 4.5:1. A color that fails is refused with the ratio it reached. Links and focus rings use the accent darkened just enough to read at 4.5:1; in dark mode the accent is lightened until it reads on the dark page. |
-| `brand.logo` | no | none | `"brand/logo.png"`, `"brand/logo.jpg"` or `"brand/logo.webp"`, relative to the data folder; no other value is accepted. The file must be a PNG, JPEG or WebP image of at most 256 KB (PNG and JPEG at most 4096 pixels a side), checked by its first bytes when it is uploaded and again every time it is served. SVG is never accepted. The logo is shown above every public page, with the business name as its text alternative. |
+| `brand.accent` | no | penciled's teal | A `#rrggbb` color that fills the confirm button and the chosen day and time on booking pages, and styles the heading rule and main button in customer emails. It is checked against WCAG 2.2 AA: it must stand out from the light page background (`#f4f6f8`) by at least 3:1, and penciled picks white or dark button text, whichever reads better, which must reach 4.5:1. A color that fails is refused with the ratio it reached. Links and focus rings use the accent darkened just enough to read at 4.5:1; in dark mode the accent is lightened until it reads on the dark page. |
+| `brand.logo` | no | none | `"brand/logo.png"`, `"brand/logo.jpg"` or `"brand/logo.webp"`, relative to the data folder; no other value is accepted. The file must be a PNG, JPEG or WebP image of at most 256 KB (PNG and JPEG at most 4096 pixels a side), checked by its first bytes when it is uploaded and again every time it is served. SVG is never accepted. The logo is shown above every public page and embedded inline (as a CID attachment) in customer emails, with the business name as its text alternative. |
+| `brand.email_footer` | no | none | Optional plain text (up to 500 characters, newlines allowed) shown at the bottom of every customer email below your business name, phone and email. |
 
 The admin's upload stores the file under the right name and removes a logo
 of another type. To set a logo by hand, copy the image to one of those names
@@ -336,13 +339,16 @@ static files always keep `frame-ancestors 'none'`.
 
 Add `?embed=1` to a booking link for the chromeless view meant for a frame:
 no logo link to the service list, no "All services" link and no footer. The
-flag is kept through picking a day, booking, and the booking's own page. The
-admin's Brand and embed page gives a ready-made `<iframe>` for each enabled
-event type:
+flag is kept through picking a day, booking, and the booking's own page. When
+`allowed_origins` is set, the embedded page posts `{ type: "penciled:resize",
+height: <px> }` to the parent window via `postMessage` (only to origins in
+`allowed_origins`, never `*`) whenever its height changes. The admin's Brand
+and embed page gives a ready-made `<iframe>` and tiny resize listener script
+for the all-services index page and for each enabled service:
 
 ```html
-<iframe src="https://book.example.com/estimate-visit?embed=1" title="Book Estimate visit with Example Plumbing"
-  width="100%" height="900" style="border:0;max-width:100%" loading="lazy"></iframe>
+<iframe src="https://book.example.com/estimate-visit?embed=1" title="Book Estimate visit with Example Plumbing" style="width:100%;height:600px;border:0;max-width:100%" loading="lazy"></iframe>
+<script>(function(){var o="https://book.example.com";window.addEventListener("message",function(e){if(e.origin!==o||!e.data||e.data.type!=="penciled:resize"||!(e.data.height>0))return;var fs=document.querySelectorAll('iframe[src^="'+o+'/"]');for(var i=0;i<fs.length;i++)if(fs[i].contentWindow===e.source)fs[i].style.height=Math.ceil(e.data.height)+"px";});})();</script>
 ```
 
 ### Prefilling the booking form

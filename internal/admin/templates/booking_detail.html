@@ -67,6 +67,12 @@
       <dd>{{.Booking.Note}}</dd>
     </div>
     {{end}}
+    {{if and (not .IsConfirmed) .Booking.CancelReason}}
+    <div class="detail-row">
+      <dt>Cancellation reason</dt>
+      <dd>{{.Booking.CancelReason}}</dd>
+    </div>
+    {{end}}
   </dl>
 </section>
 
@@ -157,13 +163,18 @@
 <section class="cancel-confirm" id="cancel" aria-labelledby="cancel-heading">
   <h2 id="cancel-heading">Cancel this appointment</h2>
   <p>You are cancelling {{.EventName}} for {{.Booking.Name}} on {{.DateLabel}} ({{.WhenLabel}}). This releases the time.{{if .MailOn}} {{.Booking.Email}} gets an email.{{else}} Email is off, so tell the customer yourself.{{end}}{{if .HasCalEvent}} The calendar event is removed.{{end}}</p>
-  <div class="cancel-confirm__actions">
-    <form method="post" action="/admin/bookings/{{.Booking.ID}}/cancel">
-      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+  <form class="form-stack" method="post" action="/admin/bookings/{{.Booking.ID}}/cancel">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <div class="field">
+      <label for="cancel_reason">Reason (optional)</label>
+      <textarea class="input" id="cancel_reason" name="reason" maxlength="500" rows="3"></textarea>
+      <p class="hint">Shown to the customer{{if .MailOn}} in their cancellation email{{end}}.</p>
+    </div>
+    <div class="cancel-confirm__actions">
       <button class="button button--danger" type="submit">Confirm cancellation</button>
-    </form>
-    <a class="button button--quiet" href="/admin/bookings/{{.Booking.ID}}">Keep appointment</a>
-  </div>
+      <a class="button button--quiet" href="/admin/bookings/{{.Booking.ID}}">Keep appointment</a>
+    </div>
+  </form>
 </section>
 {{else if .IsConfirmed}}
 {{if and .MultiCrew .EligibleCrews .ShowVisits}}
