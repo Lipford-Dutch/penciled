@@ -67,6 +67,9 @@ type eventTypeJSON struct {
 	TimeZone             string `json:"time_zone"`
 	Enabled              bool   `json:"enabled"`
 	NeedsAddress         bool   `json:"needs_address"`
+	// The meeting methods offered, by key; create_booking names one in
+	// "meeting" when there are several. Always present, maybe empty.
+	Meetings []string `json:"meetings"`
 	// The intake questions create_booking's answers must cover, and the
 	// reminder email lead times; both always present, maybe empty.
 	Questions       []questionJSON `json:"questions"`
@@ -107,6 +110,7 @@ func eventTypeOut(et *config.EventType) eventTypeJSON {
 		TimeZone:             et.TimeZone,
 		Enabled:              et.Enabled,
 		NeedsAddress:         et.NeedsAddress,
+		Meetings:             meetingKeys(et),
 		Questions:            make([]questionJSON, len(et.Questions)),
 		ReminderMinutes:      make([]int, len(et.Reminders)),
 		Crews:                et.Crews,
@@ -160,6 +164,8 @@ type bookingJSON struct {
 	UpdatedAt    string `json:"updated_at"`
 	// Answers to the type's intake questions; always present, maybe empty.
 	Answers []answerJSON `json:"answers"`
+	// How they meet; absent when the booking has no meeting method.
+	Meeting *meetingJSON `json:"meeting,omitempty"`
 }
 
 func bookingOut(b ops.Booking) bookingJSON {
@@ -175,6 +181,7 @@ func bookingOut(b ops.Booking) bookingJSON {
 		Street: b.Street, City: b.City, PostalCode: b.PostalCode, Zone: b.Zone,
 		CrewSlug:  b.CrewSlug,
 		ChangedBy: b.ChangedBy, CreatedAt: rfc3339(b.CreatedAt), UpdatedAt: rfc3339(b.UpdatedAt),
+		Meeting: meetingOut(b),
 	}
 	if !b.OnTheWaySent.IsZero() {
 		out.OnTheWaySent = rfc3339(b.OnTheWaySent)
@@ -438,7 +445,7 @@ func (s *Server) toolDefs() []toolDef {
 			tool: Tool{
 				Name:        "create_booking",
 				Title:       "Create Booking",
-				Description: "Book an open slot as the owner. start must match an offered RFC 3339 slot start from list_slots. Visit types also require phone, street, city, and postal_code. If get_event_type lists questions, pass answers keyed by question id (required ones must be answered; a choice must be one of its options; a checkbox is yes or no). Pass idempotency_key so retries return the original booking. Requires the book scope.",
+				Description: "Book an open slot as the owner. start must match an offered RFC 3339 slot start from list_slots. Visit types also require phone, street, city, and postal_code. If get_event_type lists several meetings, pass meeting (one of them); we_call also needs phone. If get_event_type lists questions, pass answers keyed by question id (required ones must be answered; a choice must be one of its options; a checkbox is yes or no). Pass idempotency_key so retries return the original booking. Requires the book scope.",
 				InputSchema: map[string]any{
 					"type": "object",
 					"properties": map[string]any{
@@ -453,6 +460,7 @@ func (s *Server) toolDefs() []toolDef {
 						"city":        map[string]any{"type": "string", "description": "City (required for visit types)."},
 						"postal_code": map[string]any{"type": "string", "description": "Postal code (required for visit types)."},
 						"crew_slug":   map[string]any{"type": "string", "description": "Optional crew slug to assign in multi-crew setups."},
+						"meeting":     map[string]any{"type": "string", "enum": config.Methods(), "description": "Meeting method, one of the event type's meetings (required when it lists several)."},
 						"answers": map[string]any{
 							"type":                 "object",
 							"description":          "Answers to the event type's intake questions, keyed by question id. Text up to 500 characters; choice: one of the options; checkbox: yes or no.",
@@ -484,6 +492,7 @@ func (s *Server) toolDefs() []toolDef {
 					City           string            `json:"city"`
 					PostalCode     string            `json:"postal_code"`
 					CrewSlug       string            `json:"crew_slug"`
+					Meeting        string            `json:"meeting"`
 					Answers        map[string]string `json:"answers"`
 					IdempotencyKey string            `json:"idempotency_key"`
 				}
@@ -502,6 +511,7 @@ func (s *Server) toolDefs() []toolDef {
 					City:           in.City,
 					PostalCode:     in.PostalCode,
 					CrewSlug:       in.CrewSlug,
+					Meeting:        in.Meeting,
 					Answers:        in.Answers,
 					IdempotencyKey: in.IdempotencyKey,
 				})
@@ -516,12 +526,14 @@ func (s *Server) toolDefs() []toolDef {
 			tool: Tool{
 				Name:        "reschedule_booking",
 				Title:       "Reschedule Booking",
-				Description: "Move a booking to another open RFC 3339 slot start as the owner. Requires the book scope.",
+				Description: "Move a booking to another open RFC 3339 slot start as the owner, optionally changing its meeting method. Requires the book scope.",
 				InputSchema: map[string]any{
 					"type": "object",
 					"properties": map[string]any{
-						"id":    map[string]any{"type": "integer", "description": "Positive booking ID."},
-						"start": map[string]any{"type": "string", "description": "New RFC 3339 slot start time."},
+						"id":      map[string]any{"type": "integer", "description": "Positive booking ID."},
+						"start":   map[string]any{"type": "string", "description": "New RFC 3339 slot start time."},
+						"meeting": map[string]any{"type": "string", "enum": config.Methods(), "description": "Optional new meeting method, one of the event type's meetings."},
+						"phone":   map[string]any{"type": "string", "description": "Customer phone, for meeting we_call."},
 					},
 					"required":             []string{"id", "start"},
 					"additionalProperties": false,
@@ -535,13 +547,19 @@ func (s *Server) toolDefs() []toolDef {
 			},
 			run: func(ctx context.Context, c ops.Caller, args json.RawMessage) (any, error) {
 				var in struct {
-					ID    int64  `json:"id"`
-					Start string `json:"start"`
+					ID      int64   `json:"id"`
+					Start   string  `json:"start"`
+					Meeting *string `json:"meeting"`
+					Phone   string  `json:"phone"`
 				}
 				if err := decodeArgs(args, &in); err != nil {
 					return nil, err
 				}
-				b, err := s.ops.RescheduleBooking(ctx, c, in.ID, in.Start)
+				var choice *booking.MeetingChoice
+				if in.Meeting != nil {
+					choice = &booking.MeetingChoice{Method: *in.Meeting, Phone: in.Phone}
+				}
+				b, err := s.ops.RescheduleBookingMeeting(ctx, c, in.ID, in.Start, choice)
 				if err != nil {
 					return nil, err
 				}

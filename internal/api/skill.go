@@ -82,6 +82,7 @@ func (h *Handler) handleSkillMD(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprintf(&b, "## Safety Notes\n\n")
 	fmt.Fprintf(&b, "- Always check `list_slots` before `create_booking` or `reschedule_booking`; `start` must match an offered RFC 3339 slot start.\n")
 	fmt.Fprintf(&b, "- For visit types (`needs_address: true`), include `phone`, `street`, `city`, and `postal_code`.\n")
+	fmt.Fprintf(&b, "- If the event type lists several `meetings`, ask how the customer would like to meet and pass `meeting`; `we_call` also needs `phone`.\n")
 	fmt.Fprintf(&b, "- If the event type lists `questions`, ask them and pass `answers` keyed by question id (required ones must be answered; a choice must be one of its `options`; a checkbox is `yes` or `no`).\n")
 	fmt.Fprintf(&b, "- Pass a unique `idempotency_key` on `create_booking` so retries never double-book.\n")
 	fmt.Fprintf(&b, "- Visitor cancel/reschedule secrets are never exposed via API or MCP.\n")
