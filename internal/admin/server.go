@@ -170,6 +170,7 @@ func (h *Handler) loadTemplates() error {
 		"zoneLabel":  tz.Label,
 		// errorHref links an error message to the field it is about.
 		"errorHref": errorHref,
+		"fieldErr":  fieldErr,
 	}
 
 	authPages := []string{"setup.html", "signin.html", "error.html"}
@@ -184,7 +185,7 @@ func (h *Handler) loadTemplates() error {
 		"dashboard.html", "password.html", "types.html", "type_form.html",
 		"availability.html", "crews.html", "new_booking.html", "business.html", "brand.html", "calendars.html", "mail.html",
 		"bookings.html", "booking_detail.html", "day.html", "tokens.html", "webhooks.html", "hub.html",
-		"outbound_resume.html",
+		"outbound_resume.html", "delivery.html",
 	}
 	// Partials a page uses besides layout.html.
 	extras := map[string][]string{"day.html": {"templates/day_close.html"}}
@@ -221,6 +222,9 @@ func (h *Handler) registerRoutes() {
 	h.addRoute("GET", "/admin/event-types/{slug}", false, h.handleTypeEditGet)
 	h.addRoute("POST", "/admin/event-types/{slug}", false, h.handleTypeEditPost)
 	h.addRoute("POST", "/admin/event-types/{slug}/toggle", false, h.handleTypeTogglePost)
+	h.addRoute("POST", "/admin/event-types/{slug}/archive", false, h.handleTypeArchivePost)
+	h.addRoute("POST", "/admin/event-types/{slug}/restore", false, h.handleTypeRestorePost)
+	h.addRoute("POST", "/admin/event-types/{slug}/delete", false, h.handleTypeDeletePost)
 	h.addRoute("GET", "/admin/business", false, h.handleBusinessGet)
 	h.addRoute("POST", "/admin/business", false, h.handleBusinessPost)
 	h.addRoute("GET", "/admin/crews", false, h.handleCrewsGet)
@@ -244,6 +248,9 @@ func (h *Handler) registerRoutes() {
 	h.addRoute("GET", "/admin/mail", false, h.handleMailGet)
 	h.addRoute("POST", "/admin/mail", false, h.handleMailPost)
 	h.addRoute("POST", "/admin/mail/test", false, h.handleMailTestPost)
+	h.addRoute("GET", "/admin/delivery", false, h.handleDeliveryGet)
+	h.addRoute("POST", "/admin/delivery/retry", false, h.handleDeliveryRetryPost)
+	h.addRoute("POST", "/admin/delivery/retry-all", false, h.handleDeliveryRetryAllPost)
 	h.addRoute("GET", "/admin/availability", false, h.handleAvailability)
 	h.addRoute("POST", "/admin/availability", false, h.handleAvailability)
 	h.addRoute("GET", "/admin/bookings/new", false, h.handleNewBooking)
@@ -429,6 +436,8 @@ type shellData struct {
 	CSRFToken      string
 	Flash          string
 	Error          string
+	FieldErrors    map[string]string
+	ErrorItems     []errorItem
 	OutboundPaused bool
 	OutboundReason string
 	OutboundHeld   string // what the pause holds back, with counts

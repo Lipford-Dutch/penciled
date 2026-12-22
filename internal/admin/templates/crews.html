@@ -74,8 +74,8 @@
         </div>
       </div>
       {{if $.Sources}}
-      <div class="field">
-        <label>Calendars read for this crew</label>
+      <fieldset class="field">
+        <legend>Calendars read for this crew</legend>
         <p class="hint">Calendars bound to a crew only block that crew. Unbound calendars apply to every crew.</p>
         <div class="field-row">
           {{$cals := .Calendars}}
@@ -86,16 +86,19 @@
           </label>
           {{end}}
         </div>
-      </div>
+      </fieldset>
       {{end}}
       <details>
         <summary>Custom weekly hours (optional — leave all blank to use service hours)</summary>
         <div class="hours-grid">
           {{$slug := .Slug}}
           {{range .Hours}}
-          <div class="hours-row">
-            <label class="hours-row__day" for="hours_{{$slug}}_{{.Key}}">{{.Label}}</label>
-            <input class="input" id="hours_{{$slug}}_{{.Key}}" name="hours_{{.Key}}" type="text" value="{{.Value}}" placeholder="Use service hours">
+          {{$eid := printf "hours_%s_%s" $slug .Key}}
+          {{$err := fieldErr $.FieldErrors $eid}}
+          <div class="hours-row{{if $err}} hours-row--error{{end}}">
+            <label class="hours-row__day" for="{{$eid}}">{{.Label}}</label>
+            <input class="input" id="{{$eid}}" name="hours_{{.Key}}" type="text" value="{{.Value}}" placeholder="Use service hours"{{if $err}} aria-invalid="true" aria-describedby="err-{{$eid}}"{{end}}>
+            {{if $err}}<p class="hint field__error hours-row__err" id="err-{{$eid}}">{{$err}}</p>{{end}}
           </div>
           {{end}}
         </div>
@@ -118,38 +121,42 @@
     <div class="field-grid">
       <div class="field">
         <label for="new_crew_name">Crew name</label>
-        <input class="input" id="new_crew_name" name="name" type="text" maxlength="80" placeholder="Truck 1" required>
+        <input class="input" id="new_crew_name" name="name" type="text" maxlength="80" value="{{.NewName}}" placeholder="Truck 1" required>
       </div>
       <div class="field">
         <label for="new_crew_slug">Slug (optional)</label>
-        <input class="input" id="new_crew_slug" name="slug" type="text" maxlength="64" placeholder="truck-1">
+        <input class="input" id="new_crew_slug" name="slug" type="text" maxlength="64" value="{{.NewSlug}}" placeholder="truck-1">
         <p class="hint">Lowercase letters, numbers, and dashes. Derived from the name if blank.</p>
       </div>
     </div>
     <label class="checkbox-row">
-      <input type="checkbox" name="active" value="1" checked>
+      <input type="checkbox" name="active" value="1"{{if .NewActive}} checked{{end}}>
       <span>Active (takes new appointments)</span>
     </label>
     {{if .Sources}}
-    <div class="field">
-      <label>Calendars read for this crew (optional)</label>
+    <fieldset class="field">
+      <legend>Calendars read for this crew (optional)</legend>
       <div class="field-row">
+        {{$newCals := .NewCalendars}}
         {{range .Sources}}
         <label class="checkbox-row">
-          <input type="checkbox" name="calendars" value="{{.}}">
+          <input type="checkbox" name="calendars" value="{{.}}"{{if crewHasCal $newCals .}} checked{{end}}>
           <span class="mono">{{.}}</span>
         </label>
         {{end}}
       </div>
-    </div>
+    </fieldset>
     {{end}}
     <details>
       <summary>Custom weekly hours (optional — leave all blank to use service hours)</summary>
       <div class="hours-grid">
         {{range .NewHours}}
-        <div class="hours-row">
-          <label class="hours-row__day" for="new_hours_{{.Key}}">{{.Label}}</label>
-          <input class="input" id="new_hours_{{.Key}}" name="hours_{{.Key}}" type="text" value="{{.Value}}" placeholder="Use service hours">
+        {{$eid := printf "new_hours_%s" .Key}}
+        {{$err := fieldErr $.FieldErrors $eid}}
+        <div class="hours-row{{if $err}} hours-row--error{{end}}">
+          <label class="hours-row__day" for="{{$eid}}">{{.Label}}</label>
+          <input class="input" id="{{$eid}}" name="hours_{{.Key}}" type="text" value="{{.Value}}" placeholder="Use service hours"{{if $err}} aria-invalid="true" aria-describedby="err-{{$eid}}"{{end}}>
+          {{if $err}}<p class="hint field__error hours-row__err" id="err-{{$eid}}">{{$err}}</p>{{end}}
         </div>
         {{end}}
       </div>

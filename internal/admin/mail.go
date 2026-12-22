@@ -58,10 +58,8 @@ func (h *Handler) handleMailPost(w http.ResponseWriter, r *http.Request) {
 	} else {
 		d := parseMailForm(r, h.newShell(r, "Email", "connect/mail"), cfg)
 		port, err := strconv.Atoi(d.Port)
-		if err != nil {
-			d.Error = "mail.port: must be a number between 1 and 65535"
-			h.render(w, http.StatusBadRequest, "mail.html", d)
-			return
+		if err != nil || port < 1 || port > 65535 {
+			addFieldError(&d.shellData, "port", "Port", "must be a number between 1 and 65535")
 		}
 		m := &config.Mail{
 			Host:     d.Host,
@@ -72,20 +70,20 @@ func (h *Handler) handleMailPost(w http.ResponseWriter, r *http.Request) {
 		if fromAddr, err := netmail.ParseAddress(d.From); err == nil {
 			m.From = *fromAddr
 		} else {
-			d.Error = `mail.from: must be a valid email address, like "Shop <bookings@example.com>"`
-			h.render(w, http.StatusBadRequest, "mail.html", d)
-			return
+			addFieldError(&d.shellData, "from", "From address", `must be a valid email address, like "Shop <bookings@example.com>"`)
 		}
 		if d.OwnerTo != "" {
 			if ownerAddr, err := netmail.ParseAddress(d.OwnerTo); err == nil {
 				m.OwnerTo = *ownerAddr
 			} else {
-				d.Error = `mail.owner_to: must be a valid email address`
-				h.render(w, http.StatusBadRequest, "mail.html", d)
-				return
+				addFieldError(&d.shellData, "owner_to", "Owner notification address", "must be a valid email address")
 			}
 		} else {
 			m.OwnerTo = m.From
+		}
+		if len(d.ErrorItems) > 0 {
+			h.render(w, http.StatusBadRequest, "mail.html", d)
+			return
 		}
 
 		// Write-only password: empty on save keeps what is already configured.
@@ -104,7 +102,7 @@ func (h *Handler) handleMailPost(w http.ResponseWriter, r *http.Request) {
 
 	if err := config.ValidateConfig(h.svc.DataDir, &next); err != nil {
 		d := parseMailForm(r, h.newShell(r, "Email", "connect/mail"), cfg)
-		d.Error = err.Error()
+		h.setConfigError(&d.shellData, err)
 		h.render(w, http.StatusBadRequest, "mail.html", d)
 		return
 	}
@@ -148,7 +146,7 @@ func (h *Handler) handleMailPost(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		d := parseMailForm(r, h.newShell(r, "Email", "connect/mail"), cfg)
-		d.Error = err.Error()
+		h.setConfigError(&d.shellData, err)
 		h.render(w, http.StatusBadRequest, "mail.html", d)
 		return
 	}
@@ -183,7 +181,7 @@ func (h *Handler) handleMailTestPost(w http.ResponseWriter, r *http.Request) {
 	if rawTo != "" {
 		parsed, err := netmail.ParseAddress(rawTo)
 		if err != nil {
-			d.Error = "Test recipient: enter a valid email address."
+			addFieldError(&d.shellData, "test_to", "Recipient address", "enter a valid email address")
 			h.render(w, http.StatusBadRequest, "mail.html", d)
 			return
 		}

@@ -41,11 +41,19 @@ func (h *Handler) handleConnectGet(w http.ResponseWriter, r *http.Request) {
 			mailStatus = "Sending from " + cfg.Mail.From.Address
 		}
 	}
+	deliveryStatus := "All caught up"
+	if h.svc != nil && h.svc.Store != nil {
+		if failed, err := h.svc.Store.FailedDeliveryCount(r.Context()); err == nil && failed > 0 {
+			deliveryStatus = plural(failed, "failed item", "failed items")
+		}
+	}
 	d.Links = []hubLink{
 		{Title: "Calendars", Href: "/admin/calendars", Status: cals,
 			Text: "Google Calendar, Apple iCloud and other CalDAV calendars, and calendar feeds."},
 		{Title: "Email", Href: "/admin/mail", Status: mailStatus,
 			Text: "Your own mailbox, for confirmations and reminders to customers and notices to you."},
+		{Title: "Email and calendar delivery", Href: "/admin/delivery", Status: deliveryStatus,
+			Text: "Failed and held emails, calendar writes and webhooks, with retry."},
 	}
 	h.render(w, http.StatusOK, "hub.html", d)
 }

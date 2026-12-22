@@ -16,19 +16,23 @@
   <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
   <section class="admin-card">
     <h2>Add an endpoint</h2>
-    <div class="field">
+    <div class="field{{if fieldErr .FieldErrors "hook-name"}} field--error{{end}}">
       <label for="hook-name">Name</label>
-      <input class="input" id="hook-name" name="name" maxlength="100" required>
+      <input class="input" id="hook-name" name="name" maxlength="100" value="{{.Name}}" required{{if fieldErr .FieldErrors "hook-name"}} aria-invalid="true" aria-describedby="err-hook-name"{{end}}>
+      {{with fieldErr .FieldErrors "hook-name"}}<p class="hint field__error" id="err-hook-name">{{.}}</p>{{end}}
     </div>
-    <div class="field">
+    <div class="field{{if fieldErr .FieldErrors "hook-url"}} field--error{{end}}">
       <label for="hook-url">Endpoint URL</label>
-      <input class="input" id="hook-url" type="url" name="url" placeholder="https://example.com/events" maxlength="2048" required>
+      <input class="input" id="hook-url" type="url" name="url" placeholder="https://example.com/events" maxlength="2048" value="{{.URL}}" required{{if fieldErr .FieldErrors "hook-url"}} aria-invalid="true" aria-describedby="err-hook-url"{{end}}>
+      {{with fieldErr .FieldErrors "hook-url"}}<p class="hint field__error" id="err-hook-url">{{.}}</p>{{end}}
     </div>
-    <fieldset class="field">
+    <fieldset class="field{{if fieldErr .FieldErrors "hook-events"}} field--error{{end}}" id="hook-events">
       <legend>Events</legend>
+      {{$sel := .SelectedEvents}}
       {{range .Events}}
-      <label class="checkbox-row"><input type="checkbox" name="event" value="{{.}}"> <span>{{.}}</span></label>
+      <label class="checkbox-row"><input type="checkbox" name="event" value="{{.}}"{{if crewHasCal $sel .}} checked{{end}}> <span>{{.}}</span></label>
       {{end}}
+      {{with fieldErr .FieldErrors "hook-events"}}<p class="hint field__error" id="err-hook-events">{{.}}</p>{{end}}
     </fieldset>
     <div class="actions"><button class="button button--primary">Create webhook</button></div>
   </section>

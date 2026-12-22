@@ -10,8 +10,9 @@ import (
 	"github.com/Lipford-Dutch/penciled/internal/tz"
 )
 
-// serviceAreaFromForm builds [service_area] from the form, or says what is wrong.
-func serviceAreaFromForm(d businessFormData) (config.ServiceArea, string) {
+// serviceAreaFromForm builds [service_area] from the form, recording field
+// errors on d when a travel row has a non-numeric minute value.
+func serviceAreaFromForm(d *businessFormData) config.ServiceArea {
 	area := config.ServiceArea{
 		PostalCodes:    splitCodes(d.PostalCodes),
 		OutsideMessage: d.OutsideMessage,
@@ -28,11 +29,12 @@ func serviceAreaFromForm(d businessFormData) (config.ServiceArea, string) {
 		}
 		mins, err := strconv.Atoi(tr.Minutes)
 		if err != nil {
-			return area, fmt.Sprintf("service_area.travel[%d].minutes: must be a whole number of minutes", i)
+			addFieldError(&d.shellData, fmt.Sprintf("travel_minutes_%d", i), fmt.Sprintf("Travel row %d minutes", i+1), "must be a whole number of minutes")
+			continue
 		}
 		area.Travel = append(area.Travel, config.TravelEntry{From: tr.From, To: tr.To, Minutes: mins})
 	}
-	return area, ""
+	return area
 }
 
 func configToBusinessForm(sh shellData, cfg *config.Config, hash string) businessFormData {

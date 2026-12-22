@@ -16,19 +16,30 @@ type conflictRow struct {
 }
 
 // anywayTimes reads the owner's start (and, for a window, end) on d.Date in
-// loc. An exact type's end is left zero: the service adds its length.
+// loc. Accepts both 12-hour and 24-hour clock input. An exact type's end is
+// left zero: the service adds its length.
 func anywayTimes(d *newBookingData, loc *time.Location) (start, end time.Time, problem string) {
-	parse := func(clock string) (time.Time, error) {
-		return time.ParseInLocation("2006-01-02 15:04", d.Date+" "+clock, loc)
-	}
-	start, err := parse(d.StartTime)
+	day, err := time.ParseInLocation(time.DateOnly, d.Date, loc)
 	if err != nil {
+		return start, start, "Choose a valid date."
+	}
+	parse := func(clock string, allow24 bool) (time.Time, bool) {
+		tod, msg := config.ParseFlexibleTimeOfDay(clock, allow24)
+		if msg != "" {
+			return time.Time{}, false
+		}
+		h, m := int(tod)/60, int(tod)%60
+		return time.Date(day.Year(), day.Month(), day.Day(), h, m, 0, 0, loc), true
+	}
+	var ok bool
+	start, ok = parse(d.StartTime, false)
+	if !ok {
 		return start, start, "Enter a start time."
 	}
 	if !d.IsWindow {
 		return start, time.Time{}, ""
 	}
-	if end, err = parse(d.EndTime); err != nil {
+	if end, ok = parse(d.EndTime, true); !ok {
 		return start, end, "Enter the time the arrival window ends."
 	}
 	if !end.After(start) {
@@ -69,7 +80,8 @@ func (h *Handler) newBookingAnyway(w http.ResponseWriter, r *http.Request, d *ne
 	if f("confirmed") != confirm {
 		conflicts, err := h.svc.Conflicts(r.Context(), d.Selected.Slug, start, end, d.CrewSlug)
 		if err != nil {
-			render(http.StatusBadRequest, err.Error())
+			h.logf("admin: conflicts %s: %v", d.Selected.Slug, err)
+			render(http.StatusBadRequest, plainBookingError(d.Selected, err))
 			return
 		}
 		if len(conflicts) > 0 {

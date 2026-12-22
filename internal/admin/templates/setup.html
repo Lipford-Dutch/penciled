@@ -8,13 +8,31 @@
     <h1>Set up your booking page</h1>
     <p class="hint">Tell penciled how you work, create an owner password and enter your business details. penciled creates your first service for you; you can change it afterwards.</p>
   </div>
-  {{if .Error}}
-  <div class="notice notice--danger" role="alert">{{iconSm "circle-alert"}}<span>{{.Error}}</span></div>
+  {{if or .Error .ErrorItems}}
+  <div class="notice notice--danger error-summary" id="error-summary" role="alert" tabindex="-1" autofocus>
+    {{iconSm "circle-alert"}}
+    <div>
+      {{if .ErrorItems}}
+      {{if eq (len .ErrorItems) 1}}
+        {{$it := index .ErrorItems 0}}
+        {{if $it.Href}}<a href="{{$it.Href}}">{{$it.Text}}</a>{{else}}<span>{{$it.Text}}</span>{{end}}
+      {{else}}
+        <ul>
+          {{range .ErrorItems}}
+          <li>{{if .Href}}<a href="{{.Href}}">{{.Text}}</a>{{else}}{{.Text}}{{end}}</li>
+          {{end}}
+        </ul>
+      {{end}}
+      {{else}}
+      <span>{{.Error}}</span>
+      {{end}}
+    </div>
+  </div>
   {{end}}
   <form class="setup-steps" method="post" action="/admin/setup">
     <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
 
-    <fieldset class="setup-step">
+    <fieldset class="setup-step" id="mode">
       <legend class="setup-step__head"><h2>1. How do you meet customers?</h2></legend>
       <label class="checkbox-row">
         <input type="radio" name="mode" value="meetings"{{if eq .Mode "meetings"}} checked{{end}} required>
@@ -28,6 +46,7 @@
         <input type="radio" name="mode" value="both"{{if eq .Mode "both"}} checked{{end}}>
         <span><strong>Both</strong>: start with an intro call and add visits when you need them.</span>
       </label>
+      {{with fieldErr .FieldErrors "mode"}}<p class="hint field__error" id="err-mode">{{.}}</p>{{end}}
     </fieldset>
 
     <div class="setup-step">
@@ -35,9 +54,10 @@
         <h2>2. Owner password</h2>
       </div>
       {{if .NeedCode}}
-      <div class="field">
+      <div class="field{{if fieldErr .FieldErrors "setup_code"}} field--error{{end}}">
         <label for="setup_code">Setup code</label>
-        <input class="input" id="setup_code" name="setup_code" type="text" autocomplete="off" autocapitalize="none" spellcheck="false"{{if .SetupCode}} value="{{.SetupCode}}"{{end}} required>
+        <input class="input" id="setup_code" name="setup_code" type="text" autocomplete="off" autocapitalize="none" spellcheck="false"{{if .SetupCode}} value="{{.SetupCode}}"{{end}} required{{if fieldErr .FieldErrors "setup_code"}} aria-invalid="true" aria-describedby="err-setup_code"{{end}}>
+        {{with fieldErr .FieldErrors "setup_code"}}<p class="hint field__error" id="err-setup_code">{{.}}</p>{{end}}
         {{if .SetupCode}}
         <p class="hint">The desktop app filled this in for you.</p>
         {{else}}
@@ -46,13 +66,15 @@
       </div>
       {{end}}
       <div class="field-grid">
-        <div class="field">
+        <div class="field{{if fieldErr .FieldErrors "password"}} field--error{{end}}">
           <label for="password">Password (at least 12 characters)</label>
-          <input class="input" id="password" name="password" type="password" minlength="12" autocomplete="new-password" required>
+          <input class="input" id="password" name="password" type="password" minlength="12" autocomplete="new-password" required{{if fieldErr .FieldErrors "password"}} aria-invalid="true" aria-describedby="err-password"{{end}}>
+          {{with fieldErr .FieldErrors "password"}}<p class="hint field__error" id="err-password">{{.}}</p>{{end}}
         </div>
-        <div class="field">
+        <div class="field{{if fieldErr .FieldErrors "password_confirm"}} field--error{{end}}">
           <label for="password_confirm">Confirm password</label>
-          <input class="input" id="password_confirm" name="password_confirm" type="password" minlength="12" autocomplete="new-password" required>
+          <input class="input" id="password_confirm" name="password_confirm" type="password" minlength="12" autocomplete="new-password" required{{if fieldErr .FieldErrors "password_confirm"}} aria-invalid="true" aria-describedby="err-password_confirm"{{end}}>
+          {{with fieldErr .FieldErrors "password_confirm"}}<p class="hint field__error" id="err-password_confirm">{{.}}</p>{{end}}
         </div>
       </div>
     </div>
@@ -62,13 +84,14 @@
         <h2>3. Business details</h2>
       </div>
       <div class="field-grid">
-        <div class="field">
+        <div class="field{{if fieldErr .FieldErrors "business_name"}} field--error{{end}}">
           <label for="business_name">Business name</label>
-          <input class="input" id="business_name" name="business_name" type="text" value="{{.BusinessName}}" required>
+          <input class="input" id="business_name" name="business_name" type="text" value="{{.BusinessName}}" required{{if fieldErr .FieldErrors "business_name"}} aria-invalid="true" aria-describedby="err-business_name"{{end}}>
+          {{with fieldErr .FieldErrors "business_name"}}<p class="hint field__error" id="err-business_name">{{.}}</p>{{end}}
         </div>
-        <div class="field">
+        <div class="field{{if fieldErr .FieldErrors "time_zone"}} field--error{{end}}">
           <label for="time_zone">Time zone</label>
-          <select class="input" id="time_zone" name="time_zone"{{if .GuessZone}} data-guess-zone{{end}}>
+          <select class="input" id="time_zone" name="time_zone"{{if .GuessZone}} data-guess-zone{{end}}{{if fieldErr .FieldErrors "time_zone"}} aria-invalid="true" aria-describedby="err-time_zone"{{end}}>
             {{range .Zones}}
             <optgroup label="{{.Label}}">
               {{range .Options}}
@@ -77,6 +100,7 @@
             </optgroup>
             {{end}}
           </select>
+          {{with fieldErr .FieldErrors "time_zone"}}<p class="hint field__error" id="err-time_zone">{{.}}</p>{{end}}
         </div>
       </div>
       <label class="checkbox-row">

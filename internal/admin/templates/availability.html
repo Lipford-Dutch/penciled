@@ -3,28 +3,62 @@
   <div>
     <h1>Days off and custom hours</h1>
     <p>Replace weekly hours for all services in {{.Zone}}. Existing appointments stay confirmed.</p>
-    <p class="hint">For custom hours, enter ranges like 09:00-12:00, 13:00-15:00. Closing a day clears its hours.</p>
+    <p class="hint">For custom hours, enter 12-hour or 24-hour ranges like {{if eq .TimeFormat "24h"}}<span class="mono">09:00-12:00, 13:00-15:00</span>{{else}}<span class="mono">9:00 AM - 12:00 PM, 1:00 PM - 3:00 PM</span> or <span class="mono">9am-3pm</span>{{end}}. Closing a day clears its hours.</p>
   </div>
 </div>
+
+{{if .ConfirmRemoveDate}}
+<section class="cancel-confirm" id="confirm">
+  <h2>Remove {{.ConfirmRemoveDate}}{{if .ConfirmRemoveLbl}} ({{.ConfirmRemoveLbl}}){{end}}?</h2>
+  <p>This removes the override so normal weekly hours apply on {{.ConfirmRemoveDate}}. Existing appointments stay confirmed.</p>
+  <div class="cancel-confirm__actions">
+    <form class="inline-form" method="post" action="/admin/availability">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <input type="hidden" name="file_hash" value="{{.FileHash}}">
+      <input type="hidden" name="original" value="{{.ConfirmRemoveDate}}">
+      <input type="hidden" name="action" value="remove">
+      <button class="button button--danger" type="submit">Remove date</button>
+    </form>
+    <a class="button" href="/admin/availability">Keep date</a>
+  </div>
+</section>
+{{end}}
+
 <div class="form-stack">
 {{range .Rows}}
+{{$hid := "avail_hours_new"}}
+{{if .Original}}{{$hid = printf "avail_hours_%s" .Original}}{{end}}
+{{$herr := fieldErr $.FieldErrors $hid}}
 <form class="admin-card form-stack" method="post" action="/admin/availability">
-  <h2>{{if .Date}}{{.Date}}{{else}}Add a date{{end}}</h2>
+  <h2>{{if .Original}}{{.Original}}{{else}}Add a date{{end}}</h2>
   <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
   <input type="hidden" name="file_hash" value="{{$.FileHash}}">
-  <input type="hidden" name="original" value="{{.Date}}">
+  <input type="hidden" name="original" value="{{.Original}}">
   <div class="field-grid">
-    <label class="field">Date<input class="input" type="date" name="date" required value="{{.Date}}"></label>
-    <label class="field">Label (optional)<input class="input" name="label" maxlength="80" value="{{.Label}}"></label>
-    <label class="field">Availability<select class="input" name="mode">
-      <option value="closed" {{if .Closed}}selected{{end}}>Closed</option>
-      <option value="custom" {{if not .Closed}}selected{{end}}>Custom hours</option>
-    </select></label>
-    <label class="field">Custom hours<input class="input" name="hours" placeholder="09:00-12:00" value="{{range $i,$h := .Hours}}{{if $i}}, {{end}}{{$h}}{{end}}"></label>
+    <div class="field">
+      <label for="avail_date_{{if .Original}}{{.Original}}{{else}}new{{end}}">Date</label>
+      <input class="input" id="avail_date_{{if .Original}}{{.Original}}{{else}}new{{end}}" type="date" name="date" required value="{{.Date}}">
+    </div>
+    <div class="field">
+      <label for="avail_label_{{if .Original}}{{.Original}}{{else}}new{{end}}">Label (optional)</label>
+      <input class="input" id="avail_label_{{if .Original}}{{.Original}}{{else}}new{{end}}" name="label" maxlength="80" value="{{.Label}}">
+    </div>
+    <div class="field">
+      <label for="avail_mode_{{if .Original}}{{.Original}}{{else}}new{{end}}">Availability</label>
+      <select class="input" id="avail_mode_{{if .Original}}{{.Original}}{{else}}new{{end}}" name="mode">
+        <option value="closed" {{if .Closed}}selected{{end}}>Closed</option>
+        <option value="custom" {{if not .Closed}}selected{{end}}>Custom hours</option>
+      </select>
+    </div>
+    <div class="field{{if $herr}} field--error{{end}}">
+      <label for="{{$hid}}">Custom hours</label>
+      <input class="input" id="{{$hid}}" name="hours" placeholder="{{if eq $.TimeFormat "24h"}}09:00-12:00{{else}}9:00 AM - 12:00 PM{{end}}" value="{{.Hours}}"{{if $herr}} aria-invalid="true" aria-describedby="err-{{$hid}}"{{end}}>
+      {{if $herr}}<p class="hint field__error" id="err-{{$hid}}">{{$herr}}</p>{{end}}
+    </div>
   </div>
   <div class="actions">
     <button class="button button--primary" type="submit">Save date</button>
-    {{if .Date}}<button class="button" name="action" value="remove" formnovalidate>Remove</button>{{end}}
+    {{if .Original}}<a class="button button--danger-outline" href="/admin/availability?remove={{.Original}}#confirm">Remove</a>{{end}}
   </div>
 </form>
 {{end}}

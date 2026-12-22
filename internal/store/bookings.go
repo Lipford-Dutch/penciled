@@ -394,3 +394,11 @@ func loadAnswers(ctx context.Context, q querier, list []Booking) error {
 	}
 	return nil
 }
+
+// BookingCountForType returns the total number of bookings (confirmed, past
+// and cancelled) recorded for eventType.
+func (s *Store) BookingCountForType(ctx context.Context, eventType string) (int, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM bookings WHERE event_type = ?`, eventType).Scan(&n)
+	return n, err
+}

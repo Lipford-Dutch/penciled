@@ -92,6 +92,10 @@ func (s *Server) loadEnabledType(w http.ResponseWriter, r *http.Request) (*confi
 		s.renderError(w, r, http.StatusInternalServerError, "", "Something went wrong", "Please try again in a moment.")
 		return nil, nil, false
 	}
+	if et.Archived {
+		s.renderError(w, r, http.StatusGone, cfg.Business.Name, "Service no longer available", "This service is no longer available for booking.")
+		return nil, nil, false
+	}
 	if !et.Enabled {
 		s.handleNotFound(w, r)
 		return nil, nil, false

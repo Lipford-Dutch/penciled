@@ -33,8 +33,13 @@ type blockedCrewBooking struct {
 type crewsPageData struct {
 	shellData
 	FileHash          string
+	TimeFormat        string
 	Crews             []crewFormRow
 	Sources           []string // configured busy calendar sources (e.g. "ics:truck-1", "caldav:truck-1", "google:primary")
+	NewName           string
+	NewSlug           string
+	NewActive         bool
+	NewCalendars      []string
 	NewHours          []dayHoursRow
 	ConfirmRemoveSlug string
 	ConfirmRemoveName string
@@ -98,10 +103,11 @@ func (h *Handler) handleCrewsPost(w http.ResponseWriter, r *http.Request) {
 		if slug == "" && name != "" {
 			slug = config.Slugify(name)
 		}
-		hours, hasHours, hErr := parseOptionalHoursForm(r)
+		hours, hasHours, hKey, hLabel, hErr := parseOptionalHoursForm(r)
 		if hErr != "" {
 			d := h.buildCrewsData(r, cfg, fh)
-			d.Error = hErr
+			preserveNewCrew(&d, r)
+			addFieldError(&d.shellData, "new_hours_"+hKey, hLabel+" hours", hErr)
 			h.render(w, http.StatusBadRequest, "crews.html", d)
 			return
 		}
@@ -124,10 +130,11 @@ func (h *Handler) handleCrewsPost(w http.ResponseWriter, r *http.Request) {
 			h.render(w, http.StatusNotFound, "crews.html", d)
 			return
 		}
-		hours, hasHours, hErr := parseOptionalHoursForm(r)
+		hours, hasHours, hKey, hLabel, hErr := parseOptionalHoursForm(r)
 		if hErr != "" {
 			d := h.buildCrewsData(r, cfg, fh)
-			d.Error = hErr
+			preserveCrewUpdate(&d, slug, r)
+			addFieldError(&d.shellData, "hours_"+slug+"_"+hKey, hLabel+" hours", hErr)
 			h.render(w, http.StatusBadRequest, "crews.html", d)
 			return
 		}
@@ -190,24 +197,61 @@ func (h *Handler) handleCrewsPost(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		d := h.buildCrewsData(r, cfg, fh)
-		d.Error = err.Error()
+		switch action {
+		case "add":
+			preserveNewCrew(&d, r)
+		case "update":
+			preserveCrewUpdate(&d, strings.TrimSpace(r.PostFormValue("slug")), r)
+		}
+		h.setConfigError(&d.shellData, err)
 		h.render(w, http.StatusBadRequest, "crews.html", d)
 		return
 	}
 	http.Redirect(w, r, "/admin/crews?saved="+action, http.StatusSeeOther)
 }
 
+func preserveNewCrew(d *crewsPageData, r *http.Request) {
+	d.NewName = strings.TrimSpace(r.PostFormValue("name"))
+	d.NewSlug = strings.TrimSpace(r.PostFormValue("slug"))
+	d.NewActive = r.PostFormValue("active") == "1"
+	d.NewCalendars = cleanCalendarSelections(r.PostForm["calendars"])
+	for i, wd := range adminWeekdays {
+		d.NewHours[i].Value = strings.TrimSpace(r.PostFormValue("hours_" + wd.key))
+	}
+}
+
+func preserveCrewUpdate(d *crewsPageData, slug string, r *http.Request) {
+	for i := range d.Crews {
+		if d.Crews[i].Slug != slug {
+			continue
+		}
+		d.Crews[i].Name = strings.TrimSpace(r.PostFormValue("name"))
+		d.Crews[i].Active = r.PostFormValue("active") == "1"
+		d.Crews[i].Calendars = cleanCalendarSelections(r.PostForm["calendars"])
+		for j, wd := range adminWeekdays {
+			d.Crews[i].Hours[j].Value = strings.TrimSpace(r.PostFormValue("hours_" + wd.key))
+		}
+		break
+	}
+}
+
 func (h *Handler) buildCrewsData(r *http.Request, cfg *config.Config, fh string) crewsPageData {
+	tf := cfg.Business.TimeFormat
+	if tf == "" {
+		tf = config.TimeFormat12h
+	}
 	d := crewsPageData{
-		shellData: h.newShell(r, "Crews", "settings/crews"),
-		FileHash:  fh,
-		Sources:   cfg.Calendar.Sources(),
-		NewHours:  emptyHoursRows(),
+		shellData:  h.newShell(r, "Crews", "settings/crews"),
+		FileHash:   fh,
+		TimeFormat: tf,
+		Sources:    cfg.Calendar.Sources(),
+		NewActive:  true,
+		NewHours:   emptyHoursRows(),
 	}
 	for _, cr := range cfg.Crews {
 		var rows []dayHoursRow
 		if cr.HasHours {
-			rows = hoursToRows(cr.Hours)
+			rows = hoursToRowsForFormat(cr.Hours, tf)
 		} else {
 			rows = emptyHoursRows()
 		}
@@ -239,9 +283,10 @@ func cleanCalendarSelections(raw []string) []string {
 	return out
 }
 
-// parseOptionalHoursForm parses Mon..Sun hours fields. If every day is blank,
-// hasHours is false (the crew falls back to shop/event-type hours).
-func parseOptionalHoursForm(r *http.Request) ([7][]config.TimeRange, bool, string) {
+// parseOptionalHoursForm parses Mon..Sun hours fields in 12-hour or 24-hour
+// format. If every day is blank, hasHours is false (the crew falls back to
+// shop/service hours).
+func parseOptionalHoursForm(r *http.Request) ([7][]config.TimeRange, bool, string, string, string) {
 	var out [7][]config.TimeRange
 	anySet := false
 	for _, d := range adminWeekdays {
@@ -250,30 +295,13 @@ func parseOptionalHoursForm(r *http.Request) ([7][]config.TimeRange, bool, strin
 			continue
 		}
 		anySet = true
-		for _, part := range strings.Split(val, ",") {
-			part = strings.TrimSpace(part)
-			if part == "" {
-				continue
-			}
-			a, b, ok := strings.Cut(part, "-")
-			if !ok {
-				return out, false, d.label + " hours: invalid range " + part + " (use HH:MM-HH:MM)"
-			}
-			st, msg1 := config.ParseTimeOfDay(strings.TrimSpace(a), false)
-			if msg1 != "" {
-				return out, false, d.label + " hours: " + msg1
-			}
-			en, msg2 := config.ParseTimeOfDay(strings.TrimSpace(b), true)
-			if msg2 != "" {
-				return out, false, d.label + " hours: " + msg2
-			}
-			if en <= st {
-				return out, false, d.label + " hours: end must be after start"
-			}
-			out[d.wd] = append(out[d.wd], config.TimeRange{Start: st, End: en})
+		ranges, msg := config.ParseTimeRanges(val)
+		if msg != "" {
+			return out, false, d.key, d.label, msg
 		}
+		out[d.wd] = ranges
 	}
-	return out, anySet, ""
+	return out, anySet, "", "", ""
 }
 
 // crewHasCal is a template helper for checking whether a crew has a calendar bound.

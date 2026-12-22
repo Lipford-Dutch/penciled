@@ -99,29 +99,31 @@ func (h *Handler) handleBusinessPost(w http.ResponseWriter, r *http.Request) {
 		nextCfg.Business.Email = d.BusinessEmail
 	}
 	limits := [3]int{nextCfg.Server.MaxBookingsPerIP, nextCfg.Server.MaxUpcomingPerEmail, nextCfg.Server.MaxReschedulesPerBooking}
-	for i, f := range []struct{ name, value string }{
-		{"max_bookings_per_ip", d.MaxPerIP},
-		{"max_upcoming_per_email", d.MaxPerEmail},
-		{"max_reschedules_per_booking", d.MaxReschedules},
+	for i, f := range []struct{ name, label, value string }{
+		{"max_bookings_per_ip", "Appointments per internet address, per hour", d.MaxPerIP},
+		{"max_upcoming_per_email", "Upcoming appointments per email address", d.MaxPerEmail},
+		{"max_reschedules_per_booking", "Times a customer can move one appointment", d.MaxReschedules},
 	} {
 		if _, sent := r.PostForm[f.name]; !sent {
 			continue
 		}
 		n, err := strconv.Atoi(f.value)
 		if err != nil || n < 0 {
-			d.Error = f.name + ": must be 0 (no limit) or a whole number"
-			h.render(w, http.StatusBadRequest, "business.html", d)
-			return
+			addFieldError(&d.shellData, f.name, f.label, "must be 0 (no limit) or a whole number")
+			continue
 		}
 		limits[i] = n
+	}
+	if len(d.ErrorItems) > 0 {
+		h.render(w, http.StatusBadRequest, "business.html", d)
+		return
 	}
 	nextCfg.Server.SetLimits(limits[0], limits[1], limits[2])
 
 	// In meetings mode the service area is not on the form: keep it as it is.
 	if _, sent := r.PostForm["postal_codes"]; sent {
-		area, msg := serviceAreaFromForm(d)
-		if msg != "" {
-			d.Error = msg
+		area := serviceAreaFromForm(&d)
+		if len(d.ErrorItems) > 0 {
 			h.render(w, http.StatusBadRequest, "business.html", d)
 			return
 		}
@@ -141,7 +143,7 @@ func (h *Handler) handleBusinessPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		d.Error = err.Error()
+		h.setConfigError(&d.shellData, err)
 		h.render(w, http.StatusBadRequest, "business.html", d)
 		return
 	}

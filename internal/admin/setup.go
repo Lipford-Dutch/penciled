@@ -23,6 +23,8 @@ type setupData struct {
 	NeedCode     bool
 	SetupCode    string // filled in for the desktop app only (see prefillSetupCode)
 	Error        string
+	FieldErrors  map[string]string
+	ErrorItems   []errorItem
 	BusinessName string
 	TimeZone     string
 	GuessZone    bool // let setup.js pick the browser's zone (first visit only)
@@ -87,6 +89,22 @@ func (h *Handler) handleSetupPost(w http.ResponseWriter, r *http.Request) {
 		d.Error = msg
 		h.render(w, status, "setup.html", d)
 	}
+	failField := func(status int, fieldID, label, msg string) {
+		var sh shellData
+		addFieldError(&sh, fieldID, label, msg)
+		d.Error = sh.Error
+		d.FieldErrors = sh.FieldErrors
+		d.ErrorItems = sh.ErrorItems
+		h.render(w, status, "setup.html", d)
+	}
+	failConfig := func(status int, err error) {
+		var sh shellData
+		h.setConfigError(&sh, err)
+		d.Error = sh.Error
+		d.FieldErrors = sh.FieldErrors
+		d.ErrorItems = sh.ErrorItems
+		h.render(w, status, "setup.html", d)
+	}
 
 	h.setupMu.Lock()
 	defer h.setupMu.Unlock()
@@ -113,7 +131,7 @@ func (h *Handler) handleSetupPost(w http.ResponseWriter, r *http.Request) {
 		gotSum := sha256.Sum256([]byte(strings.TrimSpace(r.FormValue("setup_code"))))
 		wantSum := sha256.Sum256([]byte(h.setupCode()))
 		if subtle.ConstantTimeCompare(gotSum[:], wantSum[:]) != 1 {
-			fail(http.StatusForbidden, "The setup code does not match. It is in the log penciled wrote when it started, on the line that mentions /admin/setup.")
+			failField(http.StatusForbidden, "setup_code", "Setup code", "does not match. It is in the log penciled wrote when it started, on the line that mentions /admin/setup.")
 			return
 		}
 	}
@@ -122,11 +140,11 @@ func (h *Handler) handleSetupPost(w http.ResponseWriter, r *http.Request) {
 	pw := r.FormValue("password")
 	pwConfirm := r.FormValue("password_confirm")
 	if err := ValidatePassword(pw); err != nil {
-		fail(http.StatusBadRequest, err.Error()+".")
+		failField(http.StatusBadRequest, "password", "Password", err.Error()+".")
 		return
 	}
 	if pw != pwConfirm {
-		fail(http.StatusBadRequest, "The two passwords do not match.")
+		failField(http.StatusBadRequest, "password_confirm", "Confirm password", "the two passwords do not match.")
 		return
 	}
 	mode := d.Mode
@@ -134,7 +152,7 @@ func (h *Handler) handleSetupPost(w http.ResponseWriter, r *http.Request) {
 		mode = config.ModeBoth
 	}
 	if mode != config.ModeMeetings && mode != config.ModeVisits && mode != config.ModeBoth {
-		fail(http.StatusBadRequest, "Choose how you meet customers.")
+		failField(http.StatusBadRequest, "mode", "", "Choose how you meet customers.")
 		return
 	}
 
@@ -160,14 +178,14 @@ func (h *Handler) handleSetupPost(w http.ResponseWriter, r *http.Request) {
 		cfg.Business.TimeFormat = config.TimeFormat12h
 	}
 	if err := config.ValidateConfig(h.svc.DataDir, cfg); err != nil {
-		fail(http.StatusBadRequest, err.Error())
+		failConfig(http.StatusBadRequest, err)
 		return
 	}
 	first := firstService(mode)
 	if _, err := os.Stat(filepath.Join(h.svc.DataDir, "types", first.Slug+".toml")); err == nil {
 		first = nil // the data folder already has it; keep the owner's copy
 	} else if err := config.ValidateEventType(cfg, first); err != nil {
-		fail(http.StatusBadRequest, err.Error())
+		failConfig(http.StatusBadRequest, err)
 		return
 	}
 
@@ -183,13 +201,13 @@ func (h *Handler) handleSetupPost(w http.ResponseWriter, r *http.Request) {
 	}
 	if _, err := config.SaveConfig(h.svc.DataDir, cfg, ""); err != nil {
 		_ = os.Remove(PasswordFilePath(h.svc.DataDir))
-		fail(http.StatusBadRequest, err.Error())
+		failConfig(http.StatusBadRequest, err)
 		return
 	}
 	if first != nil {
 		if _, err := config.SaveEventType(h.svc.DataDir, first, ""); err != nil {
 			_ = os.Remove(PasswordFilePath(h.svc.DataDir))
-			fail(http.StatusBadRequest, err.Error())
+			failConfig(http.StatusBadRequest, err)
 			return
 		}
 	}

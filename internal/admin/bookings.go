@@ -378,7 +378,7 @@ func (h *Handler) renderBookingDetail(w http.ResponseWriter, r *http.Request, id
 		}
 	}
 
-	if d.IsConfirmed && !d.IsPast && et != nil && et.Enabled {
+	if d.IsConfirmed && !d.IsPast && et != nil && et.Enabled && !et.Archived {
 		now := h.now()
 		to := now.Add(time.Duration(et.HowFarAhead+2) * 24 * time.Hour)
 		if open, err := h.svc.OpenForMove(r.Context(), b, now, to, now); err == nil {
@@ -416,7 +416,8 @@ func (h *Handler) handleBookingCancelPost(w http.ResponseWriter, r *http.Request
 			h.renderAuthError(w, http.StatusNotFound, "Appointment not found", "No appointment with that ID exists.")
 			return
 		}
-		h.renderBookingDetail(w, r, id, http.StatusInternalServerError, err.Error())
+		h.logf("admin: cancel booking %d: %v", id, err)
+		h.renderBookingDetail(w, r, id, http.StatusInternalServerError, plainBookingError(nil, err))
 		return
 	}
 	http.Redirect(w, r, fmt.Sprintf("/admin/bookings/%d?flash=cancelled", id), http.StatusSeeOther)
@@ -444,7 +445,8 @@ func (h *Handler) handleBookingReschedulePost(w http.ResponseWriter, r *http.Req
 		case errors.Is(err, store.ErrNoBooking):
 			h.renderAuthError(w, http.StatusNotFound, "Appointment not found", "No appointment with that ID exists.")
 		default:
-			h.renderBookingDetail(w, r, id, http.StatusBadRequest, err.Error())
+			h.logf("admin: reschedule booking %d: %v", id, err)
+			h.renderBookingDetail(w, r, id, http.StatusBadRequest, plainBookingError(nil, err))
 		}
 		return
 	}
@@ -471,7 +473,8 @@ func (h *Handler) handleBookingCrewPost(w http.ResponseWriter, r *http.Request) 
 			}
 			h.renderBookingDetail(w, r, id, http.StatusConflict, msg)
 		default:
-			h.renderBookingDetail(w, r, id, http.StatusBadRequest, err.Error())
+			h.logf("admin: reassign crew booking %d: %v", id, err)
+			h.renderBookingDetail(w, r, id, http.StatusBadRequest, plainBookingError(nil, err))
 		}
 		return
 	}

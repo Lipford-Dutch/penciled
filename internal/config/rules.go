@@ -37,7 +37,7 @@ func (et *EventType) SlotRules() slots.Rules {
 		MinimumNotice: et.MinimumNotice,
 		HowFarAhead:   et.HowFarAhead,
 		DailyCap:      et.DailyCap,
-		Enabled:       et.Enabled,
+		Enabled:       et.Enabled && !et.Archived,
 		Hours:         hours,
 		Windows:       windows,
 	}

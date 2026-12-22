@@ -90,7 +90,7 @@ func (h *Handler) handleNewBooking(w http.ResponseWriter, r *http.Request) {
 		d.Date = now.In(biz.Location).Format(time.DateOnly)
 	}
 	for _, et := range types {
-		if et.Enabled {
+		if et.Enabled && !et.Archived {
 			d.Types = append(d.Types, et)
 			if et.Slug == r.FormValue("type") {
 				d.Selected = et
@@ -158,7 +158,8 @@ func (h *Handler) handleNewBooking(w http.ResponseWriter, r *http.Request) {
 	}
 	open, err := h.svc.OpenForCrew(r.Context(), d.Selected.Slug, d.Postal, d.CrewSlug, day, day.AddDate(0, 0, 1), now)
 	if err != nil {
-		render(http.StatusBadRequest, err.Error())
+		h.logf("admin: open slots %s: %v", d.Selected.Slug, err)
+		render(http.StatusBadRequest, plainBookingError(d.Selected, err))
 		return
 	}
 	d.Searched = true
@@ -172,14 +173,7 @@ func (h *Handler) handleNewBooking(w http.ResponseWriter, r *http.Request) {
 
 // bookErrorText is what the owner is told when Book refuses.
 func bookErrorText(et *config.EventType, err error) string {
-	var ve *booking.ValidationError
-	switch {
-	case errors.Is(err, booking.ErrSlotTaken):
-		return "That time is no longer available. Choose another time."
-	case errors.As(err, &ve) && strings.HasPrefix(ve.Field, "answers."):
-		return questionLabel(et, strings.TrimPrefix(ve.Field, "answers.")) + ": " + ve.Msg
-	}
-	return err.Error()
+	return plainBookingError(et, err)
 }
 
 // questionLabel is the label of question id on et, or the id.

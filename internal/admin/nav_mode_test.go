@@ -120,7 +120,7 @@ func TestMeetingsModeHidesOnSiteFeatures(t *testing.T) {
 	}
 	// The type form keeps a visit type's address and travel settings it does not show.
 	typeForm := env.get("/admin/event-types/estimate-visit").Body.String()
-	for _, want := range []string{`type="hidden" name="needs_address" value="1"`, `type="hidden" name="travel_buffer" value="30m"`} {
+	for _, want := range []string{`type="hidden" name="needs_address" value="1"`, `type="hidden" name="travel_buffer" value="30"`, `type="hidden" name="travel_buffer_unit" value="m"`} {
 		if !strings.Contains(typeForm, want) {
 			t.Errorf("meetings-mode type form lacks %q", want)
 		}

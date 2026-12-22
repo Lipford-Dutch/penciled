@@ -59,7 +59,7 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 	}
 	items := make([]indexItem, 0, len(types))
 	for _, et := range types {
-		if !et.Enabled {
+		if !et.Enabled || et.Archived {
 			continue
 		}
 		items = append(items, indexItem{

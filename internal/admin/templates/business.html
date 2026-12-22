@@ -19,23 +19,25 @@
 
   <section class="admin-card">
     <h2>Business</h2>
-    <div class="field">
+    <div class="field{{if fieldErr .FieldErrors "mode"}} field--error{{end}}">
       <label for="mode">How you meet customers</label>
-      <select class="input" id="mode" name="mode">
+      <select class="input" id="mode" name="mode"{{if fieldErr .FieldErrors "mode"}} aria-invalid="true" aria-describedby="err-mode"{{end}}>
         <option value="meetings"{{if eq .Mode "meetings"}} selected{{end}}>I meet them (video, phone or my office)</option>
         <option value="visits"{{if eq .Mode "visits"}} selected{{end}}>I go to them</option>
         <option value="both"{{if or (eq .Mode "both") (eq .Mode "")}} selected{{end}}>Both</option>
       </select>
+      {{with fieldErr .FieldErrors "mode"}}<p class="hint field__error" id="err-mode">{{.}}</p>{{end}}
       <p class="hint">With "I meet them", the service area, travel, crews and visit options are hidden here. Nothing already set up is removed.</p>
     </div>
     <div class="field-grid">
-      <div class="field">
+      <div class="field{{if fieldErr .FieldErrors "business_name"}} field--error{{end}}">
         <label for="business_name">Business name</label>
-        <input class="input" id="business_name" name="business_name" type="text" value="{{.BusinessName}}" required>
+        <input class="input" id="business_name" name="business_name" type="text" value="{{.BusinessName}}" required{{if fieldErr .FieldErrors "business_name"}} aria-invalid="true" aria-describedby="err-business_name"{{end}}>
+        {{with fieldErr .FieldErrors "business_name"}}<p class="hint field__error" id="err-business_name">{{.}}</p>{{end}}
       </div>
-      <div class="field">
+      <div class="field{{if fieldErr .FieldErrors "time_zone"}} field--error{{end}}">
         <label for="time_zone">Default time zone</label>
-        <select class="input" id="time_zone" name="time_zone">
+        <select class="input" id="time_zone" name="time_zone"{{if fieldErr .FieldErrors "time_zone"}} aria-invalid="true" aria-describedby="err-time_zone"{{end}}>
           {{range .ZonesList}}
           <optgroup label="{{.Label}}">
             {{range .Options}}
@@ -44,36 +46,42 @@
           </optgroup>
           {{end}}
         </select>
+        {{with fieldErr .FieldErrors "time_zone"}}<p class="hint field__error" id="err-time_zone">{{.}}</p>{{end}}
       </div>
-      <div class="field">
+      <div class="field{{if fieldErr .FieldErrors "time_format"}} field--error{{end}}">
         <label for="time_format">Clock format</label>
-        <select class="input" id="time_format" name="time_format">
+        <select class="input" id="time_format" name="time_format"{{if fieldErr .FieldErrors "time_format"}} aria-invalid="true" aria-describedby="err-time_format"{{end}}>
           <option value="12h"{{if eq .TimeFormat "12h"}} selected{{end}}>12-hour (1:30 PM)</option>
           <option value="24h"{{if eq .TimeFormat "24h"}} selected{{end}}>24-hour (13:30)</option>
         </select>
+        {{with fieldErr .FieldErrors "time_format"}}<p class="hint field__error" id="err-time_format">{{.}}</p>{{end}}
       </div>
-      <div class="field">
+      <div class="field{{if fieldErr .FieldErrors "holidays"}} field--error{{end}}">
         <label for="holidays">National holidays</label>
-        <select class="input" id="holidays" name="holidays">
+        <select class="input" id="holidays" name="holidays"{{if fieldErr .FieldErrors "holidays"}} aria-invalid="true" aria-describedby="err-holidays"{{end}}>
           <option value=""{{if eq .Holidays ""}} selected{{end}}>None</option>
           <option value="us"{{if eq .Holidays "us"}} selected{{end}}>United States federal holidays</option>
         </select>
+        {{with fieldErr .FieldErrors "holidays"}}<p class="hint field__error" id="err-holidays">{{.}}</p>{{end}}
       </div>
     </div>
     <div class="field-grid">
-      <div class="field">
+      <div class="field{{if fieldErr .FieldErrors "business_phone"}} field--error{{end}}">
         <label for="business_phone">Business phone (optional)</label>
-        <input class="input" id="business_phone" name="business_phone" type="tel" value="{{.BusinessPhone}}" maxlength="40" autocomplete="tel">
+        <input class="input" id="business_phone" name="business_phone" type="tel" value="{{.BusinessPhone}}" maxlength="40" autocomplete="tel"{{if fieldErr .FieldErrors "business_phone"}} aria-invalid="true" aria-describedby="err-business_phone"{{end}}>
+        {{with fieldErr .FieldErrors "business_phone"}}<p class="hint field__error" id="err-business_phone">{{.}}</p>{{end}}
       </div>
-      <div class="field">
+      <div class="field{{if fieldErr .FieldErrors "business_email"}} field--error{{end}}">
         <label for="business_email">Business email (optional)</label>
-        <input class="input" id="business_email" name="business_email" type="email" value="{{.BusinessEmail}}" maxlength="254" autocomplete="email">
+        <input class="input" id="business_email" name="business_email" type="email" value="{{.BusinessEmail}}" maxlength="254" autocomplete="email"{{if fieldErr .FieldErrors "business_email"}} aria-invalid="true" aria-describedby="err-business_email"{{end}}>
+        {{with fieldErr .FieldErrors "business_email"}}<p class="hint field__error" id="err-business_email">{{.}}</p>{{end}}
       </div>
     </div>
     <p class="hint">Shown to customers when online booking is paused or a page cannot be shown, so they can still reach you.</p>
-    <div class="field">
+    <div class="field{{if fieldErr .FieldErrors "base_url"}} field--error{{end}}">
       <label for="base_url">Public booking address</label>
-      <input class="input" id="base_url" name="base_url" type="url" value="{{.BaseURL}}" placeholder="https://book.example.com">
+      <input class="input" id="base_url" name="base_url" type="url" value="{{.BaseURL}}" placeholder="https://book.example.com"{{if fieldErr .FieldErrors "base_url"}} aria-invalid="true" aria-describedby="err-base_url"{{end}}>
+      {{with fieldErr .FieldErrors "base_url"}}<p class="hint field__error" id="err-base_url">{{.}}</p>{{end}}
       <p class="hint">The address customers use to reach penciled (scheme, host, and optional port, with no path or trailing slash, like https://book.example.com). Used in emails and Google Calendar sign-in.</p>
     </div>
   </section>
@@ -82,17 +90,20 @@
     <h2>Appointment limits</h2>
     <p class="hint">These keep one person, or a bot, from filling your calendar. Use 0 for no limit.</p>
     <div class="field-grid">
-      <div class="field">
+      <div class="field{{if fieldErr .FieldErrors "max_bookings_per_ip"}} field--error{{end}}">
         <label for="max_bookings_per_ip">Appointments per internet address, per hour</label>
-        <input class="input" id="max_bookings_per_ip" name="max_bookings_per_ip" type="number" min="0" value="{{.MaxPerIP}}" required>
+        <input class="input" id="max_bookings_per_ip" name="max_bookings_per_ip" type="number" min="0" value="{{.MaxPerIP}}" required{{if fieldErr .FieldErrors "max_bookings_per_ip"}} aria-invalid="true" aria-describedby="err-max_bookings_per_ip"{{end}}>
+        {{with fieldErr .FieldErrors "max_bookings_per_ip"}}<p class="hint field__error" id="err-max_bookings_per_ip">{{.}}</p>{{end}}
       </div>
-      <div class="field">
+      <div class="field{{if fieldErr .FieldErrors "max_upcoming_per_email"}} field--error{{end}}">
         <label for="max_upcoming_per_email">Upcoming appointments per email address</label>
-        <input class="input" id="max_upcoming_per_email" name="max_upcoming_per_email" type="number" min="0" value="{{.MaxPerEmail}}" required>
+        <input class="input" id="max_upcoming_per_email" name="max_upcoming_per_email" type="number" min="0" value="{{.MaxPerEmail}}" required{{if fieldErr .FieldErrors "max_upcoming_per_email"}} aria-invalid="true" aria-describedby="err-max_upcoming_per_email"{{end}}>
+        {{with fieldErr .FieldErrors "max_upcoming_per_email"}}<p class="hint field__error" id="err-max_upcoming_per_email">{{.}}</p>{{end}}
       </div>
-      <div class="field">
+      <div class="field{{if fieldErr .FieldErrors "max_reschedules_per_booking"}} field--error{{end}}">
         <label for="max_reschedules_per_booking">Times a customer can move one appointment</label>
-        <input class="input" id="max_reschedules_per_booking" name="max_reschedules_per_booking" type="number" min="0" value="{{.MaxReschedules}}" required>
+        <input class="input" id="max_reschedules_per_booking" name="max_reschedules_per_booking" type="number" min="0" value="{{.MaxReschedules}}" required{{if fieldErr .FieldErrors "max_reschedules_per_booking"}} aria-invalid="true" aria-describedby="err-max_reschedules_per_booking"{{end}}>
+        {{with fieldErr .FieldErrors "max_reschedules_per_booking"}}<p class="hint field__error" id="err-max_reschedules_per_booking">{{.}}</p>{{end}}
       </div>
     </div>
   </section>
@@ -100,14 +111,16 @@
   {{if .ShowVisits}}
   <section class="admin-card">
     <h2>Service area</h2>
-    <div class="field">
+    <div class="field{{if fieldErr .FieldErrors "postal_codes"}} field--error{{end}}">
       <label for="postal_codes">Served postal codes or prefixes</label>
-      <input class="input" id="postal_codes" name="postal_codes" type="text" value="{{.PostalCodes}}" placeholder="e.g. 321, 32204 (leave blank for no limit)">
+      <input class="input" id="postal_codes" name="postal_codes" type="text" value="{{.PostalCodes}}" placeholder="e.g. 321, 32204 (leave blank for no limit)"{{if fieldErr .FieldErrors "postal_codes"}} aria-invalid="true" aria-describedby="err-postal_codes"{{end}}>
+      {{with fieldErr .FieldErrors "postal_codes"}}<p class="hint field__error" id="err-postal_codes">{{.}}</p>{{end}}
       <p class="hint">Comma-separated whole codes or prefixes (321 covers every code starting with 321). Leave blank to accept any postal code.</p>
     </div>
-    <div class="field">
+    <div class="field{{if fieldErr .FieldErrors "outside_message"}} field--error{{end}}">
       <label for="outside_message">Outside-area message</label>
-      <input class="input" id="outside_message" name="outside_message" type="text" value="{{.OutsideMessage}}" maxlength="500">
+      <input class="input" id="outside_message" name="outside_message" type="text" value="{{.OutsideMessage}}" maxlength="500"{{if fieldErr .FieldErrors "outside_message"}} aria-invalid="true" aria-describedby="err-outside_message"{{end}}>
+      {{with fieldErr .FieldErrors "outside_message"}}<p class="hint field__error" id="err-outside_message">{{.}}</p>{{end}}
       <p class="hint">Shown calmly to customers outside your service area. Include a phone number if you want them to call.</p>
     </div>
   </section>
@@ -122,15 +135,19 @@
     </div>
     <div class="zone-list">
       {{range $i, $z := .ServiceZones}}
+      {{$nid := printf "zone_name_%d" $i}}
+      {{$cid := printf "zone_codes_%d" $i}}
       <div class="window-row" role="group" aria-label="Zone {{inc $i}}">
-        <div class="field">
-          <label for="zone_name_{{$i}}">Zone name</label>
-          <input class="input" id="zone_name_{{$i}}" name="zone_name" type="text" value="{{.Name}}" placeholder="north">
+        <div class="field{{if fieldErr $.FieldErrors $nid}} field--error{{end}}">
+          <label for="{{$nid}}">Zone name</label>
+          <input class="input" id="{{$nid}}" name="zone_name" type="text" value="{{.Name}}" placeholder="north"{{if fieldErr $.FieldErrors $nid}} aria-invalid="true" aria-describedby="err-{{$nid}}"{{end}}>
+          {{with fieldErr $.FieldErrors $nid}}<p class="hint field__error" id="err-{{$nid}}">{{.}}</p>{{end}}
           <p class="hint">Lowercase letters, numbers and dashes.</p>
         </div>
-        <div class="field">
-          <label for="zone_codes_{{$i}}">Postal codes or prefixes</label>
-          <input class="input" id="zone_codes_{{$i}}" name="zone_codes" type="text" value="{{.Codes}}" placeholder="3210, 32101">
+        <div class="field{{if fieldErr $.FieldErrors $cid}} field--error{{end}}">
+          <label for="{{$cid}}">Postal codes or prefixes</label>
+          <input class="input" id="{{$cid}}" name="zone_codes" type="text" value="{{.Codes}}" placeholder="3210, 32101"{{if fieldErr $.FieldErrors $cid}} aria-invalid="true" aria-describedby="err-{{$cid}}"{{end}}>
+          {{with fieldErr $.FieldErrors $cid}}<p class="hint field__error" id="err-{{$cid}}">{{.}}</p>{{end}}
           <p class="hint">Comma-separated codes in this zone.</p>
         </div>
       </div>
@@ -148,18 +165,24 @@
     </div>
     <div class="zone-list">
       {{range $i, $t := .TravelRows}}
+      {{$fid := printf "travel_from_%d" $i}}
+      {{$tid := printf "travel_to_%d" $i}}
+      {{$mid := printf "travel_minutes_%d" $i}}
       <div class="window-row" role="group" aria-label="Travel row {{inc $i}}">
-        <div class="field">
-          <label for="travel_from_{{$i}}">From zone</label>
-          <input class="input" id="travel_from_{{$i}}" name="travel_from" type="text" value="{{.From}}" placeholder="north">
+        <div class="field{{if fieldErr $.FieldErrors $fid}} field--error{{end}}">
+          <label for="{{$fid}}">From zone</label>
+          <input class="input" id="{{$fid}}" name="travel_from" type="text" value="{{.From}}" placeholder="north"{{if fieldErr $.FieldErrors $fid}} aria-invalid="true" aria-describedby="err-{{$fid}}"{{end}}>
+          {{with fieldErr $.FieldErrors $fid}}<p class="hint field__error" id="err-{{$fid}}">{{.}}</p>{{end}}
         </div>
-        <div class="field">
-          <label for="travel_to_{{$i}}">To zone</label>
-          <input class="input" id="travel_to_{{$i}}" name="travel_to" type="text" value="{{.To}}" placeholder="south">
+        <div class="field{{if fieldErr $.FieldErrors $tid}} field--error{{end}}">
+          <label for="{{$tid}}">To zone</label>
+          <input class="input" id="{{$tid}}" name="travel_to" type="text" value="{{.To}}" placeholder="south"{{if fieldErr $.FieldErrors $tid}} aria-invalid="true" aria-describedby="err-{{$tid}}"{{end}}>
+          {{with fieldErr $.FieldErrors $tid}}<p class="hint field__error" id="err-{{$tid}}">{{.}}</p>{{end}}
         </div>
-        <div class="field">
-          <label for="travel_minutes_{{$i}}">Minutes</label>
-          <input class="input" id="travel_minutes_{{$i}}" name="travel_minutes" type="number" min="0" max="1440" value="{{.Minutes}}" placeholder="45">
+        <div class="field{{if fieldErr $.FieldErrors $mid}} field--error{{end}}">
+          <label for="{{$mid}}">Minutes</label>
+          <input class="input" id="{{$mid}}" name="travel_minutes" type="number" min="0" max="1440" value="{{.Minutes}}" placeholder="45"{{if fieldErr $.FieldErrors $mid}} aria-invalid="true" aria-describedby="err-{{$mid}}"{{end}}>
+          {{with fieldErr $.FieldErrors $mid}}<p class="hint field__error" id="err-{{$mid}}">{{.}}</p>{{end}}
         </div>
       </div>
       {{end}}
