@@ -152,6 +152,11 @@ an id the type does not have, is `422 invalid_field` with `field` set to
 sent in webhooks. Reminder emails are queued and sent by the server; there is
 nothing to call.
 
+**Private notes.** The owner's private note on a booking comes back as
+`private_note` only to a token with the `admin` scope, and only when the
+booking has one. A `read` or `book` token, the MCP read tools of such a
+token, and webhooks never carry it.
+
 **Idempotency-Key.** Send any string (up to 255 characters) that is unique
 to the booking you mean to make. If the connection drops and you send the
 same request again with the same key from the same token, you get the first
@@ -251,7 +256,8 @@ Every POST contains a JSON object like this one.
   the customer calls) or `url` (the join link). The customer's phone for
   `we_call` and a visit's address are not sent.
 - `booking.updated` fires when the owner changes how an appointment happens
-  (its meeting method) without moving it.
+  (its meeting method) or edits the customer's details, without moving it.
+  The owner's private note is never sent.
 - `calendar.sync_failed` fires once per failed sync run. Its data is
   `{"status":"failed"}`. Source names, URLs, credentials and errors stay local.
 

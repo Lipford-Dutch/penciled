@@ -57,6 +57,17 @@ after booking only (confirmation page, emails, `.ics`, calendar events, admin
 with Call or Join) and as `meeting` in the API, MCP and webhooks. The owner
 changes it on the appointment page (`booking.updated`). Google Meet links
 made per booking are #68.
+Customers (#69): search on Appointments (`?q=`, also on the CSV export;
+`store.Search` matches phone numbers by digits), a customer's history at
+`/admin/customers?email=` with Book again (prefills `/admin/bookings/new`),
+**Edit customer details** (`booking.Service.UpdateDetails`: public-form
+validation, an outside-area postal code warns but saves, upcoming appointments
+rewrite the calendar event through `DetailsTxNotifier`, the optional customer
+email is a `reschedule` mail job marked `mail.NoteDetails`, `booking.updated`
+webhook). The owner's private note lives in `booking_private_notes`
+(`0021_customer_notes.sql`), never on `store.Booking`, so nothing that sends a
+booking can carry it; `ops` adds it as `private_note` for admin-scope callers
+only.
 
 ## Commands
 ```bash

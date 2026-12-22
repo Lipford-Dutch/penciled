@@ -31,6 +31,8 @@ type bookingRow struct {
 	Meeting   *meetingCell
 	Status    string
 	Cancelled bool
+
+	CustomerHref string // the customer's history
 }
 
 type crewFilterLink struct {
@@ -56,6 +58,10 @@ type bookingsListData struct {
 	PrevPage   int
 	NextPage   int
 	Total      int
+
+	Query    string       // the search, when there is one: every tab, newest first
+	PrevHref template.URL // pagination links that keep the tab, crew and search
+	NextHref template.URL
 }
 
 func (h *Handler) handleBookingsList(w http.ResponseWriter, r *http.Request) {
@@ -83,13 +89,19 @@ func (h *Handler) handleBookingsList(w http.ResponseWriter, r *http.Request) {
 	}
 
 	now := h.now()
-	all, err := h.svc.List(r.Context(), booking.Filter{IncludeCancelled: true, CrewSlug: crewFilter})
-	if err != nil {
+	query := searchQuery(r)
+	var all, filtered []booking.Booking
+	if query != "" {
+		found, err := h.svc.Store.Search(r.Context(), query)
+		if err != nil {
+			h.renderAuthError(w, http.StatusInternalServerError, "Could not search appointments", err.Error())
+			return
+		}
+		filtered = keepCrew(found, crewFilter)
+	} else if all, err = h.svc.List(r.Context(), booking.Filter{IncludeCancelled: true, CrewSlug: crewFilter}); err != nil {
 		h.renderAuthError(w, http.StatusInternalServerError, "Could not load appointments", err.Error())
 		return
 	}
-
-	var filtered []booking.Booking
 	for _, b := range all {
 		if tab == "past" {
 			if !b.End.After(now) {
@@ -101,7 +113,7 @@ func (h *Handler) handleBookingsList(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	if tab == "past" {
+	if tab == "past" && query == "" {
 		sort.Slice(filtered, func(i, j int) bool {
 			if !filtered[i].Start.Equal(filtered[j].Start) {
 				return filtered[i].Start.After(filtered[j].Start)
@@ -131,28 +143,7 @@ func (h *Handler) handleBookingsList(w http.ResponseWriter, r *http.Request) {
 	}
 	rows := make([]bookingRow, 0, endIdx-startIdx)
 	for _, b := range filtered[startIdx:endIdx] {
-		st, en := b.Start.In(loc), b.End.In(loc)
-		when := config.FormatClock(st, cfg.Business.TimeFormat)
-		if b.Kind == "window" {
-			when = config.FormatClock(st, cfg.Business.TimeFormat) + " to " + config.FormatClock(en, cfg.Business.TimeFormat)
-		}
-		evName := typeNames[b.EventType]
-		if evName == "" {
-			evName = b.EventType
-		}
-		rows = append(rows, bookingRow{
-			ID:        b.ID,
-			Date:      st.Format("2006-01-02"),
-			When:      when,
-			EventName: evName,
-			CrewName:  crewNameFor(cfg, b.CrewSlug),
-			Name:      b.Name,
-			Email:     b.Email,
-			Address:   b.Address(),
-			Meeting:   meetingCellFor(r, b),
-			Status:    b.Status,
-			Cancelled: b.Status == booking.StatusCancelled,
-		})
+		rows = append(rows, newBookingRow(r, cfg, loc, typeNames, b))
 	}
 
 	multiCrew := cfg.MultiCrew() && cfg.Business.ShowsVisits() // crews are hidden in meetings mode
@@ -160,6 +151,9 @@ func (h *Handler) handleBookingsList(w http.ResponseWriter, r *http.Request) {
 	if multiCrew {
 		q := func(slug string) string {
 			v := url.Values{"tab": {tab}}
+			if query != "" {
+				v.Set("q", query)
+			}
 			if slug != "" {
 				v.Set("crew", slug)
 			}
@@ -177,6 +171,16 @@ func (h *Handler) handleBookingsList(w http.ResponseWriter, r *http.Request) {
 		weekHref = "/admin/week?" + url.Values{"crew": {crewFilter}}.Encode()
 		exportVals.Set("crew", crewFilter)
 	}
+	if query != "" {
+		exportVals.Set("q", query)
+	}
+	pageHref := func(p int) template.URL {
+		v := url.Values{"page": {strconv.Itoa(p)}}
+		for k := range exportVals {
+			v.Set(k, exportVals.Get(k))
+		}
+		return template.URL("/admin/bookings?" + v.Encode())
+	}
 	d := bookingsListData{
 		shellData:  h.newShell(r, "Appointments", "appointments"),
 		Tab:        tab,
@@ -193,6 +197,9 @@ func (h *Handler) handleBookingsList(w http.ResponseWriter, r *http.Request) {
 		PrevPage:   page - 1,
 		NextPage:   page + 1,
 		Total:      total,
+		Query:      query,
+		PrevHref:   pageHref(page - 1),
+		NextHref:   pageHref(page + 1),
 	}
 	h.render(w, http.StatusOK, "bookings.html", d)
 }
@@ -249,6 +256,11 @@ type bookingDetailData struct {
 	CalEvents   []calEventRow
 	OpenSlots   []reschedGroup
 	Reminders   []reminderRow
+
+	CustomerHref string       // the customer's history
+	Details      *detailsForm // "Edit customer details"; nil when the service is gone
+	PrivateNote  string       // the owner's own note, never shown to the customer
+	Warning      string       // a kept edit the owner should check
 }
 
 // reminderRow is one reminder email on the booking page.
@@ -344,6 +356,14 @@ func (h *Handler) renderBookingDetail(w http.ResponseWriter, r *http.Request, id
 	if d.IsConfirmed && !d.IsPast {
 		d.MeetingEdit = meetingChangeFor(cfg, et, b)
 	}
+	d.CustomerHref = customerHref(b)
+	d.Details = newDetailsForm(r, cfg, et, b, d.IsConfirmed && b.End.After(h.now()))
+	if note, err := h.svc.Store.PrivateNote(r.Context(), b.ID); err == nil {
+		d.PrivateNote = note
+	}
+	if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/private-note") {
+		d.PrivateNote = r.PostFormValue("private_note")
+	}
 	d.MailOn = cfg.Mail != nil
 	d.ShowCancel = d.IsConfirmed && !d.IsPast && r.Method == http.MethodGet && r.URL.Query().Get("action") == "cancel"
 	if errMsg != "" {
@@ -361,7 +381,10 @@ func (h *Handler) renderBookingDetail(w http.ResponseWriter, r *http.Request, id
 		case "meeting":
 			d.Flash = "How you meet was changed. The customer is sent the update."
 		default:
-			d.Flash = statusFlash(r.URL.Query().Get("flash"))
+			d.Flash, d.Warning = detailsFlash(r.URL.Query().Get("flash"))
+			if d.Flash == "" {
+				d.Flash = statusFlash(r.URL.Query().Get("flash"))
+			}
 		}
 	}
 

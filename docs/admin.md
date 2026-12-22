@@ -185,7 +185,8 @@ a second line. Settings has its own row of links: **Business**, **Days off**,
 - **Appointments (`/admin/bookings`):** upcoming and past appointments
   (paged), with a crew filter when two or more crews exist, a link to the
   **Week** view, and **Export CSV** (`/admin/bookings/export`) for the current
-  tab or a chosen date range. CSV exports are UTF-8 with RFC 4180 quoting,
+  tab or a chosen date range. See [Find a customer](#find-a-customer) for the
+  search box and a customer's history. CSV exports are UTF-8 with RFC 4180 quoting,
   include the meeting method and its details and one column per booking
   question label, and prefix cells starting with `=`, `+`, `-` or `@` with
   `'` to prevent spreadsheet formula injection. The **Where** column shows a
@@ -284,6 +285,45 @@ to the customer only after booking: on the confirmation page with a
 file, and on your Google or CalDAV event. Each appointment keeps what it was
 booked with; change it on the appointment's page. See
 [config.md](config.md#meeting-optional) for the file keys.
+
+## Find a customer
+
+The search box on **Appointments** finds appointments by the customer's
+name, email, phone, street, city or postal code, the customer's note and your
+private note. Phone numbers match on their digits, so `555.123.4567`,
+`(555) 123-4567` and `5551234567` find the same customer. A search covers
+past, upcoming and cancelled appointments and lists them newest first; it runs
+on the server and needs no script. **Export results as CSV** downloads the
+same list.
+
+Click **History** next to a customer, or their name on an appointment, to see
+every appointment with that email (or that phone, when there is no email),
+each with its status and a link, and their latest contact details. **Book
+again** opens **New appointment** with their name, email, phone and address
+filled in and their last service chosen (when it is still turned on).
+
+### Edit customer details
+
+**Edit customer details** on an appointment changes the customer's name,
+email, phone, a visit's street, city and postal code, and the answers to the
+booking questions. They are checked as the booking page checks them. A new
+postal code outside your service area is saved with a warning, so you can
+check you can still get there. How you meet is not changed here (use **Change
+how you meet**).
+
+For an appointment still to come, the Google or CalDAV calendar event is
+rewritten with the new details. No email is sent to the customer unless you
+tick **Email the customer the updated details**. Every edit sends a
+`booking.updated` webhook.
+
+### Private notes
+
+Each appointment has a **Private note** for you alone, separate from the
+customer's own note. It shows on the appointment page and on the schedule, and
+search finds it. It is never sent in emails or `.ics` files, written to a
+calendar event, shown on a public page, sent to webhooks, included in the CSV
+export, or returned to a `read` or `book` API token or MCP read tool. Only an
+`admin`-scope token sees it, as `private_note`.
 
 ## Reminder emails and booking questions
 

@@ -58,7 +58,7 @@ func mailRetryDelay(attempt int) time.Duration {
 // OnBookedTx enqueues a confirmation mail job, and the event type's
 // reminders, inside the booking transaction.
 func (n *Notifier) OnBookedTx(ctx context.Context, tx *store.Tx, b booking.Booking) error {
-	if err := n.enqueueTx(ctx, tx, KindConfirmation, b, nil); err != nil {
+	if err := n.enqueueTx(ctx, tx, KindConfirmation, b, nil, ""); err != nil {
 		return err
 	}
 	return n.scheduleRemindersTx(ctx, tx, b)
@@ -70,7 +70,7 @@ func (n *Notifier) OnCancelledTx(ctx context.Context, tx *store.Tx, b booking.Bo
 	if _, err := tx.CancelReminders(ctx, b.ID, n.stamp(b)); err != nil {
 		return err
 	}
-	return n.enqueueTx(ctx, tx, KindCancellation, b, nil)
+	return n.enqueueTx(ctx, tx, KindCancellation, b, nil, "")
 }
 
 // OnRescheduledTx enqueues a reschedule mail job inside the reschedule
@@ -80,7 +80,7 @@ func (n *Notifier) OnRescheduledTx(ctx context.Context, tx *store.Tx, old, updat
 	if _, err := tx.CancelReminders(ctx, updated.ID, n.stamp(updated)); err != nil {
 		return err
 	}
-	if err := n.enqueueTx(ctx, tx, KindReschedule, updated, &old); err != nil {
+	if err := n.enqueueTx(ctx, tx, KindReschedule, updated, &old, ""); err != nil {
 		return err
 	}
 	return n.scheduleRemindersTx(ctx, tx, updated)
@@ -124,7 +124,7 @@ func (n *Notifier) stamp(b booking.Booking) time.Time {
 	return b.UpdatedAt
 }
 
-func (n *Notifier) enqueueTx(ctx context.Context, tx *store.Tx, kind Kind, b booking.Booking, old *booking.Booking) error {
+func (n *Notifier) enqueueTx(ctx context.Context, tx *store.Tx, kind Kind, b booking.Booking, old *booking.Booking, note string) error {
 	cfg, err := config.LoadConfig(n.DataDir)
 	if err != nil || cfg.Mail == nil {
 		return nil
@@ -136,6 +136,7 @@ func (n *Notifier) enqueueTx(ctx context.Context, tx *store.Tx, kind Kind, b boo
 	job := store.MailOutboxJob{
 		BookingID: b.ID,
 		Kind:      string(kind),
+		Note:      note,
 		CreatedAt: at,
 		NextTryAt: at,
 	}
@@ -200,7 +201,7 @@ func (n *Notifier) processJob(ctx context.Context, job store.MailOutboxJob) erro
 			o.End = job.OldEnd
 			old = &o
 		}
-		sendErr = n.sendEvent(ctx, Kind(job.Kind), b, old)
+		sendErr = n.sendEvent(ctx, Kind(job.Kind), b, old, job.Note == NoteDetails)
 	}
 	if errors.Is(sendErr, errPaused) {
 		return sendErr
@@ -226,23 +227,23 @@ func (n *Notifier) now() time.Time {
 
 // Booked sends confirmation emails to the visitor and the owner.
 func (n *Notifier) Booked(ctx context.Context, b booking.Booking) error {
-	return n.deliverSync(ctx, KindConfirmation, b, nil)
+	return n.deliverSync(ctx, KindConfirmation, b, nil, false)
 }
 
 // Rescheduled sends reschedule emails to the visitor and the owner.
 func (n *Notifier) Rescheduled(ctx context.Context, old, updated booking.Booking) error {
-	return n.deliverSync(ctx, KindReschedule, updated, &old)
+	return n.deliverSync(ctx, KindReschedule, updated, &old, false)
 }
 
 // Cancelled sends cancellation emails to the visitor and the owner.
 func (n *Notifier) Cancelled(ctx context.Context, b booking.Booking) error {
-	return n.deliverSync(ctx, KindCancellation, b, nil)
+	return n.deliverSync(ctx, KindCancellation, b, nil, false)
 }
 
 // deliverSync is called when Service.AsyncNotify is false (CLI and direct
 // unit tests). If a pending outbox job exists for this booking, it processes
 // it so the outbox state stays in sync; otherwise it sends directly.
-func (n *Notifier) deliverSync(ctx context.Context, kind Kind, b booking.Booking, old *booking.Booking) error {
+func (n *Notifier) deliverSync(ctx context.Context, kind Kind, b booking.Booking, old *booking.Booking, details bool) error {
 	if n.Store != nil {
 		if paused, err := n.Store.IsOutboundPaused(ctx); err != nil {
 			return err
@@ -255,13 +256,13 @@ func (n *Notifier) deliverSync(ctx context.Context, kind Kind, b booking.Booking
 		}
 		if jobs, err := n.Store.DueMailOutbox(ctx, at.Add(time.Second), 50); err == nil {
 			for _, j := range jobs {
-				if j.BookingID == b.ID && j.Kind == string(kind) {
+				if j.BookingID == b.ID && j.Kind == string(kind) && (j.Note == NoteDetails) == details {
 					return ignorePaused(n.processJob(ctx, j))
 				}
 			}
 		}
 	}
-	return ignorePaused(n.sendEvent(ctx, kind, b, old))
+	return ignorePaused(n.sendEvent(ctx, kind, b, old, details))
 }
 
 // ignorePaused treats a paused send as no error: the job stays queued.
@@ -376,7 +377,7 @@ func (n *Notifier) sendStatusEvent(ctx context.Context, kind Kind, b booking.Boo
 	return nil
 }
 
-func (n *Notifier) sendEvent(ctx context.Context, kind Kind, b booking.Booking, old *booking.Booking) error {
+func (n *Notifier) sendEvent(ctx context.Context, kind Kind, b booking.Booking, old *booking.Booking, details bool) error {
 	if n.Store != nil {
 		if paused, err := n.Store.IsOutboundPaused(ctx); err != nil {
 			return err
@@ -459,7 +460,7 @@ func (n *Notifier) sendEvent(ctx context.Context, kind Kind, b booking.Booking, 
 			}
 			sess = fresh
 		}
-		sendErr := n.sendOne(sess, cfg, eventName, kind, r.role, r.to, b, old, seq, at)
+		sendErr := n.sendOne(sess, cfg, eventName, kind, r.role, r.to, b, old, details, seq, at)
 		status := store.MailStatusSent
 		errText := ""
 		if sendErr != nil {
@@ -488,6 +489,7 @@ func (n *Notifier) sendOne(
 	to mail.Address,
 	b booking.Booking,
 	old *booking.Booking,
+	details bool,
 	seq int,
 	at time.Time,
 ) error {
@@ -496,6 +498,7 @@ func (n *Notifier) sendOne(
 		Role:         role,
 		Booking:      b,
 		OldBooking:   old,
+		Details:      details,
 		EventName:    eventName,
 		BusinessName: cfg.Business.Name,
 		BusinessZone: cfg.Business.TimeZone,

@@ -39,6 +39,7 @@ type RenderInput struct {
 	Role          Role
 	Booking       booking.Booking
 	OldBooking    *booking.Booking // set for KindReschedule
+	Details       bool             // KindReschedule only: the owner edited the customer's details
 	StatusNote    string           // optional short note/ETA for KindOnTheWay
 	EventName     string
 	BusinessName  string
@@ -192,7 +193,9 @@ func Render(in RenderInput) (Rendered, error) {
 		d.StatusWord = "Confirmed"
 		d.StatusColor = "#2a6936"
 		d.StatusColorDk = "#6fcf87"
-		if in.Role == RoleVisitor && sameTime {
+		if in.Details {
+			subject, d.Heading, d.Lead = detailsWording(in, dateStr)
+		} else if in.Role == RoleVisitor && sameTime {
 			subject = fmt.Sprintf("Booking updated: %s on %s", in.EventName, dateStr)
 			d.Heading = "Your booking was updated"
 			d.Lead = fmt.Sprintf("%s changed how you will meet. The time is the same.", in.BusinessName)
