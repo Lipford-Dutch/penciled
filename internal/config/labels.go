@@ -22,6 +22,7 @@ var (
 		"business.name":                      "Business name",
 		"business.phone":                     "Business phone",
 		"business.email":                     "Business email",
+		"business.office_address":            "Office address",
 		"business.time_zone":                 "Default time zone",
 		"business.time_format":               "Clock format",
 		"business.holidays":                  "National holidays",

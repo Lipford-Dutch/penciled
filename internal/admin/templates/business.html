@@ -78,6 +78,12 @@
       </div>
     </div>
     <p class="hint">Shown to customers when online booking is paused or a page cannot be shown, so they can still reach you.</p>
+    <div class="field{{if fieldErr .FieldErrors "office_address"}} field--error{{end}}">
+      <label for="office_address">Office address (optional)</label>
+      <input class="input" id="office_address" name="office_address" type="text" value="{{.OfficeAddress}}" maxlength="500" autocomplete="street-address"{{if fieldErr .FieldErrors "office_address"}} aria-invalid="true" aria-describedby="err-office_address"{{end}}>
+      {{with fieldErr .FieldErrors "office_address"}}<p class="hint field__error" id="err-office_address">{{.}}</p>{{end}}
+      <p class="hint">On one line, like 12 Main St, Suite 4, Springfield. Used by services you meet “At our office”, and shown to the customer only after they book.</p>
+    </div>
     <div class="field{{if fieldErr .FieldErrors "base_url"}} field--error{{end}}">
       <label for="base_url">Public booking address</label>
       <input class="input" id="base_url" name="base_url" type="url" value="{{.BaseURL}}" placeholder="https://book.example.com"{{if fieldErr .FieldErrors "base_url"}} aria-invalid="true" aria-describedby="err-base_url"{{end}}>

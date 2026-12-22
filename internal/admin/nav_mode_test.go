@@ -94,7 +94,7 @@ func TestMeetingsModeHidesOnSiteFeatures(t *testing.T) {
 	env.now = time.Date(2027, 3, 8, 12, 0, 0, 0, time.UTC) // the morning of the visit
 	pages := map[string][]string{
 		"/admin/business":                                {"<h2>Service area</h2>", "<h2>Zones</h2>", "<h2>Travel table</h2>", `name="postal_codes"`},
-		"/admin/event-types/intro-call":                  {"Visit at the customer's address", `id="travel_buffer"`},
+		"/admin/event-types/intro-call":                  {"At your address (a visit", `id="travel_buffer"`},
 		"/admin/bookings/" + strconv.FormatInt(b.ID, 10): {"Visit status", "On the way"},
 		"/admin/day?date=2027-03-08":                     {`/on-the-way"`},
 		"/admin/availability":                            {`href="/admin/crews"`},
@@ -120,7 +120,7 @@ func TestMeetingsModeHidesOnSiteFeatures(t *testing.T) {
 	}
 	// The type form keeps a visit type's address and travel settings it does not show.
 	typeForm := env.get("/admin/event-types/estimate-visit").Body.String()
-	for _, want := range []string{`type="hidden" name="needs_address" value="1"`, `type="hidden" name="travel_buffer" value="30"`, `type="hidden" name="travel_buffer_unit" value="m"`} {
+	for _, want := range []string{`type="hidden" name="meeting" value="address"`, `type="hidden" name="travel_buffer" value="30"`, `type="hidden" name="travel_buffer_unit" value="m"`} {
 		if !strings.Contains(typeForm, want) {
 			t.Errorf("meetings-mode type form lacks %q", want)
 		}

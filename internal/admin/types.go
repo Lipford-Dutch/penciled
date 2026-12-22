@@ -256,7 +256,8 @@ type typeFormData struct {
 	Archived      bool
 	BookingCount  int
 	ConfirmDelete bool
-	NeedsAddress  bool
+	NeedsAddress  bool // "At your address" is checked
+	Meeting       meetingFormData
 	TravelBuffer  durationField
 	Hours         []dayHoursRow
 	Windows       []windowFormRow
@@ -312,7 +313,6 @@ func (h *Handler) handleTypeNewGet(w http.ResponseWriter, r *http.Request) {
 		DefaultTZ:     tz.Label(defTZ),
 		Zones:         tz.Groups(defTZ),
 		Enabled:       true,
-		NeedsAddress:  true,
 		TravelBuffer:  durationField{Val: "30", Unit: config.UnitMinutes},
 		Hours:         hoursToRowsForFormat(defaultWeekdayHours(), tf),
 		Windows: []windowFormRow{
@@ -321,8 +321,14 @@ func (h *Handler) handleTypeNewGet(w http.ResponseWriter, r *http.Request) {
 		},
 		Questions: questionRows(nil),
 	}
+	// A new service is a visit where visits are offered, otherwise a call.
+	d.Meeting.Methods = []string{config.MethodWeCall}
 	if cfg != nil {
 		d.AllCrews = cfg.Crews
+		d.Meeting.BizOffice, d.Meeting.BizPhone = cfg.Business.Office, cfg.Business.Phone
+	}
+	if cfg == nil || cfg.Business.ShowsVisits() {
+		d.Meeting.Methods, d.NeedsAddress = []string{config.MethodAddress}, true
 	}
 	h.render(w, http.StatusOK, "type_form.html", d)
 }
@@ -498,6 +504,7 @@ func eventTypeToForm(sh shellData, cfg *config.Config, et *config.EventType, has
 		Enabled:       et.Enabled,
 		Archived:      et.Archived,
 		NeedsAddress:  et.NeedsAddress,
+		Meeting:       meetingFormFrom(cfg, et),
 		TravelBuffer:  durationFieldFrom(et.TravelBuffer),
 		Hours:         hoursToRowsForFormat(et.Hours, tf),
 		Windows:       wins,
@@ -554,6 +561,7 @@ func parseTypeForm(r *http.Request, sh shellData, cfg *config.Config, isNew bool
 	desc := strings.ReplaceAll(r.FormValue("description"), "\r\n", "\n")
 	desc = strings.ReplaceAll(desc, "\r", "\n")
 	desc = strings.TrimSpace(desc)
+	meeting := parseMeetingForm(r, cfg)
 	return typeFormData{
 		shellData:     sh,
 		IsNew:         isNew,
@@ -577,7 +585,8 @@ func parseTypeForm(r *http.Request, sh shellData, cfg *config.Config, isNew bool
 		DefaultTZ:     tz.Label(cfg.Business.TimeZone),
 		Zones:         tz.Groups(cfg.Business.TimeZone, zone),
 		Enabled:       r.FormValue("enabled") == "1",
-		NeedsAddress:  r.FormValue("needs_address") == "1",
+		Meeting:       meeting,
+		NeedsAddress:  meeting.Has(config.MethodAddress),
 		TravelBuffer:  parseDurationInput(r, "travel_buffer"),
 		Hours:         hrs,
 		Windows:       wins,
@@ -713,6 +722,7 @@ func buildEventTypeFromForm(d *typeFormData, cfg *config.Config, isNew bool, dat
 	if qmsg != "" {
 		addFieldError(&d.shellData, "", "", qmsg)
 	}
+	meetings := buildMeetings(d)
 
 	if len(d.ErrorItems) > 0 || d.Error != "" {
 		return nil
@@ -740,6 +750,7 @@ func buildEventTypeFromForm(d *typeFormData, cfg *config.Config, isNew bool, dat
 		Hours:         hours,
 		Windows:       windows,
 		NeedsAddress:  d.NeedsAddress,
+		Meetings:      meetings,
 		TravelBuffer:  travelBuf,
 		Reminders:     reminders,
 		Questions:     questions,

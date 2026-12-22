@@ -109,7 +109,7 @@ func TestEventTypesCreateEditHandEditAndInvalid(t *testing.T) {
 		"minimum_notice": {"24h"},
 		"how_far_ahead":  {"21"},
 		"enabled":        {"1"},
-		"needs_address":  {"1"},
+		"meeting":        {"address"},
 		"travel_buffer":  {"30m"},
 		"hours_mon":      {"08:00-16:00"},
 		"win_start":      {"08:00", "13:00"},
