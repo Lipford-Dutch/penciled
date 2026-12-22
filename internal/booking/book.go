@@ -28,8 +28,12 @@ type Request struct {
 	TimeZone string // visitor's IANA zone; empty means the event type's zone
 	Note     string
 
+	// The meeting method the customer picked (a config.Method* key). It
+	// may be empty when the service offers one method or none.
+	Meeting string
+
 	// The customer's phone and address, required for a visit
-	// (needs_address) and ignored otherwise.
+	// (needs_address) and ignored otherwise. "We call you" needs the phone.
 	Phone      string
 	Street     string
 	City       string
@@ -74,6 +78,9 @@ func (s *Service) Book(ctx context.Context, req Request, now time.Time) (Booking
 		return Booking{}, err
 	}
 	if b, err = withAddress(b, req, cfg, et); err != nil {
+		return Booking{}, err
+	}
+	if b, err = withMeeting(b, req, cfg, et); err != nil {
 		return Booking{}, err
 	}
 	answers, bad := CheckAnswers(et.Questions, req.Answers)
@@ -264,6 +271,12 @@ func (s *Service) Reschedule(ctx context.Context, ref Ref, newStart, now time.Ti
 // cap (when maxReschedules > 0). Visitors cannot reschedule a booking after
 // it has ended.
 func (s *Service) RescheduleWithLimit(ctx context.Context, ref Ref, newStart, now time.Time, maxReschedules int) (Booking, error) {
+	return s.RescheduleMeeting(ctx, ref, newStart, now, maxReschedules, nil)
+}
+
+// RescheduleMeeting is RescheduleWithLimit that also changes the meeting
+// method when choice is not nil.
+func (s *Service) RescheduleMeeting(ctx context.Context, ref Ref, newStart, now time.Time, maxReschedules int, choice *MeetingChoice) (Booking, error) {
 	cur, err := s.Get(ctx, ref)
 	if err != nil {
 		return Booking{}, err
@@ -271,6 +284,13 @@ func (s *Service) RescheduleWithLimit(ctx context.Context, ref Ref, newStart, no
 	cfg, et, err := s.eventType(cur.EventType)
 	if err != nil {
 		return Booking{}, err
+	}
+	var meeting Meeting
+	var phone string
+	if choice != nil {
+		if meeting, phone, err = chooseMeeting(cfg, et, choice.Method, choice.Phone); err != nil {
+			return Booking{}, err
+		}
 	}
 	start := newStart.UTC()
 	lo, hi := lookRange(et, start, start.Add(time.Minute))
@@ -335,6 +355,9 @@ func (s *Service) RescheduleWithLimit(ctx context.Context, ref Ref, newStart, no
 			// A new start is a new visit: "On the way" and "Done" start over,
 			// and any held status mail or webhook is skipped at send time.
 			moved.OnTheWaySent, moved.OnTheWayNote, moved.CompletedAt = time.Time{}, "", time.Time{}
+		}
+		if choice != nil {
+			moved = applyMeeting(moved, meeting, phone)
 		}
 		moved.Start, moved.End, moved.UpdatedAt = sl.Start, sl.End, now.UTC()
 		moved.ChangedBy = ref.changedBy()

@@ -1,0 +1,91 @@
+package booking
+
+import (
+	"net/url"
+
+	"github.com/Lipford-Dutch/penciled/internal/config"
+)
+
+// MeetingView is what pages and emails show about a booking's meeting.
+// Every field is plain text or a checked link: URL is https:// only and
+// PhoneURI is a tel: link of digits.
+type MeetingView struct {
+	Method   string
+	Label    string // "Video call"
+	Line     string // one sentence for the customer
+	Address  string // office address
+	MapURL   string // a map search for Address
+	Phone    string // the number to dial, as typed
+	PhoneURI string // tel: link for Phone
+	URL      string // video join link
+	Note     string // the owner's instructions
+}
+
+// Shown reports whether the meeting gets its own block. A visit has the
+// address and arrival window already, and an older booking has nothing.
+func (v MeetingView) Shown() bool { return v.Method != "" && v.Method != config.MethodAddress }
+
+// ViewMeeting describes b's meeting for the customer; businessName names
+// who calls for "We call you".
+func ViewMeeting(b Booking, businessName string) MeetingView {
+	m := b.Meeting
+	v := MeetingView{Method: m.Method, Label: config.MethodLabel(m.Method), Note: m.Note}
+	if businessName == "" {
+		businessName = "We"
+	}
+	switch m.Method {
+	case config.MethodOffice:
+		v.Address = m.Address
+		v.Line = "Meet us at " + m.Address + "."
+		v.MapURL = "https://www.openstreetmap.org/search?query=" + url.QueryEscape(m.Address)
+	case config.MethodWeCall:
+		v.Phone, v.PhoneURI = b.Phone, config.PhoneURI(b.Phone)
+		v.Line = businessName + " will call you at " + b.Phone + " at the appointment time."
+	case config.MethodYouCall:
+		v.Phone, v.PhoneURI = m.Phone, config.PhoneURI(m.Phone)
+		v.Line = "Call " + m.Phone + " at the appointment time."
+	case config.MethodVideo:
+		if config.ValidVideoURL(m.URL) {
+			v.URL = m.URL
+		}
+		v.Line = "Join the video call with the link below."
+	case config.MethodOther:
+		v.Line, v.Note = m.Note, ""
+	}
+	return v
+}
+
+// Location is the one-line place for a calendar event: the office or
+// customer's address, the join link, or a phone number to dial.
+func (v MeetingView) Location() string {
+	switch v.Method {
+	case config.MethodOffice:
+		return v.Address
+	case config.MethodVideo:
+		return v.URL
+	case config.MethodWeCall, config.MethodYouCall:
+		return v.Label + ": " + v.Phone
+	case config.MethodOther:
+		return v.Line
+	}
+	return ""
+}
+
+// Text is the meeting as plain-text lines for an email or a calendar
+// event's description, or "" when it gets no block.
+func (v MeetingView) Text() string {
+	if !v.Shown() {
+		return ""
+	}
+	s := "How you meet: " + v.Label + "\n" + v.Line + "\n"
+	if v.MapURL != "" {
+		s += "Map: " + v.MapURL + "\n"
+	}
+	if v.URL != "" {
+		s += "Join: " + v.URL + "\n"
+	}
+	if v.Note != "" {
+		s += v.Note + "\n"
+	}
+	return s
+}

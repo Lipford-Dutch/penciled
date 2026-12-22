@@ -61,6 +61,20 @@ type Booking struct {
 	// Answers to the event type's intake questions, in form order. They
 	// never change after the booking is made.
 	Answers []Answer
+
+	// How the appointment happens; the zero value for a booking made
+	// before meeting methods, or for a service with none.
+	Meeting Meeting
+}
+
+// Meeting is the meeting method chosen for a booking and what the customer
+// is told, copied from the service when booked or last changed.
+type Meeting struct {
+	Method  string // a config.Method* key, or ""
+	Address string // office: the address to come to
+	Phone   string // you_call: the number to call (we_call uses the booking's phone)
+	URL     string // video: the https:// join link
+	Note    string // instructions (we_call, video) or the text of "other"
 }
 
 // Answer is a customer's answer to one intake question, with the question's
@@ -104,7 +118,8 @@ type querier interface {
 const bookingCols = `id, event_type, kind, start_utc, end_utc, name, email, phone, time_zone, note,
 	status, cancel_token, reschedule_token, invite_uid, reschedule_count, changed_by, created_at, updated_at,
 	crew_slug, on_the_way_sent_at, on_the_way_note, completed_at,
-	coalesce(street, ''), coalesce(city, ''), coalesce(postal_code, ''), coalesce(zone, '')`
+	coalesce(street, ''), coalesce(city, ''), coalesce(postal_code, ''), coalesce(zone, ''),
+	meeting_method, meeting_address, meeting_phone, meeting_url, meeting_note`
 
 // bookingFrom joins each booking to its address, if it has one.
 const bookingFrom = ` FROM bookings LEFT JOIN booking_addresses ON booking_addresses.booking_id = bookings.id`
@@ -182,11 +197,13 @@ func (tx *Tx) Insert(ctx context.Context, b Booking) (Booking, error) {
 	}
 	res, err := tx.q.ExecContext(ctx, `INSERT INTO bookings (event_type, kind, start_utc, end_utc,
 		name, email, phone, time_zone, note, status, cancel_token, reschedule_token, invite_uid, reschedule_count, changed_by,
-		crew_slug, on_the_way_sent_at, on_the_way_note, completed_at, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		crew_slug, on_the_way_sent_at, on_the_way_note, completed_at, created_at, updated_at,
+		meeting_method, meeting_address, meeting_phone, meeting_url, meeting_note)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		b.EventType, b.Kind, formatTime(b.Start), formatTime(b.End), b.Name, b.Email, b.Phone, b.TimeZone,
 		b.Note, b.Status, b.CancelToken, b.RescheduleToken, b.InviteUID, b.RescheduleCount, b.ChangedBy,
-		b.CrewSlug, otw, b.OnTheWayNote, comp, formatTime(b.CreatedAt), formatTime(b.UpdatedAt))
+		b.CrewSlug, otw, b.OnTheWayNote, comp, formatTime(b.CreatedAt), formatTime(b.UpdatedAt),
+		b.Meeting.Method, b.Meeting.Address, b.Meeting.Phone, b.Meeting.URL, b.Meeting.Note)
 	if err != nil {
 		return Booking{}, err
 	}
@@ -208,7 +225,8 @@ func (tx *Tx) Insert(ctx context.Context, b Booking) (Booking, error) {
 }
 
 // Update writes the mutable fields of b (start, end, status, reschedule_count,
-// changed_by, crew_slug, job-status timestamps, updated_at). The address and phone never change.
+// changed_by, crew_slug, job-status timestamps, updated_at, the meeting and
+// the phone). The address never changes.
 func (tx *Tx) Update(ctx context.Context, b Booking) error {
 	otw, comp := "", ""
 	if !b.OnTheWaySent.IsZero() {
@@ -219,9 +237,11 @@ func (tx *Tx) Update(ctx context.Context, b Booking) error {
 	}
 	res, err := tx.q.ExecContext(ctx, `UPDATE bookings SET start_utc = ?, end_utc = ?, status = ?,
 		reschedule_count = ?, changed_by = ?, crew_slug = ?, on_the_way_sent_at = ?, on_the_way_note = ?, completed_at = ?,
-		updated_at = ? WHERE id = ?`,
+		updated_at = ?, phone = ?, meeting_method = ?, meeting_address = ?, meeting_phone = ?, meeting_url = ?, meeting_note = ?
+		WHERE id = ?`,
 		formatTime(b.Start), formatTime(b.End), b.Status, b.RescheduleCount, b.ChangedBy,
-		b.CrewSlug, otw, b.OnTheWayNote, comp, formatTime(b.UpdatedAt), b.ID)
+		b.CrewSlug, otw, b.OnTheWayNote, comp, formatTime(b.UpdatedAt),
+		b.Phone, b.Meeting.Method, b.Meeting.Address, b.Meeting.Phone, b.Meeting.URL, b.Meeting.Note, b.ID)
 	if err != nil {
 		return err
 	}
@@ -321,7 +341,8 @@ func queryBookings(ctx context.Context, q querier, query string, args ...any) ([
 		if err := rows.Scan(&b.ID, &b.EventType, &b.Kind, &start, &end, &b.Name, &b.Email, &b.Phone,
 			&b.TimeZone, &b.Note, &b.Status, &b.CancelToken, &b.RescheduleToken, &b.InviteUID, &b.RescheduleCount, &b.ChangedBy, &created, &updated,
 			&b.CrewSlug, &otw, &b.OnTheWayNote, &comp,
-			&b.Street, &b.City, &b.PostalCode, &b.Zone); err != nil {
+			&b.Street, &b.City, &b.PostalCode, &b.Zone,
+			&b.Meeting.Method, &b.Meeting.Address, &b.Meeting.Phone, &b.Meeting.URL, &b.Meeting.Note); err != nil {
 			return nil, err
 		}
 		for _, p := range []struct {
