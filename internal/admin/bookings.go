@@ -46,6 +46,8 @@ type bookingsListData struct {
 	MultiCrew  bool
 	CrewLinks  []crewFilterLink
 	TimeZone   string
+	WeekHref   string
+	ExportHref string
 	Rows       []bookingRow
 	Page       int
 	HasPrev    bool
@@ -167,6 +169,12 @@ func (h *Handler) handleBookingsList(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	weekHref := "/admin/week"
+	exportVals := url.Values{"tab": {tab}}
+	if crewFilter != "" {
+		weekHref = "/admin/week?" + url.Values{"crew": {crewFilter}}.Encode()
+		exportVals.Set("crew", crewFilter)
+	}
 	d := bookingsListData{
 		shellData:  h.newShell(r, "Appointments", "appointments"),
 		Tab:        tab,
@@ -174,6 +182,8 @@ func (h *Handler) handleBookingsList(w http.ResponseWriter, r *http.Request) {
 		MultiCrew:  multiCrew,
 		CrewLinks:  crewLinks,
 		TimeZone:   tz.Label(loc.String()),
+		WeekHref:   weekHref,
+		ExportHref: "/admin/bookings/export?" + exportVals.Encode(),
 		Rows:       rows,
 		Page:       page,
 		HasPrev:    page > 1,

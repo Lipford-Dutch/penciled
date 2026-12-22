@@ -168,16 +168,29 @@ a second line. Settings has its own row of links: **Business**, **Days off**,
   email address to write. **Print** gives a clipboard sheet with checkboxes
   (without JavaScript, use your browser's own print command). **Close this
   day** stops new appointments on that date (see
-  [Close this day](#close-this-day)).
+  [Close this day](#close-this-day)). **Week** opens the week view for that
+  date.
+- **Week (`/admin/week`):** a Monday-to-Sunday view of the week in your
+  business time zone and clock format, linked from **Today** and
+  **Appointments**, with **Prev**, **This week** and **Next** navigation. Each
+  appointment shows its time or window, customer and service (plus its crew
+  when crews are configured and not in meetings mode) and links to the
+  appointment page. Closed days and holidays are shaded and labelled. On phones
+  the columns stack into a day-by-day list; printing fits the seven columns on
+  one landscape page.
 - **Appointments (`/admin/bookings`):** upcoming and past appointments
-  (paged), with a crew filter when two or more crews exist. Open any
-  appointment to see its phone number, address, note, answers to the booking
-  questions, email log, reminder emails (scheduled, sent, skipped or not sent
-  because the appointment was cancelled or moved) and calendar write-back
-  state, send **On the way** / **Mark done** updates, reassign a crew (when
-  multi-crew is configured), or reschedule or cancel on the customer's behalf
-  (sending email and updating Google and CalDAV calendars). Cancelling asks
-  you to confirm first.
+  (paged), with a crew filter when two or more crews exist, a link to the
+  **Week** view, and **Export CSV** (`/admin/bookings/export`) for the current
+  tab or a chosen date range. CSV exports are UTF-8 with RFC 4180 quoting,
+  include one column per booking question label, and prefix cells starting with
+  `=`, `+`, `-` or `@` with `'` to prevent spreadsheet formula injection. Open
+  any appointment to see its phone number, address, note, answers to the
+  booking questions, email log, reminder emails (scheduled, sent, skipped or
+  not sent because the appointment was cancelled or moved) and calendar
+  write-back state, send **On the way** / **Mark done** updates, reassign a crew
+  (when multi-crew is configured), or reschedule or cancel on the customer's
+  behalf (sending email and updating Google and CalDAV calendars). Cancelling
+  asks you to confirm first.
 - **Services (`/admin/event-types`):** create, edit, pause, resume, archive
   and restore services with exact start times or arrival windows, multiline
   descriptions, friendly duration inputs (minutes, hours or days), 12-hour or

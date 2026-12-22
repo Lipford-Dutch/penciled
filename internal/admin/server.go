@@ -184,7 +184,7 @@ func (h *Handler) loadTemplates() error {
 	shellPages := []string{
 		"dashboard.html", "password.html", "types.html", "type_form.html",
 		"availability.html", "crews.html", "new_booking.html", "business.html", "brand.html", "calendars.html", "mail.html",
-		"bookings.html", "booking_detail.html", "day.html", "tokens.html", "webhooks.html", "hub.html",
+		"bookings.html", "booking_detail.html", "day.html", "week.html", "tokens.html", "webhooks.html", "hub.html",
 		"outbound_resume.html", "delivery.html",
 	}
 	// Partials a page uses besides layout.html.
@@ -256,6 +256,7 @@ func (h *Handler) registerRoutes() {
 	h.addRoute("GET", "/admin/bookings/new", false, h.handleNewBooking)
 	h.addRoute("POST", "/admin/bookings", false, h.handleNewBooking)
 	h.addRoute("GET", "/admin/bookings", false, h.handleBookingsList)
+	h.addRoute("GET", "/admin/bookings/export", false, h.handleBookingsExport)
 	h.addRoute("GET", "/admin/bookings/{id}", false, h.handleBookingDetailGet)
 	h.addRoute("POST", "/admin/bookings/{id}/cancel", false, h.handleBookingCancelPost)
 	h.addRoute("POST", "/admin/bookings/{id}/reschedule", false, h.handleBookingReschedulePost)
@@ -266,6 +267,7 @@ func (h *Handler) registerRoutes() {
 	h.addRoute("POST", "/admin/bookings/{id}/done/undo", false, h.handleBookingDoneUndoPost)
 	h.addRoute("GET", "/admin/day", false, h.handleDaySheetGet)
 	h.addRoute("POST", "/admin/day/close", false, h.handleDayClosePost)
+	h.addRoute("GET", "/admin/week", false, h.handleWeekGet)
 	h.addRoute("GET", "/admin/webhooks", false, h.handleWebhooks)
 	h.addRoute("POST", "/admin/webhooks", false, h.handleWebhooks)
 	h.addRoute("POST", "/admin/webhooks/{id}", false, h.handleWebhookAction)
