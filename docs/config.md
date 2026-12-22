@@ -518,6 +518,7 @@ method = "we_call"
 | `"we_call"` | `instructions` (optional) | phone (required) | "*Business* will call you at *phone* at the appointment time." |
 | `"you_call"` | `phone` (optional; defaults to `business.phone`) | — | "Call *number* at the appointment time.", with a tap-to-call link |
 | `"video"` | `url` (required, `https://` only), `instructions` (optional) | — | a Join button with the link |
+| `"google_meet"` | `instructions` (optional); requires Google Calendar connected with `write` on | — | a fresh Google Meet link made per booking, emailed and shown with a Join button |
 | `"other"` | `text` (required) | — | the text |
 
 - Each method may be listed once. Text settings are one line, at most 500

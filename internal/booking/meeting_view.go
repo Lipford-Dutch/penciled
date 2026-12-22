@@ -49,6 +49,13 @@ func ViewMeeting(b Booking, businessName string) MeetingView {
 			v.URL = m.URL
 		}
 		v.Line = "Join the video call with the link below."
+	case config.MethodGoogleMeet:
+		if config.ValidVideoURL(m.URL) {
+			v.URL = m.URL
+			v.Line = "Join the Google Meet call with the link below."
+		} else {
+			v.Line = "Your Google Meet link is on its way by email."
+		}
 	case config.MethodOther:
 		v.Line, v.Note = m.Note, ""
 	}
@@ -61,7 +68,7 @@ func (v MeetingView) Location() string {
 	switch v.Method {
 	case config.MethodOffice:
 		return v.Address
-	case config.MethodVideo:
+	case config.MethodVideo, config.MethodGoogleMeet:
 		return v.URL
 	case config.MethodWeCall, config.MethodYouCall:
 		return v.Label + ": " + v.Phone
@@ -106,6 +113,12 @@ func (v MeetingView) OwnerLines() []string {
 		lines = append(lines, "The customer calls: "+v.Phone)
 	case config.MethodVideo:
 		lines = append(lines, "Join: "+v.URL)
+	case config.MethodGoogleMeet:
+		if v.URL != "" {
+			lines = append(lines, "Join: "+v.URL)
+		} else {
+			lines = append(lines, "Google Meet link pending")
+		}
 	case config.MethodOther:
 		lines = append(lines, v.Line)
 	}

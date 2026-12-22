@@ -559,6 +559,7 @@
                       "we_call",
                       "you_call",
                       "video",
+                      "google_meet",
                       "other"
                     ],
                     "description": "Optional: change the meeting method too. we_call also needs phone"
@@ -886,6 +887,7 @@
                 "we_call",
                 "you_call",
                 "video",
+                "google_meet",
                 "other"
               ]
             },
@@ -1157,6 +1159,7 @@
               "we_call",
               "you_call",
               "video",
+              "google_meet",
               "other"
             ],
             "description": "The meeting method; required when the event type offers several. we_call also needs phone"
@@ -1313,6 +1316,7 @@
               "we_call",
               "you_call",
               "video",
+              "google_meet",
               "other"
             ]
           },
@@ -1323,7 +1327,7 @@
           "url": {
             "type": "string",
             "format": "uri",
-            "description": "video: the https:// join link"
+            "description": "video or google_meet: the https:// join link (present once created)"
           },
           "phone": {
             "type": "string",

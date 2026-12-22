@@ -23,7 +23,9 @@ type Fake struct {
 	pageSize  int
 	failNext  int // API calls that fail with 500 and change nothing
 	dropNext  int // API writes that take effect but answer 500
+	failMeet  bool
 	requests  []string
+	writeQs   []string // raw query strings of POST/PUT/PATCH event writes
 	scope     string
 	primaryID string // real calendar ID returned for "primary"
 }
@@ -50,6 +52,7 @@ func (f *Fake) Handler() http.Handler {
 	mux.HandleFunc("GET /calendar/v3/calendars/{cal}/events", f.api(f.list))
 	mux.HandleFunc("POST /calendar/v3/calendars/{cal}/events", f.api(f.insert))
 	mux.HandleFunc("PUT /calendar/v3/calendars/{cal}/events/{id}", f.api(f.update))
+	mux.HandleFunc("PATCH /calendar/v3/calendars/{cal}/events/{id}", f.api(f.patch))
 	mux.HandleFunc("DELETE /calendar/v3/calendars/{cal}/events/{id}", f.api(f.delete))
 	return mux
 }
@@ -90,6 +93,17 @@ func (f *Fake) FailNext(n int) { f.mu.Lock(); f.failNext = n; f.mu.Unlock() }
 // DropNext makes the next n API writes take effect but answer 500, as if
 // the answer had been lost.
 func (f *Fake) DropNext(n int) { f.mu.Lock(); f.dropNext = n; f.mu.Unlock() }
+
+// SetFailMeet makes Google Meet conference creation fail with statusCode
+// "failure" and no hangoutLink.
+func (f *Fake) SetFailMeet(v bool) { f.mu.Lock(); f.failMeet = v; f.mu.Unlock() }
+
+// WriteQueries returns "METHOD query" for every event insert/update/patch.
+func (f *Fake) WriteQueries() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.writeQs...)
+}
 
 // SetPrimaryID sets the real calendar ID returned for GET /calendars/primary.
 func (f *Fake) SetPrimaryID(id string) { f.mu.Lock(); f.primaryID = id; f.mu.Unlock() }

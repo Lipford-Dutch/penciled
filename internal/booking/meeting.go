@@ -62,6 +62,8 @@ func snapshot(m config.Meeting) Meeting {
 		out.Phone = m.Phone
 	case config.MethodVideo:
 		out.URL, out.Note = m.URL, m.Instructions
+	case config.MethodGoogleMeet:
+		out.Note = m.Instructions
 	case config.MethodWeCall:
 		out.Note = m.Instructions
 	case config.MethodOther:

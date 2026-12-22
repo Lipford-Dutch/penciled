@@ -15,6 +15,9 @@ What penciled does with the access:
 - Creates an event on the calendar named by `write` for each booking, moves it
   when the booking is rescheduled and deletes it when the booking is cancelled.
   The event's description has the visitor's name, email address and note.
+- For services that offer **Google Meet**, asks Google to create a fresh Meet
+  link when the event is created, stores the link on the booking and emails it
+  to the customer.
 - Lists your calendars once, right after you sign in, so you can see their ids.
 
 It never invites the visitor through Google; booking mail is penciled's job.
@@ -181,6 +184,36 @@ penciled check
 `check` prints one line per calendar, for example
 `calendar google:primary: ok, synced 2m ago`. While `serve` runs, penciled
 reads your calendars again every `refresh` (15 minutes unless you change it).
+
+## Google Meet links per appointment
+
+Once Google Calendar is connected and calendar write-back (`write`) is set to
+a Google calendar, any service can offer **Google Meet** under *How you meet*
+(`method = "google_meet"` in its TOML file). Without Google connected and
+write-back on, the option is disabled in the admin and saving a service that
+requires it is refused.
+
+How it works:
+
+- When a customer books a Google Meet appointment, penciled confirms the
+  booking right away without waiting on Google. Until the link is ready, the
+  confirmation page says *"Your Google Meet link is on its way by email"*.
+- In the background, penciled creates the Google Calendar event with
+  `conferenceData.createRequest` (`hangoutsMeet`) and `conferenceDataVersion=1`,
+  reads back the Meet link, and stores it on the appointment. penciled never
+  adds the customer as a Google attendee.
+- The confirmation email waits briefly (up to 60 seconds) for the link. If the
+  link arrives in time, it goes out in the confirmation email; otherwise the
+  confirmation goes out first and a follow-up **"Your meeting link"** email
+  (with an updated `.ics` invite) is sent as soon as the link arrives.
+- Once stored, the link appears on the confirmation page, in reminders, in the
+  `.ics` file, in the admin (with a **Join** button), and in the API and MCP.
+- Rescheduling updates the Google event with `PATCH` and keeps the same Meet
+  link. Cancelling deletes the Google event as usual.
+- If creating the Meet link fails, the appointment stays confirmed. The error
+  shows on `/admin/delivery` and on the appointment's admin page, where you can
+  retry or enter a link by hand (`https://` only), which is then emailed to the
+  customer.
 
 ## When something goes wrong
 
