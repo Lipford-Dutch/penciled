@@ -76,7 +76,7 @@ func TestPrivateNoteNeverLeaks(t *testing.T) {
 	if err := svc.Store.SetPrivateNote(ctx, b.ID, privateSecret, now); err != nil {
 		t.Fatal(err)
 	}
-	// Everything that sends: a details edit with the email, a move, a cancel.
+	// What sends: a details edit with the email, then a move.
 	if _, err := svc.UpdateDetails(ctx, b.ID, booking.Details{Name: "Ann Lee-Park", Email: "ann@example.com", EmailCustomer: true}, now); err != nil {
 		t.Fatal(err)
 	}
