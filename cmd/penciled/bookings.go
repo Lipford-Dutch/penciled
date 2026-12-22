@@ -38,6 +38,23 @@ type jsonBooking struct {
 	CancelToken     string       `json:"cancel_token,omitempty"`
 	RescheduleToken string       `json:"reschedule_token,omitempty"`
 	Answers         []jsonAnswer `json:"answers,omitempty"`
+	Meeting         *jsonMeeting `json:"meeting,omitempty"`
+}
+
+// jsonMeeting is a booking's meeting method in --json output.
+type jsonMeeting struct {
+	Method  string `json:"method"`
+	URL     string `json:"url,omitempty"`
+	Phone   string `json:"phone,omitempty"`
+	Address string `json:"address,omitempty"`
+	Note    string `json:"note,omitempty"`
+}
+
+func meetingJSON(m booking.Meeting) *jsonMeeting {
+	if m.Method == "" {
+		return nil
+	}
+	return &jsonMeeting{Method: m.Method, URL: m.URL, Phone: m.Phone, Address: m.Address, Note: m.Note}
 }
 
 // jsonAnswer is one intake answer in --json output.
@@ -84,7 +101,7 @@ func toJSON(b booking.Booking) jsonBooking {
 		Name: b.Name, Email: b.Email, Phone: b.Phone, TimeZone: b.TimeZone, Note: b.Note, Status: b.Status,
 		CreatedAt: f(b.CreatedAt), UpdatedAt: f(b.UpdatedAt),
 		Street: b.Street, City: b.City, PostalCode: b.PostalCode, Zone: b.Zone, CrewSlug: b.CrewSlug,
-		Answers: answersJSON(b.Answers),
+		Answers: answersJSON(b.Answers), Meeting: meetingJSON(b.Meeting),
 	}
 }
 
@@ -101,6 +118,7 @@ func cmdBook(gf globalFlags, args []string, stdout, stderr io.Writer) int {
 	fs.StringVar(&r.City, "city", "", "city or town (visit types)")
 	fs.StringVar(&r.PostalCode, "postal", "", "postal code (visit types)")
 	fs.StringVar(&r.CrewSlug, "crew", "", "crew slug (multi-crew setups)")
+	fs.StringVar(&r.Meeting, "meeting", "", "meeting method when the type offers several (video, we_call, you_call, office, other)")
 	answers := answerFlags{}
 	fs.Var(answers, "answer", "answer to an intake question as id=value (repeatable)")
 	pos, err := parseInterspersed(fs, args)
@@ -109,7 +127,8 @@ func cmdBook(gf globalFlags, args []string, stdout, stderr io.Writer) int {
 	}
 	if len(pos) != 2 {
 		fmt.Fprintln(stderr, "usage: penciled book <type> <start> --name <n> --email <e> [--zone <iana>] [--note <t>]\n"+
-			"                     [--phone <p> --street <s> --city <c> --postal <code>] [--answer <id>=<value>]... [--json]")
+			"                     [--phone <p> --street <s> --city <c> --postal <code>] [--meeting <method>]\n"+
+			"                     [--answer <id>=<value>]... [--json]")
 		return exitUsage
 	}
 	r.Type = pos[0]
