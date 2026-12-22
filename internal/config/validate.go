@@ -48,6 +48,7 @@ type rawBusiness struct {
 	TimeFormat string `toml:"time_format"`
 	Holidays   string `toml:"holidays"`
 	Mode       string `toml:"mode"`
+	Office     string `toml:"office_address"`
 }
 
 type rawEventType struct {
@@ -72,6 +73,7 @@ type rawEventType struct {
 	Reminders     []string      `toml:"reminders"`
 	Questions     []rawQuestion `toml:"question"`
 	Crews         []string      `toml:"crews"`
+	Meetings      []rawMeeting  `toml:"meeting"`
 }
 
 type rawHours struct {
@@ -141,6 +143,12 @@ func parseConfigBytes(data []byte, rel string) (*Config, []FieldError) {
 	if holidays != "" && holidays != HolidaysUS {
 		errs = append(errs, FieldError{File: rel, Key: "business.holidays", Msg: `must be "" or "us"`})
 	}
+	office := strings.TrimSpace(raw.Business.Office)
+	if len(office) > maxMeetingText {
+		errs = append(errs, FieldError{File: rel, Key: "business.office_address", Msg: "is too long"})
+	} else if hasControl(office) {
+		errs = append(errs, FieldError{File: rel, Key: "business.office_address", Msg: "must be a single line of text"})
+	}
 	mode := strings.TrimSpace(raw.Business.Mode)
 	if mode == "" {
 		mode = ModeBoth
@@ -176,6 +184,7 @@ func parseConfigBytes(data []byte, rel string) (*Config, []FieldError) {
 			TimeFormat: tf,
 			Holidays:   holidays,
 			Mode:       mode,
+			Office:     office,
 			Location:   loc,
 		},
 		Server:   server,
@@ -259,10 +268,13 @@ func parseEventTypeBytes(data []byte, rel, slug, defaultTZ string, defaultLoc *t
 	} else if cancelCutoff > MaxCancelCutoff {
 		errs = append(errs, FieldError{File: rel, Key: "cancel_cutoff", Msg: "must be at most 720h (30 days)"})
 	}
+	meetings, meetErrs := parseMeetings(rel, raw.Meetings, raw.NeedsAddress)
+	errs = append(errs, meetErrs...)
+	needsAddress := len(meetings) > 0 && meetings[0].Method == MethodAddress
 	travelBuf, msg := parseDurationMinutes(raw.TravelBuffer, false)
 	if msg != "" {
 		errs = append(errs, FieldError{File: rel, Key: "travel_buffer", Msg: msg})
-	} else if travelBuf > 0 && !raw.NeedsAddress {
+	} else if travelBuf > 0 && !needsAddress {
 		errs = append(errs, FieldError{File: rel, Key: "travel_buffer", Msg: "only applies with needs_address = true"})
 	}
 	if raw.DailyCap < 0 {
@@ -357,7 +369,8 @@ func parseEventTypeBytes(data []byte, rel, slug, defaultTZ string, defaultLoc *t
 		Archived:      raw.Archived,
 		Hours:         hours,
 		Windows:       windows,
-		NeedsAddress:  raw.NeedsAddress,
+		NeedsAddress:  needsAddress,
+		Meetings:      meetings,
 		TravelBuffer:  travelBuf,
 		Reminders:     reminders,
 		Questions:     questions,
