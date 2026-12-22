@@ -49,6 +49,17 @@ type bookingPageData struct {
 	Phone      string
 	PhoneURI   template.URL
 	Email      string
+
+	Meeting       *meetingBlock     // how they meet, after booking; nil when the booking has no method
+	MeetingFields meetingFieldsData // the meeting choice on the reschedule form
+}
+
+// meetingFieldsData is what the "meeting-fields" template reads.
+type meetingFieldsData struct {
+	Meeting      meetingForm
+	FieldErrors  map[string]string
+	NeedsAddress bool
+	Form         formValues
 }
 
 func (s *Server) handleBookingGet(w http.ResponseWriter, r *http.Request) {
@@ -142,7 +153,7 @@ func (s *Server) handleBookingReschedule(w http.ResponseWriter, r *http.Request)
 		maxReschedules = cfg.Server.MaxReschedulesPerBooking
 	}
 
-	_, err = s.svc.RescheduleWithLimit(r.Context(), booking.ByToken(b.RescheduleToken), newStart.UTC(), s.now(), maxReschedules)
+	_, err = s.svc.RescheduleMeeting(r.Context(), booking.ByToken(b.RescheduleToken), newStart.UTC(), s.now(), maxReschedules, rescheduleChoice(r))
 	if err != nil {
 		if s.paused(w, r, "", "reschedule booking", err) {
 			return
@@ -164,6 +175,10 @@ func (s *Server) handleBookingReschedule(w http.ResponseWriter, r *http.Request)
 			msg := "Could not reschedule this booking. Please pick another time."
 			if ve.Field == "booking" && ve.Msg == "is cancelled" {
 				msg = "This booking has already been cancelled."
+			} else if ve.Field == "phone" {
+				msg = "Enter the phone number we should call, like 555 123 4567."
+			} else if ve.Field == "meeting" {
+				msg = "Choose how you would like to meet."
 			} else if ve.Msg != "" {
 				msg = strings.ToUpper(ve.Msg[:1]) + ve.Msg[1:] + "."
 			}
@@ -219,8 +234,9 @@ func (s *Server) handleBookingICS(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	_, loc := resolveZone(zone, cfg.Business.TimeZone)
-	desc := promiseSentence(b.Kind, b.Start.In(loc), b.End.In(loc), cfg.Business.TimeFormat) +
-		"\nChange or cancel: " + cfg.Server.BaseURL + "/b/" + token
+	desc := promiseSentence(b.Kind, b.Start.In(loc), b.End.In(loc), cfg.Business.TimeFormat) + "\n" +
+		booking.ViewMeeting(b, cfg.Business.Name).Text() +
+		"Change or cancel: " + cfg.Server.BaseURL + "/b/" + token
 	body, err := mail.BuildICS(mail.ICSParams{
 		Booking: b, EventName: name, BusinessName: cfg.Business.Name, BaseURL: cfg.Server.BaseURL,
 		Sequence: b.RescheduleCount, Now: b.UpdatedAt, Description: desc, Download: true,
@@ -366,6 +382,10 @@ func (s *Server) renderBookingPage(
 	if bizCfg != nil {
 		data.Phone, data.Email = bizCfg.Business.Phone, bizCfg.Business.Email
 		data.PhoneURI = template.URL(config.PhoneURI(bizCfg.Business.Phone)) // digits only
+	}
+	data.Meeting = newMeetingBlock(b, bizName)
+	if showResched && bizCfg != nil {
+		data.MeetingFields = rescheduleMeetingFields(r, b, et.MeetingsFor(bizCfg.Business))
 	}
 	s.render(w, r, status, "booking.html", &data)
 }

@@ -89,3 +89,37 @@ func (v MeetingView) Text() string {
 	}
 	return s
 }
+
+// OwnerLines is the meeting for the owner: the method and what to do, one
+// line each ("Call the customer: 555 123 4567"), or nil when there is none.
+func (v MeetingView) OwnerLines() []string {
+	if !v.Shown() {
+		return nil
+	}
+	lines := []string{"How you meet: " + v.Label}
+	switch v.Method {
+	case config.MethodOffice:
+		lines = append(lines, "Office: "+v.Address)
+	case config.MethodWeCall:
+		lines = append(lines, "Call the customer: "+v.Phone)
+	case config.MethodYouCall:
+		lines = append(lines, "The customer calls: "+v.Phone)
+	case config.MethodVideo:
+		lines = append(lines, "Join: "+v.URL)
+	case config.MethodOther:
+		lines = append(lines, v.Line)
+	}
+	if v.Note != "" {
+		lines = append(lines, v.Note)
+	}
+	return lines
+}
+
+// EventLocation is the place for b's calendar event: the visit address, or
+// the meeting's location.
+func EventLocation(b Booking) string {
+	if addr := b.Address(); addr != "" {
+		return addr
+	}
+	return ViewMeeting(b, "").Location()
+}

@@ -239,6 +239,8 @@
         {{end}}
       </div>
 
+      {{template "meeting-fields" .}}
+
       {{if .NeedsAddress}}
       <div class="field{{if index .FieldErrors "phone"}} field--error{{end}}">
         <label for="visitor-phone">Phone number</label>
@@ -343,3 +345,4 @@
   </div>
 </main>
 {{end}}
+

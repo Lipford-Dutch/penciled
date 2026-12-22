@@ -302,7 +302,7 @@ func (w *Writer) push(ctx context.Context, cfg *config.Config, ev store.Calendar
 			return b.UpdatedAt, c.remove(ctx, ev.EventID)
 		}
 		summary, desc := w.eventText(b, cfg.Business.TimeFormat, func(s string) string { return s })
-		return b.UpdatedAt, c.put(ctx, ev.EventID, caldavEvent(b, ev.EventID, summary, desc, b.Address(), w.now()))
+		return b.UpdatedAt, c.put(ctx, ev.EventID, caldavEvent(b, ev.EventID, summary, desc, booking.EventLocation(b), w.now()))
 	}
 	g, err := OpenGoogle(w.DataDir, cfg.Calendar.Google, w.Endpoints)
 	if err != nil {
@@ -327,7 +327,7 @@ func (w *Writer) event(b store.Booking, id, timeFormat string) gEvent {
 		loc = et.Location
 	}
 	return gEvent{
-		ID: id, Status: "confirmed", Summary: summary, Description: desc, Location: b.Address(),
+		ID: id, Status: "confirmed", Summary: summary, Description: desc, Location: booking.EventLocation(b),
 		Start:              gTime{DateTime: b.Start.UTC().Format(time.RFC3339), TimeZone: loc.String()},
 		End:                gTime{DateTime: b.End.UTC().Format(time.RFC3339), TimeZone: loc.String()},
 		ExtendedProperties: privateProps(b.ID),
@@ -355,6 +355,9 @@ func (w *Writer) eventText(b store.Booking, timeFormat string, esc func(string) 
 	}
 	if b.Phone != "" {
 		lines = append(lines, esc("Phone: "+b.Phone))
+	}
+	for _, l := range booking.ViewMeeting(b, "").OwnerLines() {
+		lines = append(lines, esc(l))
 	}
 	summary := name + ": " + b.Name
 	if b.Kind == "window" {

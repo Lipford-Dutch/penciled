@@ -27,7 +27,7 @@ func (h *Handler) handleWebhooks(w http.ResponseWriter, r *http.Request) {
 		SelectedEvents []string
 	}{
 		shellData: h.newShell(r, "Webhooks", "settings/integrations"),
-		Events:    []string{"booking.created", "booking.rescheduled", "booking.reassigned", "booking.canceled", "booking.on_the_way", "booking.completed", "calendar.sync_failed"},
+		Events:    []string{"booking.created", "booking.rescheduled", "booking.updated", "booking.reassigned", "booking.canceled", "booking.on_the_way", "booking.completed", "calendar.sync_failed"},
 	}
 	ctx := r.Context()
 	st := h.svc.Store

@@ -57,8 +57,8 @@ func loadAssets() (*assets, error) {
 	// Public pages share layout.html.
 	pages := map[string][]string{
 		"index.html":   {"templates/layout.html", "templates/index.html"},
-		"picker.html":  {"templates/layout.html", "templates/picker.html"},
-		"booking.html": {"templates/layout.html", "templates/booking.html"},
+		"picker.html":  {"templates/layout.html", "templates/picker.html", "templates/meeting.html"},
+		"booking.html": {"templates/layout.html", "templates/booking.html", "templates/meeting.html"},
 		"error.html":   {"templates/layout.html", "templates/error.html"},
 	}
 	for page, files := range pages {
