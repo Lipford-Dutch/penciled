@@ -87,22 +87,28 @@ func TestServiceFormGoogleMeetDisabledWithoutGoogle(t *testing.T) {
 	}
 
 	// Google connected and write-back on: enabled and saves cleanly.
-	env2 := newTestEnv(t, true)
-	csrf2 := env2.signIn(t, "owner-secret-pass-123")
-	connectGoogleForMeet(t, env2.dir, "primary")
-	page2 := env2.get("/admin/event-types/new").Body.String()
-	if strings.Contains(page2, `name="meeting" value="google_meet" disabled`) {
+	cfgPath := filepath.Join(env.dir, "config.toml")
+	rawCfg, err := os.ReadFile(cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	updatedCfg := strings.Replace(string(rawCfg), `write = ""`, `write = "primary"`, 1)
+	if err := os.WriteFile(cfgPath, []byte(updatedCfg), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	page = env.get("/admin/event-types/new").Body.String()
+	if strings.Contains(page, `name="meeting" value="google_meet" disabled`) {
 		t.Error("google_meet checkbox should be enabled when Google is connected with write-back on")
 	}
-	res2 := env2.postForm("/admin/event-types", url.Values{
-		"csrf_token": {csrf2}, "name": {"Meet call"}, "kind": {"exact"}, "length": {"30"}, "length_unit": {"m"},
+	res = env.postForm("/admin/event-types", url.Values{
+		"csrf_token": {csrf}, "name": {"Meet call"}, "kind": {"exact"}, "length": {"30"}, "length_unit": {"m"},
 		"minimum_notice": {"0"}, "how_far_ahead": {"30"}, "enabled": {"1"}, "hours_mon": {"09:00-17:00"},
 		"meeting": {"google_meet"}, "meeting_google_meet_instructions": {"Join on time"},
 	})
-	if res2.Code != http.StatusSeeOther {
-		t.Fatalf("save with Google ready: status %d\n%s", res2.Code, res2.Body.String())
+	if res.Code != http.StatusSeeOther {
+		t.Fatalf("save with Google ready: status %d\n%s", res.Code, res.Body.String())
 	}
-	_, et, err := config.LoadType(env2.dir, "meet-call")
+	_, et, err := config.LoadType(env.dir, "meet-call")
 	if err != nil {
 		t.Fatal(err)
 	}
