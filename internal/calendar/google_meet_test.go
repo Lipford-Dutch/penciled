@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Lipford-Dutch/penciled/internal/booking"
 	"github.com/Lipford-Dutch/penciled/internal/config"
@@ -159,5 +160,78 @@ func TestGoogleMeetCreationFailureKeepsBookingAndRecordsDeliveryError(t *testing
 	}
 	if len(items) != 1 || items[0].Kind != store.DeliveryKindCalendar || !strings.Contains(items[0].SubKind, "Google Meet link") {
 		t.Fatalf("delivery items = %+v, want Google Meet link failure", items)
+	}
+}
+
+func TestGooglePatchClearsOldLocationOnMethodChange(t *testing.T) {
+	e, svc := connected(t, googleTOML)
+	body := `name = "Consult"
+kind = "exact"
+length = "30m"
+minimum_notice = "0m"
+how_far_ahead = "30d"
+enabled = true
+
+[[meeting]]
+method = "office"
+address = "12 Main St, Springfield"
+
+[[meeting]]
+method = "video"
+url = "https://video.example.com/room"
+
+[[meeting]]
+method = "google_meet"
+
+[hours]
+fri = ["09:00-17:00"]
+`
+	if err := os.WriteFile(filepath.Join(e.dir, "types", "consult.toml"), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	b, err := svc.Book(ctx, booking.Request{
+		Type:    "consult",
+		Start:   call9,
+		Name:    "Ann Avery",
+		Email:   "ann@example.com",
+		Meeting: config.MethodOffice,
+	}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := eventID(b)
+	if ev := e.google.Events("primary")[id]; ev.Location != "12 Main St, Springfield" {
+		t.Fatalf("initial location = %q, want office address", ev.Location)
+	}
+
+	// Change from office to video: location must update from the office address to the video link.
+	if _, err := svc.ChangeMeeting(ctx, booking.ByID(b.ID), booking.MeetingChoice{Method: config.MethodVideo}, now.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if ev := e.google.Events("primary")[id]; ev.Location != "https://video.example.com/room" {
+		t.Fatalf("after office->video location = %q, want video link", ev.Location)
+	}
+
+	// Change from video to google_meet (before link exists, so Location() is ""):
+	// PATCH must send "location":"" and clear the previous location on Google Calendar.
+	if _, err := svc.ChangeMeeting(ctx, booking.ByID(b.ID), booking.MeetingChoice{Method: config.MethodGoogleMeet}, now.Add(2*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	ev := e.google.Events("primary")[id]
+	if ev.Location != "" {
+		t.Fatalf("after video->google_meet location = %q, want cleared empty location", ev.Location)
+	}
+	if !config.ValidVideoURL(ev.HangoutLink) {
+		t.Fatalf("hangoutLink = %q, want Meet link created on patch", ev.HangoutLink)
+	}
+
+	// Reschedule the Meet booking: link must remain unchanged.
+	if _, err := svc.Reschedule(ctx, booking.ByID(b.ID), call10, now.Add(3*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	evAfter := e.google.Events("primary")[id]
+	if evAfter.HangoutLink != ev.HangoutLink {
+		t.Fatalf("after reschedule hangoutLink = %q, want unchanged %q", evAfter.HangoutLink, ev.HangoutLink)
 	}
 }

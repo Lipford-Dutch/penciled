@@ -58,6 +58,21 @@ type gEntryPoint struct {
 	URI            string `json:"uri,omitempty"`
 }
 
+// gEventPatch is the PATCH body for updating an existing Google event.
+// Summary, Description and Location have no omitempty so clearing a field
+// sends "" and clears it on Google Calendar, while ConferenceData keeps
+// omitempty so an existing Google Meet conference is preserved.
+type gEventPatch struct {
+	Status             string           `json:"status,omitempty"`
+	Summary            string           `json:"summary"`
+	Description        string           `json:"description"`
+	Location           string           `json:"location"`
+	Start              gTime            `json:"start"`
+	End                gTime            `json:"end"`
+	ExtendedProperties *gProperties     `json:"extendedProperties,omitempty"`
+	ConferenceData     *gConferenceData `json:"conferenceData,omitempty"`
+}
+
 type gTime struct {
 	Date     string `json:"date,omitempty"`     // all-day: YYYY-MM-DD
 	DateTime string `json:"dateTime,omitempty"` // RFC 3339
@@ -158,7 +173,17 @@ func (g *Google) upsert(ctx context.Context, calID string, ev gEvent) (gEvent, e
 	if !statusIs(err, http.StatusConflict) {
 		return out, err
 	}
-	err = g.do(ctx, http.MethodPatch, eventPath(calID)+"/"+url.PathEscape(ev.ID), q, ev, &out)
+	patch := gEventPatch{
+		Status:             ev.Status,
+		Summary:            ev.Summary,
+		Description:        ev.Description,
+		Location:           ev.Location,
+		Start:              ev.Start,
+		End:                ev.End,
+		ExtendedProperties: ev.ExtendedProperties,
+		ConferenceData:     ev.ConferenceData,
+	}
+	err = g.do(ctx, http.MethodPatch, eventPath(calID)+"/"+url.PathEscape(ev.ID), q, patch, &out)
 	return out, err
 }
 

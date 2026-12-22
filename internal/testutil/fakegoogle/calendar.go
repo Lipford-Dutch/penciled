@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"sort"
 	"strconv"
@@ -231,8 +232,14 @@ func (f *Fake) update(w http.ResponseWriter, r *http.Request) {
 }
 
 func (f *Fake) patch(w http.ResponseWriter, r *http.Request) {
-	e, ok := decodeEvent(r)
-	if !ok {
+	raw, err := io.ReadAll(r.Body)
+	if err != nil {
+		apiError(w, http.StatusBadRequest, "invalid event")
+		return
+	}
+	var e Event
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &e); err != nil || json.Unmarshal(raw, &fields) != nil {
 		apiError(w, http.StatusBadRequest, "invalid event")
 		return
 	}
@@ -244,19 +251,41 @@ func (f *Fake) patch(w http.ResponseWriter, r *http.Request) {
 		if prev == nil {
 			return http.StatusNotFound, nil
 		}
-		e.ID = id
-		if e.Status == "" {
-			e.Status = "confirmed"
+		// Model Google Calendar PATCH semantics: only keys present in the
+		// JSON body overwrite existing fields, so omitted fields stick.
+		merged := *prev
+		if _, ok := fields["status"]; ok {
+			merged.Status = e.Status
 		}
-		if prev.HangoutLink != "" {
-			// Patch preserves the existing conference and Meet link.
-			e.HangoutLink = prev.HangoutLink
-			e.ConferenceData = prev.ConferenceData
-		} else {
-			f.applyConference(&e, confVer)
+		if _, ok := fields["summary"]; ok {
+			merged.Summary = e.Summary
 		}
-		cal[id] = &e
-		return http.StatusOK, e
+		if _, ok := fields["description"]; ok {
+			merged.Description = e.Description
+		}
+		if _, ok := fields["location"]; ok {
+			merged.Location = e.Location
+		}
+		if _, ok := fields["start"]; ok {
+			merged.Start = e.Start
+		}
+		if _, ok := fields["end"]; ok {
+			merged.End = e.End
+		}
+		if _, ok := fields["extendedProperties"]; ok {
+			merged.ExtendedProperties = e.ExtendedProperties
+		}
+		if merged.Status == "" {
+			merged.Status = "confirmed"
+		}
+		if prev.HangoutLink == "" {
+			if _, ok := fields["conferenceData"]; ok {
+				merged.ConferenceData = e.ConferenceData
+				f.applyConference(&merged, confVer)
+			}
+		}
+		cal[id] = &merged
+		return http.StatusOK, merged
 	})
 }
 
