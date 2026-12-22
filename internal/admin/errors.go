@@ -186,6 +186,8 @@ func bookingFieldLabel(field string) string {
 		return "City or town"
 	case "postal_code":
 		return "Postal code"
+	case "meeting":
+		return "How you meet"
 	case "note":
 		return "Note"
 	case "start":

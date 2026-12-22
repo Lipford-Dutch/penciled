@@ -26,6 +26,7 @@ type businessFormData struct {
 	BusinessName   string
 	BusinessPhone  string
 	BusinessEmail  string
+	OfficeAddress  string
 	MaxPerIP       string
 	MaxPerEmail    string
 	MaxReschedules string
@@ -94,6 +95,9 @@ func (h *Handler) handleBusinessPost(w http.ResponseWriter, r *http.Request) {
 
 	if _, sent := r.PostForm["business_phone"]; sent {
 		nextCfg.Business.Phone = d.BusinessPhone
+	}
+	if _, sent := r.PostForm["office_address"]; sent {
+		nextCfg.Business.Office = d.OfficeAddress
 	}
 	if _, sent := r.PostForm["business_email"]; sent {
 		nextCfg.Business.Email = d.BusinessEmail

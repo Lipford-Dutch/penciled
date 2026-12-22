@@ -24,6 +24,9 @@ func FormatConfig(cfg *Config) []byte {
 	if cfg.Business.TimeFormat != "" && cfg.Business.TimeFormat != TimeFormat12h {
 		fmt.Fprintf(&b, "time_format = %s\n", tomlString(cfg.Business.TimeFormat))
 	}
+	if cfg.Business.Office != "" {
+		fmt.Fprintf(&b, "office_address = %s\n", tomlString(cfg.Business.Office))
+	}
 	if cfg.Business.Mode != "" && cfg.Business.Mode != ModeBoth {
 		fmt.Fprintf(&b, "mode = %s\n", tomlString(cfg.Business.Mode))
 	}
@@ -260,6 +263,8 @@ func FormatEventType(et *EventType, defaultTZ string) []byte {
 			fmt.Fprintf(&b, "days = %s\n", tomlStringSlice(ds))
 		}
 	}
+
+	writeMeetingsTOML(&b, et)
 
 	for _, q := range et.Questions {
 		b.WriteString("\n[[question]]\n")

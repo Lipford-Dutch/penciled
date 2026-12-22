@@ -28,7 +28,7 @@ func TestMigrateFromEmpty(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"0002_bookings.sql", "0004_calendar.sql", "0005_mail.sql", "0006_service.sql", "0007_admin.sql", "0008_source_origin.sql", "0009_review_fixes.sql", "0010_booking_phone.sql", "0011_booking_changed_by.sql", "0012_api_tokens.sql", "0013_instance_state.sql", "0014_webhooks.sql", "0015_reminders_answers.sql", "0016_calendar_event_retry.sql", "0017_crews_and_job_status.sql", "0018_status_hold.sql", "0019_calendar_event_abandoned.sql"}; !reflect.DeepEqual(got, want) {
+	if want := []string{"0002_bookings.sql", "0004_calendar.sql", "0005_mail.sql", "0006_service.sql", "0007_admin.sql", "0008_source_origin.sql", "0009_review_fixes.sql", "0010_booking_phone.sql", "0011_booking_changed_by.sql", "0012_api_tokens.sql", "0013_instance_state.sql", "0014_webhooks.sql", "0015_reminders_answers.sql", "0016_calendar_event_retry.sql", "0017_crews_and_job_status.sql", "0018_status_hold.sql", "0019_calendar_event_abandoned.sql", "0020_booking_meeting.sql"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("migrations = %v, want %v", got, want)
 	}
 	info, err := os.Stat(filepath.Join(dir, FileName))
@@ -57,8 +57,8 @@ func TestMigrateTwiceIsNoOp(t *testing.T) {
 		t.Fatalf("second migrate: %v", err)
 	}
 	names, _ := s2.Migrations(ctx)
-	if len(names) != 17 {
-		t.Fatalf("migrations = %v, want seventeen entries", names)
+	if len(names) != 18 {
+		t.Fatalf("migrations = %v, want eighteen entries", names)
 	}
 	list, err := s2.List(ctx, ListFilter{})
 	if err != nil || len(list) != 1 {
@@ -170,5 +170,34 @@ func sample(cancel, resched string) Booking {
 		Name: "A", Email: "a@example.com", TimeZone: "America/New_York",
 		Status: StatusConfirmed, CancelToken: cancel, RescheduleToken: resched,
 		CreatedAt: start.Add(-24 * time.Hour), UpdatedAt: start.Add(-24 * time.Hour),
+	}
+}
+
+// A booking's meeting is stored, read back and changed by Update.
+func TestBookingMeetingRoundTrip(t *testing.T) {
+	ctx := context.Background()
+	s := openTemp(t, t.TempDir())
+	if err := s.migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Date(2027, 3, 12, 14, 0, 0, 0, time.UTC)
+	b := Booking{EventType: "talk", Kind: "exact", Start: start, End: start.Add(time.Hour), Name: "Ann",
+		Email: "ann@example.com", Status: StatusConfirmed, CancelToken: "c", RescheduleToken: "r",
+		Meeting: Meeting{Method: "video", URL: "https://meet.example.com/a", Note: "Join early"}}
+	var err error
+	if err = s.WithTx(ctx, func(tx *Tx) error { b, err = tx.Insert(ctx, b); return err }); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.ByID(ctx, b.ID)
+	if err != nil || got.Meeting != b.Meeting {
+		t.Fatalf("got %+v, %v", got.Meeting, err)
+	}
+	got.Meeting, got.Phone = Meeting{Method: "we_call"}, "555 123 4567"
+	if err := s.WithTx(ctx, func(tx *Tx) error { return tx.Update(ctx, got) }); err != nil {
+		t.Fatal(err)
+	}
+	again, _ := s.ByID(ctx, b.ID)
+	if again.Meeting != got.Meeting || again.Phone != "555 123 4567" {
+		t.Fatalf("after update %+v %q", again.Meeting, again.Phone)
 	}
 }

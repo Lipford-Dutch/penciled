@@ -658,3 +658,21 @@ fieldset.field > legend {
     break-inside: avoid;
   }
 }
+
+/* Service form, "How you meet": each method's settings sit under its box. */
+.meeting-methods {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.meeting-setting {
+  margin-left: var(--space-6);
+}
+
+/* An appointment's meeting with its Call or Join button. */
+.meeting-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}

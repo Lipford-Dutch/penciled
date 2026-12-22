@@ -204,16 +204,86 @@
         <input type="checkbox" name="enabled" value="1"{{if .Enabled}} checked{{end}}>
         <span>Active (customers can book it)</span>
       </label>
-      {{if .ShowVisits}}
-      <label class="checkbox-row">
-        <input type="checkbox" name="needs_address" value="1"{{if .NeedsAddress}} checked{{end}}>
-        <span>Visit at the customer's address (checks service area and travel time)</span>
-      </label>
-      {{else if .NeedsAddress}}
-      <input type="hidden" name="needs_address" value="1">
-      {{end}}
     </div>
   </section>
+
+  {{with .Meeting}}
+  <section class="admin-card" aria-labelledby="meeting-head">
+    <h2 id="meeting-head">How you meet</h2>
+    <p class="hint">Tick each way this service can happen. With more than one, the customer picks while booking. Links and phone numbers are shown only after booking.</p>
+    {{with .Problem}}<div class="notice notice--attention" role="status"><span>{{.}}</span></div>{{end}}
+    <fieldset class="field meeting-methods{{if fieldErr $.FieldErrors "meeting_methods"}} field--error{{end}}" id="meeting_methods"{{if fieldErr $.FieldErrors "meeting_methods"}} aria-describedby="err-meeting_methods"{{end}}>
+      <legend>Ways to meet</legend>
+      {{with fieldErr $.FieldErrors "meeting_methods"}}<p class="hint field__error" id="err-meeting_methods">{{.}}</p>{{end}}
+
+      {{if $.ShowVisits}}
+      <label class="checkbox-row">
+        <input type="checkbox" name="meeting" value="address"{{if .Has "address"}} checked{{end}}>
+        <span>At your address (a visit: checks service area and travel time; cannot be combined with other ways)</span>
+      </label>
+      {{else if .Has "address"}}
+      <input type="hidden" name="meeting" value="address">
+      {{end}}
+
+      <label class="checkbox-row">
+        <input type="checkbox" name="meeting" value="office"{{if .Has "office"}} checked{{end}}>
+        <span>At our office</span>
+      </label>
+      <div class="field meeting-setting{{if fieldErr $.FieldErrors "meeting_office_address"}} field--error{{end}}">
+        <label for="meeting_office_address">Office address{{if .BizOffice}} (optional){{end}}</label>
+        <input class="input" id="meeting_office_address" name="meeting_office_address" type="text" maxlength="500" value="{{.OfficeAddress}}"{{if .BizOffice}} placeholder="{{.BizOffice}}"{{end}}{{if fieldErr $.FieldErrors "meeting_office_address"}} aria-invalid="true" aria-describedby="err-meeting_office_address"{{end}}>
+        {{with fieldErr $.FieldErrors "meeting_office_address"}}<p class="hint field__error" id="err-meeting_office_address">{{.}}</p>{{end}}
+        <p class="hint">{{if .BizOffice}}Leave empty to use the business address.{{else}}Or add one in Settings › Business for every service.{{end}}</p>
+      </div>
+
+      <label class="checkbox-row">
+        <input type="checkbox" name="meeting" value="we_call"{{if .Has "we_call"}} checked{{end}}>
+        <span>We call you (the customer gives a phone number)</span>
+      </label>
+      <div class="field meeting-setting{{if fieldErr $.FieldErrors "meeting_we_call_instructions"}} field--error{{end}}">
+        <label for="meeting_we_call_instructions">Words for the customer (optional)</label>
+        <input class="input" id="meeting_we_call_instructions" name="meeting_we_call_instructions" type="text" maxlength="500" value="{{.WeCallInstructions}}"{{if fieldErr $.FieldErrors "meeting_we_call_instructions"}} aria-invalid="true" aria-describedby="err-meeting_we_call_instructions"{{end}}>
+        {{with fieldErr $.FieldErrors "meeting_we_call_instructions"}}<p class="hint field__error" id="err-meeting_we_call_instructions">{{.}}</p>{{end}}
+      </div>
+
+      <label class="checkbox-row">
+        <input type="checkbox" name="meeting" value="you_call"{{if .Has "you_call"}} checked{{end}}>
+        <span>You call us</span>
+      </label>
+      <div class="field meeting-setting{{if fieldErr $.FieldErrors "meeting_you_call_phone"}} field--error{{end}}">
+        <label for="meeting_you_call_phone">Number to call{{if .BizPhone}} (optional){{end}}</label>
+        <input class="input" id="meeting_you_call_phone" name="meeting_you_call_phone" type="tel" maxlength="40" value="{{.YouCallPhone}}"{{if .BizPhone}} placeholder="{{.BizPhone}}"{{end}}{{if fieldErr $.FieldErrors "meeting_you_call_phone"}} aria-invalid="true" aria-describedby="err-meeting_you_call_phone"{{end}}>
+        {{with fieldErr $.FieldErrors "meeting_you_call_phone"}}<p class="hint field__error" id="err-meeting_you_call_phone">{{.}}</p>{{end}}
+        <p class="hint">{{if .BizPhone}}Leave empty to use the business phone.{{else}}Or add a business phone in Settings › Business.{{end}}</p>
+      </div>
+
+      <label class="checkbox-row">
+        <input type="checkbox" name="meeting" value="video"{{if .Has "video"}} checked{{end}}>
+        <span>Video call (a fixed link: Zoom personal room, Teams, Meet, Whereby …)</span>
+      </label>
+      <div class="field meeting-setting{{if fieldErr $.FieldErrors "meeting_video_url"}} field--error{{end}}">
+        <label for="meeting_video_url">Video link</label>
+        <input class="input" id="meeting_video_url" name="meeting_video_url" type="url" maxlength="2000" placeholder="https://" value="{{.VideoURL}}"{{if fieldErr $.FieldErrors "meeting_video_url"}} aria-invalid="true" aria-describedby="err-meeting_video_url"{{end}}>
+        {{with fieldErr $.FieldErrors "meeting_video_url"}}<p class="hint field__error" id="err-meeting_video_url">{{.}}</p>{{end}}
+      </div>
+      <div class="field meeting-setting{{if fieldErr $.FieldErrors "meeting_video_instructions"}} field--error{{end}}">
+        <label for="meeting_video_instructions">Words for the customer (optional)</label>
+        <input class="input" id="meeting_video_instructions" name="meeting_video_instructions" type="text" maxlength="500" value="{{.VideoInstructions}}"{{if fieldErr $.FieldErrors "meeting_video_instructions"}} aria-invalid="true" aria-describedby="err-meeting_video_instructions"{{end}}>
+        {{with fieldErr $.FieldErrors "meeting_video_instructions"}}<p class="hint field__error" id="err-meeting_video_instructions">{{.}}</p>{{end}}
+      </div>
+
+      <label class="checkbox-row">
+        <input type="checkbox" name="meeting" value="other"{{if .Has "other"}} checked{{end}}>
+        <span>Other</span>
+      </label>
+      <div class="field meeting-setting{{if fieldErr $.FieldErrors "meeting_other_text"}} field--error{{end}}">
+        <label for="meeting_other_text">What the customer is told</label>
+        <input class="input" id="meeting_other_text" name="meeting_other_text" type="text" maxlength="500" value="{{.OtherText}}"{{if fieldErr $.FieldErrors "meeting_other_text"}} aria-invalid="true" aria-describedby="err-meeting_other_text"{{end}}>
+        {{with fieldErr $.FieldErrors "meeting_other_text"}}<p class="hint field__error" id="err-meeting_other_text">{{.}}</p>{{end}}
+      </div>
+    </fieldset>
+  </section>
+  {{end}}
 
   <section class="admin-card">
     <h2>Weekly hours</h2>

@@ -103,6 +103,9 @@ func bookingData(kind string, b Booking) map[string]any {
 	if b.CrewSlug != "" {
 		data["crew_slug"] = b.CrewSlug
 	}
+	if m := meetingData(b.Meeting); m != nil {
+		data["meeting"] = m
+	}
 	if kind == "booking.on_the_way" {
 		if !b.OnTheWaySent.IsZero() {
 			data["on_the_way_sent_at"] = b.OnTheWaySent.UTC()
@@ -115,6 +118,22 @@ func bookingData(kind string, b Booking) map[string]any {
 		data["completed_at"] = b.CompletedAt.UTC()
 	}
 	return data
+}
+
+// meetingData is a booking's meeting for a webhook: the method and the
+// owner's own details (office, number to call, join link), never the
+// customer's phone. nil for a booking with no method.
+func meetingData(m Meeting) map[string]any {
+	if m.Method == "" {
+		return nil
+	}
+	out := map[string]any{"method": m.Method}
+	for k, v := range map[string]string{"address": m.Address, "phone": m.Phone, "url": m.URL} {
+		if v != "" {
+			out[k] = v
+		}
+	}
+	return out
 }
 
 func (s *Store) QueueSyncFailure(ctx context.Context, now time.Time) error {

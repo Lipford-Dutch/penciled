@@ -51,6 +51,12 @@
       <dd><a href="{{.MapsURL}}">{{.Address}}</a>{{if .Booking.Zone}} (zone: <span class="mono">{{.Booking.Zone}}</span>){{end}}</dd>
     </div>
     {{end}}
+    {{with .Meeting}}
+    <div class="detail-row">
+      <dt>How you meet</dt>
+      <dd class="meeting-line">{{template "meeting-cell" .}}</dd>
+    </div>
+    {{end}}
     {{if .Booking.Note}}
     <div class="detail-row">
       <dt>Note</dt>
@@ -154,6 +160,32 @@
     </div>
     <div class="actions">
       <button class="button button--small" type="submit">Reassign crew</button>
+    </div>
+  </form>
+</section>
+{{end}}
+{{with .MeetingEdit}}
+<section class="admin-card">
+  <h2>Change how you meet</h2>
+  <p class="hint">The customer is emailed the change, and the calendar event is updated. The time stays the same.</p>
+  <form class="form-stack" method="post" action="/admin/bookings/{{$.Booking.ID}}/meeting">
+    <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+    <div class="field">
+      <label for="meeting">How you meet</label>
+      <select class="input" id="meeting" name="meeting" required>
+        {{range .Options}}
+        <option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>
+        {{end}}
+      </select>
+    </div>
+    {{if .AskPhone}}
+    <div class="field">
+      <label for="meeting_phone">Customer's phone (for “We call you”)</label>
+      <input class="input" id="meeting_phone" name="phone" type="tel" maxlength="40" value="{{$.Booking.Phone}}">
+    </div>
+    {{end}}
+    <div class="actions">
+      <button class="button button--small" type="submit">Change how you meet</button>
     </div>
   </form>
 </section>

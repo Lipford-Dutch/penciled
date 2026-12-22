@@ -188,7 +188,11 @@ func (h *Handler) loadTemplates() error {
 		"outbound_resume.html", "delivery.html",
 	}
 	// Partials a page uses besides layout.html.
-	extras := map[string][]string{"day.html": {"templates/day_close.html"}}
+	extras := map[string][]string{
+		"day.html":            {"templates/day_close.html", "templates/meeting_cell.html"},
+		"bookings.html":       {"templates/meeting_cell.html"},
+		"booking_detail.html": {"templates/meeting_cell.html"},
+	}
 	for _, p := range shellPages {
 		files := append([]string{"templates/layout.html", "templates/" + p}, extras[p]...)
 		t, err := template.New("layout.html").Funcs(funcs).ParseFS(templateFS, files...)
@@ -261,6 +265,7 @@ func (h *Handler) registerRoutes() {
 	h.addRoute("POST", "/admin/bookings/{id}/cancel", false, h.handleBookingCancelPost)
 	h.addRoute("POST", "/admin/bookings/{id}/reschedule", false, h.handleBookingReschedulePost)
 	h.addRoute("POST", "/admin/bookings/{id}/crew", false, h.handleBookingCrewPost)
+	h.addRoute("POST", "/admin/bookings/{id}/meeting", false, h.handleBookingMeetingPost)
 	h.addRoute("POST", "/admin/bookings/{id}/on-the-way", false, h.handleBookingOnTheWayPost)
 	h.addRoute("POST", "/admin/bookings/{id}/done", false, h.handleBookingDonePost)
 	h.addRoute("POST", "/admin/bookings/{id}/on-the-way/undo", false, h.handleBookingOnTheWayUndoPost)

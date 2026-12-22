@@ -169,10 +169,11 @@ func encodeBookingsCSV(rows []booking.Booking, cfg *config.Config, loc *time.Loc
 	cw := csv.NewWriter(&buf)
 	cw.UseCRLF = true
 
-	header := make([]string, 0, 17+len(qLabels))
+	header := make([]string, 0, 19+len(qLabels))
 	header = append(header,
 		"id", "date", "start", "end", "time zone", "status", "service", "crew",
 		"customer name", "email", "phone", "street", "city", "postal code", "customer note",
+		"meeting method", "meeting details",
 	)
 	for _, lbl := range qLabels {
 		header = append(header, csvSafeCell(lbl))
@@ -207,7 +208,7 @@ func encodeBookingsCSV(rows []booking.Booking, cfg *config.Config, loc *time.Loc
 			answers[idx] = val
 		}
 
-		rec := make([]string, 0, 17+len(qLabels))
+		rec := make([]string, 0, 19+len(qLabels))
 		rec = append(rec,
 			strconv.FormatInt(b.ID, 10),
 			st.Format(time.DateOnly),
@@ -224,6 +225,8 @@ func encodeBookingsCSV(rows []booking.Booking, cfg *config.Config, loc *time.Loc
 			b.City,
 			b.PostalCode,
 			b.Note,
+			meetingLabel(b),
+			meetingDetails(b),
 		)
 		rec = append(rec, answers...)
 		rec = append(rec, b.CreatedAt.In(loc).Format(time.RFC3339), b.ChangedBy)

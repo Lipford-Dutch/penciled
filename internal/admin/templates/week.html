@@ -41,7 +41,7 @@
           <a class="week-appt__link" href="{{.Href}}">
             <span class="week-appt__time">{{.When}}</span>
             <span class="week-appt__customer">{{.Name}}</span>
-            <span class="week-appt__service">{{.EventName}}</span>
+            <span class="week-appt__service">{{.EventName}}{{with .Meeting}} · {{.}}{{end}}</span>
             {{if $.MultiCrew}}
             <span class="week-appt__crew">{{if .CrewName}}{{.CrewName}}{{else}}Unassigned{{end}}</span>
             {{end}}

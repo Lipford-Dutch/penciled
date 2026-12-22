@@ -20,6 +20,7 @@ type formValues struct {
 	Name           string
 	Email          string
 	Phone          string
+	Meeting        string // the chosen meeting method, when several are offered
 	Note           string
 	Street         string
 	City           string
@@ -65,6 +66,7 @@ type pickerPageData struct {
 	Questions    []questionView
 	Carry        []hiddenField // embed flag and prefilled details kept by GET forms
 	CutoffNote   string        // when online changes close, "" without a cutoff
+	Meeting      meetingForm   // how the customer would like to meet
 
 	// A visit asks for the postal code first; the picker shows once it is
 	// in the service area.
@@ -117,7 +119,7 @@ func (s *Server) handleEventTypeGet(w http.ResponseWriter, r *http.Request) {
 	// form and is never booked without the visitor confirming.
 	pf := readPrefill(q)
 	fv := formValues{Name: pf.Name, Email: pf.Email}
-	if et.NeedsAddress {
+	if et.NeedsAddress || offersWeCall(et.MeetingsFor(cfg.Business)) {
 		fv.Phone = pf.Phone
 	}
 	carry := pf.carry(isEmbed(r), et.NeedsAddress)
@@ -142,6 +144,13 @@ func (s *Server) handleEventTypePost(w http.ResponseWriter, r *http.Request) {
 		IdempotencyKey: strings.TrimSpace(r.FormValue("idempotency_key")),
 		Answers:        readAnswers(r, et.Questions),
 	}
+	offered := et.MeetingsFor(cfg.Business)
+	if len(offered) > 1 {
+		fv.Meeting = strings.TrimSpace(r.FormValue("meeting"))
+	}
+	if offersWeCall(offered) {
+		fv.Phone = strings.TrimSpace(r.FormValue("phone"))
+	}
 	if et.NeedsAddress {
 		fv.Phone = strings.TrimSpace(r.FormValue("phone"))
 		fv.Street = strings.TrimSpace(r.FormValue("street"))
@@ -160,6 +169,10 @@ func (s *Server) handleEventTypePost(w http.ResponseWriter, r *http.Request) {
 	}
 
 	startTime, fieldErrs := validateBookingForm(fv, et.NeedsAddress, et.Questions)
+	if fieldErrs == nil {
+		fieldErrs = map[string]string{}
+	}
+	checkMeetingForm(offered, fv, fieldErrs)
 	if !startTime.IsZero() {
 		dayParam = startTime.In(loc).Format("2006-01-02")
 	}
@@ -201,6 +214,7 @@ func (s *Server) handleEventTypePost(w http.ResponseWriter, r *http.Request) {
 		Name:                fv.Name,
 		Email:               fv.Email,
 		Phone:               fv.Phone,
+		Meeting:             fv.Meeting,
 		TimeZone:            tz,
 		Note:                fv.Note,
 		Street:              fv.Street,
@@ -274,6 +288,7 @@ func (s *Server) renderPicker(
 		Typed:        fv.Name+fv.Email+fv.Phone+fv.Street+fv.City+fv.Note != "" || typedAnswers(fv.Answers),
 		Carry:        hiddenFields(carry),
 		CutoffNote:   cutoffNote(et),
+		Meeting:      newMeetingForm(et.MeetingsFor(cfg.Business), fv.Meeting),
 		Day:          dayParam,
 		CheckedCode:  postal,
 		ShowPicker:   !et.NeedsAddress || postal != "",

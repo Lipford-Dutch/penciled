@@ -550,6 +550,22 @@
                   "start": {
                     "type": "string",
                     "format": "date-time"
+                  },
+                  "meeting": {
+                    "type": "string",
+                    "enum": [
+                      "address",
+                      "office",
+                      "we_call",
+                      "you_call",
+                      "video",
+                      "other"
+                    ],
+                    "description": "Optional: change the meeting method too. we_call also needs phone"
+                  },
+                  "phone": {
+                    "type": "string",
+                    "description": "The customer's phone, for we_call"
                   }
                 }
               }
@@ -802,6 +818,7 @@
           "time_zone",
           "enabled",
           "needs_address",
+          "meetings",
           "questions",
           "reminder_minutes"
         ],
@@ -858,6 +875,21 @@
           "needs_address": {
             "type": "boolean",
             "description": "A visit: booking needs phone and address"
+          },
+          "meetings": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "address",
+                "office",
+                "we_call",
+                "you_call",
+                "video",
+                "other"
+              ]
+            },
+            "description": "The meeting methods offered, in display order. With several, a booking names one in meeting"
           },
           "questions": {
             "type": "array",
@@ -1060,6 +1092,9 @@
               "$ref": "#/components/schemas/Answer"
             },
             "description": "Answers to the event type's intake questions, in form order. Never sent in webhooks"
+          },
+          "meeting": {
+            "$ref": "#/components/schemas/Meeting"
           }
         }
       },
@@ -1109,6 +1144,18 @@
           "crew_slug": {
             "type": "string",
             "description": "Optional crew slug to assign in multi-crew setups"
+          },
+          "meeting": {
+            "type": "string",
+            "enum": [
+              "address",
+              "office",
+              "we_call",
+              "you_call",
+              "video",
+              "other"
+            ],
+            "description": "The meeting method; required when the event type offers several. we_call also needs phone"
           },
           "answers": {
             "type": "object",
@@ -1243,6 +1290,48 @@
           "value": {
             "type": "string",
             "description": "For a checkbox, yes or no"
+          }
+        }
+      },
+      "Meeting": {
+        "type": "object",
+        "required": [
+          "method",
+          "label"
+        ],
+        "description": "How the appointment happens. Absent on a booking whose service has no meeting methods.",
+        "properties": {
+          "method": {
+            "type": "string",
+            "enum": [
+              "address",
+              "office",
+              "we_call",
+              "you_call",
+              "video",
+              "other"
+            ]
+          },
+          "label": {
+            "type": "string",
+            "description": "The customer-facing name, like \"Video call\""
+          },
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "description": "video: the https:// join link"
+          },
+          "phone": {
+            "type": "string",
+            "description": "The number to dial: the owner's for you_call, the customer's for we_call"
+          },
+          "address": {
+            "type": "string",
+            "description": "office: the office address; address: the customer's"
+          },
+          "note": {
+            "type": "string",
+            "description": "The owner's instructions, or the text of other"
           }
         }
       }

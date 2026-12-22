@@ -182,6 +182,7 @@ type Booking struct {
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 	Answers      []booking.Answer // answers to the type's intake questions, in form order
+	Meeting      booking.Meeting  // how they meet; zero when the booking has no method
 }
 
 func view(b booking.Booking) Booking {
@@ -192,7 +193,7 @@ func view(b booking.Booking) Booking {
 		Street: b.Street, City: b.City, PostalCode: b.PostalCode, Zone: b.Zone,
 		CrewSlug: b.CrewSlug, OnTheWaySent: b.OnTheWaySent, OnTheWayNote: b.OnTheWayNote, CompletedAt: b.CompletedAt,
 		ChangedBy: b.ChangedBy, CreatedAt: b.CreatedAt, UpdatedAt: b.UpdatedAt,
-		Answers: b.Answers,
+		Answers: b.Answers, Meeting: b.Meeting,
 	}
 }
 
@@ -253,6 +254,7 @@ type NewBooking struct {
 	City       string
 	PostalCode string
 	CrewSlug   string
+	Meeting    string // the meeting method, when the type offers several
 
 	// Answers to the type's intake questions, by question id. Checked in
 	// booking.Book: a required question must be answered, a choice must be
@@ -299,6 +301,7 @@ func (s *Service) CreateBooking(ctx context.Context, c Caller, in NewBooking) (B
 		TimeZone: in.TimeZone, Note: in.Note, Phone: in.Phone,
 		Street: in.Street, City: in.City, PostalCode: in.PostalCode,
 		CrewSlug:       in.CrewSlug,
+		Meeting:        in.Meeting,
 		Answers:        in.Answers,
 		IdempotencyKey: idempotencyKey(c.token.Hash, key),
 	}, s.now())
@@ -327,6 +330,12 @@ func (s *Service) CancelBooking(ctx context.Context, c Caller, id int64) (Bookin
 // RescheduleBooking moves a booking, as the owner, to start (RFC 3339),
 // which must be an open slot.
 func (s *Service) RescheduleBooking(ctx context.Context, c Caller, id int64, start string) (Booking, error) {
+	return s.RescheduleBookingMeeting(ctx, c, id, start, nil)
+}
+
+// RescheduleBookingMeeting is RescheduleBooking that also changes the
+// meeting method when choice is not nil.
+func (s *Service) RescheduleBookingMeeting(ctx context.Context, c Caller, id int64, start string, choice *booking.MeetingChoice) (Booking, error) {
 	if err := require(c, OpRescheduleBooking); err != nil {
 		return Booking{}, err
 	}
@@ -337,7 +346,7 @@ func (s *Service) RescheduleBooking(ctx context.Context, c Caller, id int64, sta
 	if err != nil {
 		return Booking{}, invalid("start", "want an RFC 3339 time, like 2027-03-12T14:00:00Z")
 	}
-	b, err := s.svc.Reschedule(ctx, booking.ByID(id), t, s.now())
+	b, err := s.svc.RescheduleMeeting(ctx, booking.ByID(id), t, s.now(), 0, choice)
 	if err != nil {
 		return Booking{}, err
 	}

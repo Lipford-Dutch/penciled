@@ -35,7 +35,7 @@
         <th scope="col">Customer</th>
         <th scope="col">Service</th>
         {{if .MultiCrew}}<th scope="col">Crew</th>{{end}}
-        <th scope="col">Address</th>
+        <th scope="col">Where</th>
         <th scope="col">Status</th>
       </tr>
     </thead>
@@ -47,7 +47,7 @@
         <td data-label="Customer"><a class="table__name" href="/admin/bookings/{{.ID}}">{{.Name}}</a></td>
         <td data-label="Service">{{.EventName}}</td>
         {{if $.MultiCrew}}<td data-label="Crew">{{if .CrewName}}{{.CrewName}}{{else}}<span class="muted">Unassigned</span>{{end}}</td>{{end}}
-        <td data-label="Address">{{if .Address}}{{.Address}}{{else}}<span class="muted">No address</span>{{end}}</td>
+        <td data-label="Where">{{if .Address}}{{.Address}}{{else if .Meeting}}<span class="meeting-line">{{template "meeting-cell" .Meeting}}</span>{{else}}<span class="muted">No address</span>{{end}}</td>
         <td data-label="Status">
           {{if .Cancelled}}
           <span class="status status--cancelled">{{iconSm "calendar-x"}} Cancelled</span>

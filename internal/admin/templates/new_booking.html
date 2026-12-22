@@ -76,6 +76,15 @@
 {{define "customer-fields"}}
     <label class="field">Customer name<input class="input" name="name" value="{{.Form.Get "name"}}" required></label>
     <label class="field">Email<input class="input" type="email" name="email" value="{{.Form.Get "email"}}" required></label>
+    {{if .Meetings}}
+    <label class="field">How you meet<select class="input" name="meeting" required>
+      <option value="">Choose one</option>
+      {{range .Meetings}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}
+    </select></label>
+    {{end}}
+    {{if and .AskMeetPhone (not .Selected.NeedsAddress)}}
+    <label class="field">Phone{{if .Meetings}} (for “We call you”){{end}}<input class="input" type="tel" name="phone" value="{{.Form.Get "phone"}}"{{if not .Meetings}} required{{end}}></label>
+    {{end}}
     {{if .Selected.NeedsAddress}}
     <label class="field">Phone<input class="input" type="tel" name="phone" value="{{.Form.Get "phone"}}" required></label>
     <label class="field">Street<input class="input" name="street" value="{{.Form.Get "street"}}" required></label>

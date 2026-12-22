@@ -90,6 +90,9 @@ type eventTypeJSON struct {
 	TimeZone             string `json:"time_zone"`
 	Enabled              bool   `json:"enabled"`
 	NeedsAddress         bool   `json:"needs_address"`
+	// The meeting methods offered, by key; a create names one in "meeting"
+	// when there are several. Always present, maybe empty.
+	Meetings []string `json:"meetings"`
 	// The intake questions to answer in a create's "answers", and the
 	// reminder email lead times; both always present, maybe empty.
 	Questions       []questionJSON `json:"questions"`
@@ -130,6 +133,7 @@ func eventTypeOut(et *config.EventType) eventTypeJSON {
 		TimeZone:             et.TimeZone,
 		Enabled:              et.Enabled,
 		NeedsAddress:         et.NeedsAddress,
+		Meetings:             meetingKeys(et),
 		Questions:            questionsOut(et.Questions),
 		ReminderMinutes:      remindersOut(et.Reminders),
 		Crews:                et.Crews,
@@ -249,6 +253,8 @@ type bookingJSON struct {
 	UpdatedAt    string `json:"updated_at"`
 	// Answers to the type's intake questions; always present, maybe empty.
 	Answers []answerJSON `json:"answers"`
+	// How they meet; absent when the booking has no meeting method.
+	Meeting *meetingJSON `json:"meeting,omitempty"`
 }
 
 func bookingOut(b ops.Booking) bookingJSON {
@@ -260,6 +266,7 @@ func bookingOut(b ops.Booking) bookingJSON {
 		CrewSlug:  b.CrewSlug,
 		ChangedBy: b.ChangedBy, CreatedAt: rfc3339(b.CreatedAt), UpdatedAt: rfc3339(b.UpdatedAt),
 		Answers: answersOut(b.Answers),
+		Meeting: meetingOut(b),
 	}
 	if !b.OnTheWaySent.IsZero() {
 		out.OnTheWaySent = rfc3339(b.OnTheWaySent)
@@ -320,6 +327,7 @@ type createBookingJSON struct {
 	City       string `json:"city"`
 	PostalCode string `json:"postal_code"`
 	CrewSlug   string `json:"crew_slug"`
+	Meeting    string `json:"meeting"`
 
 	Answers map[string]string `json:"answers"`
 }
@@ -334,6 +342,7 @@ func (h *Handler) createBooking(w http.ResponseWriter, r *http.Request) {
 		TimeZone: in.TimeZone, Note: in.Note, Phone: in.Phone,
 		Street: in.Street, City: in.City, PostalCode: in.PostalCode,
 		CrewSlug:       in.CrewSlug,
+		Meeting:        in.Meeting,
 		Answers:        in.Answers,
 		IdempotencyKey: r.Header.Get("Idempotency-Key"),
 	})
@@ -363,12 +372,18 @@ func (h *Handler) rescheduleBooking(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		Start string `json:"start"`
+		Start   string  `json:"start"`
+		Meeting *string `json:"meeting"`
+		Phone   string  `json:"phone"`
 	}
 	if !decode(w, r, &in) {
 		return
 	}
-	b, err := h.ops.RescheduleBooking(r.Context(), callerFrom(r), id, in.Start)
+	var choice *booking.MeetingChoice
+	if in.Meeting != nil {
+		choice = &booking.MeetingChoice{Method: *in.Meeting, Phone: in.Phone}
+	}
+	b, err := h.ops.RescheduleBookingMeeting(r.Context(), callerFrom(r), id, in.Start, choice)
 	h.oneBooking(w, http.StatusOK, b, err)
 }
 

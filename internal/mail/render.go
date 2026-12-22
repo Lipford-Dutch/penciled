@@ -77,6 +77,7 @@ type tmplData struct {
 	Note             string
 	StatusNote       string
 	Answers          []booking.Answer // the intake answers; owner mail only
+	Meeting          *meetingBlock    // how the appointment happens; nil when it has no method
 	CancelURL        string
 	RescheduleURL    string
 	Locked           bool
@@ -163,6 +164,14 @@ func Render(in RenderInput) (Rendered, error) {
 	if in.Role == RoleOwner {
 		d.Answers = in.Booking.Answers
 	}
+	if in.Kind != KindCancellation && in.Kind != KindCompleted {
+		d.Meeting = newMeetingBlock(in.Booking, in.Role, in.BusinessName)
+	}
+	// The owner changed how they meet, not when: no "new time" wording.
+	sameTime := in.OldBooking != nil && in.OldBooking.Start.Equal(in.Booking.Start) && in.OldBooking.End.Equal(in.Booking.End)
+	if sameTime {
+		d.OldTimeLine = ""
+	}
 
 	var subject string
 	switch in.Kind {
@@ -183,10 +192,18 @@ func Render(in RenderInput) (Rendered, error) {
 		d.StatusWord = "Confirmed"
 		d.StatusColor = "#2a6936"
 		d.StatusColorDk = "#6fcf87"
-		if in.Role == RoleVisitor {
+		if in.Role == RoleVisitor && sameTime {
+			subject = fmt.Sprintf("Booking updated: %s on %s", in.EventName, dateStr)
+			d.Heading = "Your booking was updated"
+			d.Lead = fmt.Sprintf("%s changed how you will meet. The time is the same.", in.BusinessName)
+		} else if in.Role == RoleVisitor {
 			subject = fmt.Sprintf("Booking rescheduled: %s on %s", in.EventName, dateStr)
 			d.Heading = "Your booking was rescheduled"
 			d.Lead = fmt.Sprintf("Your booking with %s has a new time.", in.BusinessName)
+		} else if sameTime {
+			subject = fmt.Sprintf("Appointment updated: %s — %s on %s", in.Booking.Name, in.EventName, dateStr)
+			d.Heading = "Appointment updated"
+			d.Lead = fmt.Sprintf("How you meet %s (%s) for %s changed. The time is the same.", in.Booking.Name, in.Booking.Email, in.EventName)
 		} else {
 			subject = fmt.Sprintf("Appointment rescheduled: %s — %s on %s", in.Booking.Name, in.EventName, dateStr)
 			d.Heading = "Appointment rescheduled"
@@ -299,6 +316,9 @@ func renderPlain(d tmplData) string {
 	if d.Address != "" {
 		fmt.Fprintf(&b, "Address: %s\n", d.Address)
 	}
+	if d.Meeting != nil {
+		d.Meeting.plain(&b)
+	}
 	if d.Note != "" {
 		fmt.Fprintf(&b, "\nNote:\n%s\n", d.Note)
 	}
@@ -333,7 +353,7 @@ func renderPlain(d tmplData) string {
 	return b.String()
 }
 
-var emailHTMLTmpl = template.Must(template.New("mail").Parse(`<!DOCTYPE html>
+var emailHTMLTmpl = template.Must(template.Must(template.New("mail").Parse(`<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -351,7 +371,9 @@ var emailHTMLTmpl = template.Must(template.New("mail").Parse(`<!DOCTYPE html>
   .status { color: {{.StatusColor}}; }
   .note { background-color: #edf0f3; border-left: 3px solid #7d8690; padding: 12px; margin: 16px 0; white-space: pre-wrap; }
   .links { margin: 16px 0 0 0; font-size: 14px; }
-  .links a { color: #0c6b7d; }
+  .links a, .meeting a { color: #0c6b7d; }
+  .cta { margin: 12px 0; }
+  .meeting a.button { display: inline-block; padding: 10px 18px; border-radius: 8px; background-color: #0c6b7d; color: #ffffff; text-decoration: none; font-weight: 600; }
   .foot { max-width: 580px; margin: 12px auto 0 auto; font-size: 13px; color: #525b66; }
   @media (prefers-color-scheme: dark) {
     body { background-color: #0f1113 !important; color: #edf0f2 !important; }
@@ -361,7 +383,8 @@ var emailHTMLTmpl = template.Must(template.New("mail").Parse(`<!DOCTYPE html>
     h1 { color: #edf0f2 !important; }
     .details { border-color: #2b3137 !important; }
     .note { background-color: #1e2226 !important; border-left-color: #6c757f !important; }
-    .links a { color: #5cc8dc !important; }
+    .links a, .meeting a { color: #5cc8dc !important; }
+    .meeting a.button { background-color: #5cc8dc !important; color: #0f1113 !important; }
   }
 </style>
 </head>
@@ -394,6 +417,7 @@ var emailHTMLTmpl = template.Must(template.New("mail").Parse(`<!DOCTYPE html>
       <div class="row"><span class="label">Address:</span> {{.Address}}</div>
       {{- end}}
     </div>
+    {{- with .Meeting}}{{template "meeting" .}}{{end}}
     {{- if .Note}}
     <div class="note"><span class="label">Note</span><br>{{.Note}}</div>
     {{- end}}
@@ -420,4 +444,4 @@ var emailHTMLTmpl = template.Must(template.New("mail").Parse(`<!DOCTYPE html>
   <p class="foot">{{.BusinessName}}</p>
 </body>
 </html>
-`))
+`)).Parse(meetingHTML))

@@ -26,9 +26,10 @@ mode = "both"
 | `business.name` | yes | Display name for the business or owner. |
 | `business.phone` | no | Your phone number. Visitors see it, as a link to call, when booking is paused or a page cannot be shown. |
 | `business.email` | no | Your public email address, shown in the same places. |
+| `business.office_address` | no | Your office address on one line (at most 500 characters). Services that meet "At our office" use it unless they give their own `address`; customers see it only after booking. |
 | `business.time_zone` | yes | Default IANA time zone (for example `America/New_York`, `Europe/London`, `UTC`). `"Local"` is rejected. |
 | `business.time_format` | no | `"12h"` (default, e.g. `1:30 PM`) or `"24h"` (e.g. `13:30`). Used on public pages, mail, the day sheet (`penciled day` text output and `/admin/day`) and the admin. Other CLI text output stays 24-hour, and `--json` output is unaffected. |
-| `business.mode` | no | How you meet customers: `"meetings"` (video, phone or your office), `"visits"` (at the customer's address) or `"both"`. A missing value means `"both"`, so older files load unchanged. With `"meetings"` the web admin hides the service area, zones and travel, crews, the "Visit at the customer's address" option and the On the way and Done actions; nothing is removed, and booking pages, the CLI and the API work the same in every mode. First-run setup sets it; change it under Settings → Business. |
+| `business.mode` | no | How you meet customers: `"meetings"` (video, phone or your office), `"visits"` (at the customer's address) or `"both"`. A missing value means `"both"`, so older files load unchanged. With `"meetings"` the web admin hides the service area, zones and travel, crews, the "At your address" meeting method and the On the way and Done actions; nothing is removed, and booking pages, the CLI and the API work the same in every mode. First-run setup sets it; change it under Settings → Business. |
 | `business.holidays` | no | National holiday preset to treat as closed days: `""` (default, none) or `"us"` (US federal holidays computed by rule for any year, including Saturday-to-Friday and Sunday-to-Monday observed-day shifts). Holidays close every service and crew like a closed `[[override]]`; an explicit `[[override]]` for the same date wins. |
 
 ### `[[override]]` (optional)
@@ -440,7 +441,7 @@ The file name without `.toml` is the event type's slug and URL path. It must mat
 | `time_zone` | no | `business.time_zone` | Optional IANA time zone override for this event type. |
 | `enabled` | no | `true` | Set to `false` to pause an event type without deleting its file. |
 | `archived` | no | `false` | Set to `true` to archive a service: hidden from the admin list by default, its booking link returns "no longer available" (HTTP 410), and existing bookings are kept. |
-| `needs_address` | no | `false` | A visit to the customer's address: the page asks for the postal code first and checks it against `[service_area]`, the booking needs a phone number, street, city and postal code, times are shown in the event type's own zone, and travel time is kept around the job. |
+| `needs_address` | no | `false` | A visit to the customer's address: the page asks for the postal code first and checks it against `[service_area]`, the booking needs a phone number, street, city and postal code, times are shown in the event type's own zone, and travel time is kept around the job. It is the same as one `[[meeting]]` with `method = "address"`, and is how penciled writes that method. See [`[[meeting]]`](#meeting-optional). |
 | `travel_buffer` | no | `"0m"` | `needs_address` only. Travel kept between this visit and another when the zone table has no answer (either zone unknown, or no row), in whole minutes. |
 | `reminders` | no | none | Reminder emails to the customer, as up to 3 lead times before the start, each from `"15m"` to `"168h"` (7 days) in whole minutes, no repeats (for example `["24h", "2h"]`). See [Reminder emails](#reminder-emails). |
 
@@ -486,6 +487,49 @@ confirmation already did that.
 - Changing `reminders` applies to bookings made or moved after the change.
 - Reminders need `penciled serve` running: its delivery worker sends them.
   With mail off, none are queued.
+
+### `[[meeting]]` (optional)
+
+How the service's appointments happen. List one table per allowed method;
+with more than one, the customer picks while booking ("How would you like to
+meet?"), and can pick again when rescheduling. The owner can also change it
+on the appointment's admin page. The method and what the customer is told
+are stored with the booking, so editing the service later does not change
+appointments already made. Links and phone numbers are shown only after
+booking: on the confirmation page, in every email (confirmation, reschedule,
+reminders), in the `.ics` file (`LOCATION`, the join link in `URL`, and
+`DESCRIPTION`) and on the Google or CalDAV event (location and
+description), never on the public service page.
+
+```toml
+[[meeting]]
+method = "video"
+url = "https://zoom.us/j/1234567890"
+instructions = "The room opens five minutes early."
+
+[[meeting]]
+method = "we_call"
+```
+
+| `method` | Settings | The customer is asked | The customer is told |
+|---|---|---|---|
+| `"address"` | none (the `[service_area]` and `travel_buffer` apply) | address and phone | the arrival window and address, as for `needs_address = true` |
+| `"office"` | `address` (optional; defaults to `business.office_address`) | — | the address, with a map link |
+| `"we_call"` | `instructions` (optional) | phone (required) | "*Business* will call you at *phone* at the appointment time." |
+| `"you_call"` | `phone` (optional; defaults to `business.phone`) | — | "Call *number* at the appointment time.", with a tap-to-call link |
+| `"video"` | `url` (required, `https://` only), `instructions` (optional) | — | a Join button with the link |
+| `"other"` | `text` (required) | — | the text |
+
+- Each method may be listed once. Text settings are one line, at most 500
+  characters; `url` at most 2000.
+- `"address"` cannot be combined with other methods: a visit asks for the
+  postal code before it shows any time. Make a separate service for it.
+- `"office"` with no address anywhere, or `"you_call"` with no phone
+  anywhere, loads but is not offered to customers; the admin's service page
+  says why.
+- A service with no `[[meeting]]` and no `needs_address` says nothing about
+  where it happens, as before. Files written before meeting methods load
+  unchanged.
 
 ### `[[question]]` (optional)
 
@@ -564,7 +608,8 @@ Bookings are not settings: they live in `<data>/penciled.db` (SQLite, with
 first use; deleting it removes every booking and the next command starts empty.
 The database also caches calendar busy time, records which calendar event
 belongs to which booking (and the retry state of a calendar write that failed), keeps a visit's address with the zone its postal
-code was in when it was booked (moving the booking keeps both), the answers to
+code was in when it was booked (moving the booking keeps both), the meeting
+method chosen and what the customer was told about it, the answers to
 an event type's questions, and the queue of reminder emails. After deleting it, run `penciled sync` before
 bookings are taken again.
 

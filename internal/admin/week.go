@@ -47,6 +47,7 @@ type weekItem struct {
 	Name      string
 	EventName string
 	CrewName  string
+	Meeting   string // how they meet ("Video call"); "" for a visit or none
 	Href      string
 }
 
@@ -113,6 +114,7 @@ func (h *Handler) handleWeekGet(w http.ResponseWriter, r *http.Request) {
 				Name:      j.Name,
 				EventName: j.EventName,
 				CrewName:  crewNameFor(cfg, j.CrewSlug),
+				Meeting:   meetingLabel(j.Booking),
 				Href:      fmt.Sprintf("/admin/bookings/%d", j.ID),
 			})
 		}

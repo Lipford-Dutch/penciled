@@ -90,6 +90,7 @@ type Business struct {
 	TimeFormat string // "12h" (default) or "24h"
 	Holidays   string // "" (none) or "us"
 	Mode       string // "meetings", "visits" or "both" (default)
+	Office     string // optional office address, one line; the "At our office" method's default
 	Location   *time.Location
 }
 
@@ -144,7 +145,8 @@ type EventType struct {
 	Archived      bool
 	Hours         [7][]TimeRange // indexed by time.Weekday (Sunday=0..Saturday=6)
 	Windows       []Window
-	NeedsAddress  bool            // a visit to the customer's address
+	NeedsAddress  bool            // a visit to the customer's address: Meetings is exactly [address]
+	Meetings      []Meeting       // allowed meeting methods in display order; empty for an older meeting type
 	TravelBuffer  time.Duration   // travel kept around a visit when the zone table has no answer
 	Reminders     []time.Duration // reminder email lead times before the start, longest first; at most MaxReminders
 	Questions     []Question      // custom intake questions, in form order; at most MaxQuestions

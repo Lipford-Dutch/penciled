@@ -1,0 +1,28 @@
+{{/* The meeting choice and the phone for "We call you", on the booking
+     and reschedule forms. */}}
+{{define "meeting-fields"}}
+{{if .Meeting.Options}}
+<fieldset class="meeting-choice{{if index .FieldErrors "meeting"}} field--error{{end}}" id="meeting-choice"{{if index .FieldErrors "meeting"}} aria-describedby="err-meeting"{{end}}>
+  <legend>How would you like to meet?</legend>
+  {{range .Meeting.Options}}
+  <label class="field-check">
+    <input type="radio" name="meeting" value="{{.Value}}"{{if .Checked}} checked{{end}} required>
+    <span>{{.Label}}</span>
+  </label>
+  {{end}}
+  {{with index .FieldErrors "meeting"}}
+  <p class="hint" id="err-meeting">{{.}}</p>
+  {{end}}
+</fieldset>
+{{end}}
+{{if and .Meeting.AskPhone (not .NeedsAddress)}}
+<div class="field meeting-phone{{if index .FieldErrors "phone"}} field--error{{end}}">
+  <label for="visitor-phone">Phone number{{if .Meeting.PhoneFor}} (for “We call you”){{end}}</label>
+  <input class="input" id="visitor-phone" name="phone" type="tel" autocomplete="tel" maxlength="40"{{if not .Meeting.PhoneFor}} required{{end}} value="{{.Form.Phone}}" aria-describedby="hint-phone{{if index .FieldErrors "phone"}} err-phone{{end}}"{{if index .FieldErrors "phone"}} aria-invalid="true"{{end}}>
+  {{with index .FieldErrors "phone"}}
+  <p class="hint" id="err-phone">{{.}}</p>
+  {{end}}
+  <p class="field__help" id="hint-phone">The number we call at the appointment time.</p>
+</div>
+{{end}}
+{{end}}

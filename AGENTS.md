@@ -48,6 +48,15 @@ Days off, Crews, Brand & embed, Integrations at `/admin/integrations`,
 Password). Close this day on the schedule (`POST /admin/day/close`). Owner
 words: appointment, customer, service, schedule; URLs, CLI, config keys and
 the API keep their names.
+Meeting methods (#60): a service's `[[meeting]]` tables (`address`, `office`,
+`we_call`, `you_call`, `video`, `other`; `needs_address = true` is `address`,
+which stands alone) and `[business] office_address`; the customer picks when
+several are allowed. `internal/booking/meeting*.go` chooses and describes
+the method; the booking keeps a copy (`0020_booking_meeting.sql`), shown
+after booking only (confirmation page, emails, `.ics`, calendar events, admin
+with Call or Join) and as `meeting` in the API, MCP and webhooks. The owner
+changes it on the appointment page (`booking.updated`). Google Meet links
+made per booking are #68.
 
 ## Commands
 ```bash

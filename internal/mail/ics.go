@@ -78,8 +78,13 @@ func BuildICS(p ICSParams) ([]byte, error) {
 		summary = p.EventName + " — " + p.BusinessName
 	}
 	ev.Props.SetText(ical.PropSummary, sanitizeLine(summary))
-	if addr := p.Booking.Address(); addr != "" {
-		ev.Props.SetText(ical.PropLocation, sanitizeLine(addr))
+	if where := booking.EventLocation(p.Booking); where != "" {
+		ev.Props.SetText(ical.PropLocation, sanitizeLine(where))
+	}
+	if join := booking.ViewMeeting(p.Booking, "").URL; join != "" {
+		u := ical.NewProp(ical.PropURL)
+		u.Value = sanitizeLine(join)
+		ev.Props.Set(u)
 	}
 	if p.Description != "" {
 		// A carriage return cannot be encoded; a note stored with "\r\n"

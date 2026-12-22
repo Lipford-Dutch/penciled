@@ -78,6 +78,19 @@
   </div>
   {{end}}
 
+  {{if and .Meeting .IsConfirmed (not .IsPast) (not .ShowResched)}}
+  {{with .Meeting}}
+  <section class="meeting-block" aria-labelledby="meeting-head">
+    <h2 id="meeting-head">How you meet: {{.Label}}</h2>
+    <p>{{.Line}}</p>
+    {{if .URL}}<p><a class="button button--primary" href="{{.URL}}" rel="noopener noreferrer" target="_blank">{{icon "link"}} Join the call</a></p>{{end}}
+    {{if .PhoneHref}}<p><a class="button" href="{{.PhoneHref}}">{{icon "phone"}} Call {{.Phone}}</a></p>{{end}}
+    {{if .MapURL}}<p><a href="{{.MapURL}}" rel="noopener noreferrer" target="_blank">{{icon "map-pin"}} Open in a map</a></p>{{end}}
+    {{with .Note}}<p class="small">{{.}}</p>{{end}}
+  </section>
+  {{end}}
+  {{end}}
+
   {{if and .IsConfirmed (not .IsPast)}}
     {{if .ShowCancel}}
     <div class="cancel-confirm" role="region" aria-label="Cancel booking confirmation">
@@ -191,6 +204,10 @@
           {{if .ShowZone}}<a href="#change-zone">Change</a>{{end}}
         </div>
       </div>
+
+      {{if .MeetingFields.Meeting.Options}}
+      {{template "meeting-fields" .MeetingFields}}
+      {{end}}
 
       <div class="confirmation__actions">
         <button class="button button--primary" type="submit">Confirm new time</button>

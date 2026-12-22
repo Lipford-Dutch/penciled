@@ -252,7 +252,7 @@ func TestBookingsCSVExportQuotingFormulaInjectionAndDateRange(t *testing.T) {
 	wantHeader := []string{
 		"id", "date", "start", "end", "time zone", "status", "service", "crew",
 		"customer name", "email", "phone", "street", "city", "postal code", "customer note",
-		"Gate code", "Pets on site", "created", "changed by",
+		"meeting method", "meeting details", "Gate code", "Pets on site", "created", "changed by",
 	}
 	if strings.Join(rows[0], "|") != strings.Join(wantHeader, "|") {
 		t.Errorf("header = %v\nwant     %v", rows[0], wantHeader)
@@ -270,14 +270,14 @@ func TestBookingsCSVExportQuotingFormulaInjectionAndDateRange(t *testing.T) {
 	if r1[14] != "'@SUM(A1:A2)\nSecond line" {
 		t.Errorf("formula '@' / newline not preserved: %q", r1[14])
 	}
-	if r1[15] != "'-1234" {
-		t.Errorf("formula '-' in intake answer not escaped: %q", r1[15])
+	if r1[17] != "'-1234" {
+		t.Errorf("formula '-' in intake answer not escaped: %q", r1[17])
 	}
-	if r1[16] != "Yes" {
-		t.Errorf("checkbox intake answer = %q, want Yes", r1[16])
+	if r1[18] != "Yes" {
+		t.Errorf("checkbox intake answer = %q, want Yes", r1[18])
 	}
-	if r1[18] != store.ChangedByAdmin {
-		t.Errorf("changed by = %q, want %q", r1[18], store.ChangedByAdmin)
+	if r1[20] != store.ChangedByAdmin {
+		t.Errorf("changed by = %q, want %q", r1[20], store.ChangedByAdmin)
 	}
 
 	// Past tab exports only the past booking.

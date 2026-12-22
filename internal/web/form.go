@@ -23,6 +23,7 @@ var formFields = []struct{ name, id string }{
 	{"start", "slots"},
 	{"name", "visitor-name"},
 	{"email", "visitor-email"},
+	{"meeting", "meeting-choice"},
 	{"phone", "visitor-phone"},
 	{"street", "visitor-street"},
 	{"city", "visitor-city"},

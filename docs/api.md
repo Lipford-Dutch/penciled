@@ -74,7 +74,7 @@ The full description, with every field, is the OpenAPI 3.1 document at
 | `GET /api/v1/bookings?status=upcoming\|all` | read | Upcoming confirmed bookings, or every booking |
 | `GET /api/v1/bookings/{id}` | read | One booking |
 | `POST /api/v1/bookings` | book | Book an open slot (201) |
-| `POST /api/v1/bookings/{id}/reschedule` | book | Move to another open slot: `{"start": "..."}` |
+| `POST /api/v1/bookings/{id}/reschedule` | book | Move to another open slot: `{"start": "..."}`, optionally with a new `"meeting"` (and `"phone"` for `we_call`) |
 | `POST /api/v1/bookings/{id}/cancel` | book | Cancel; cancelling again answers the same booking |
 | `GET /api/v1/day?date=&crew=` | read | The day sheet: jobs in order with travel (optional `crew` filter in multi-crew setups) |
 
@@ -112,6 +112,25 @@ Webhooks events. Those two events wait 2 minutes so the owner can undo the
 status, and are skipped if the booking was cancelled, moved or undone first. Booking takes the same single transaction as the booking page,
 so two requests for the last place cannot both win. Mail and calendar
 write-back follow as for any booking.
+
+**Meeting methods.** An event type lists the `meetings` it offers, by key
+(`address`, `office`, `we_call`, `you_call`, `video`, `other`); always
+present, maybe empty. When it lists more than one, the create body names
+one in `"meeting"`; `we_call` also needs `phone`. A missing or unknown method
+is `422 invalid_field` with `field` set to `meeting`. Every booking with a
+method comes back with a `meeting` object:
+
+```json
+"meeting": {"method": "video", "label": "Video call",
+            "url": "https://zoom.us/j/1234567890", "note": "The room opens five minutes early."}
+```
+
+`url` is the join link (`video`), `phone` the number to dial (the owner's for
+`you_call`, the customer's for `we_call`), `address` the office (`office`) or
+the customer's address (`address`), and `note` the owner's instructions or
+the text of `other`. A booking whose service has no methods has no `meeting`.
+The MCP `create_booking` and `reschedule_booking` tools take the same
+`meeting` and `phone`.
 
 **Questions and reminders.** An event type lists its intake `questions`
 (`id`, `label`, `kind` of `text`, `choice` or `checkbox`, `required`, and
@@ -227,6 +246,12 @@ Every POST contains a JSON object like this one.
 - `booking.created`, `booking.rescheduled` and `booking.canceled` carry the
   booking snapshot shown above. Visitor details, answers to the booking
   questions and management tokens stay private. A reschedule carries the new times.
+- A booking with a meeting method also carries `meeting`: its `method` and
+  the owner's own details for it, `address` (the office), `phone` (the number
+  the customer calls) or `url` (the join link). The customer's phone for
+  `we_call` and a visit's address are not sent.
+- `booking.updated` fires when the owner changes how an appointment happens
+  (its meeting method) without moving it.
 - `calendar.sync_failed` fires once per failed sync run. Its data is
   `{"status":"failed"}`. Source names, URLs, credentials and errors stay local.
 

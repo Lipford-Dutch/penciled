@@ -56,6 +56,8 @@
         <div class="job__lines">
           {{if .Phone}}<div><a class="job__link" href="{{.PhoneURI}}">{{iconSm "phone"}}{{.Phone}}</a></div>{{end}}
           {{if .Address}}<div><a class="job__link" href="{{.MapsURL}}">{{iconSm "map-pin"}}{{.Address}}</a></div>{{end}}
+        {{with .Meeting}}<div class="meeting-line">{{template "meeting-cell" .}}</div>{{end}}
+          {{with .Meeting}}<div class="meeting-line">{{template "meeting-cell" .}}</div>{{end}}
           <div><a class="job__link" href="mailto:{{.Email}}">{{iconSm "mail"}}{{.Email}}</a></div>
         </div>
         {{if .Note}}<p class="job__note">{{.Note}}</p>{{end}}
@@ -89,6 +91,7 @@
       <div class="job__lines">
         {{if .Phone}}<div><a class="job__link" href="{{.PhoneURI}}">{{iconSm "phone"}}{{.Phone}}</a></div>{{end}}
         {{if .Address}}<div><a class="job__link" href="{{.MapsURL}}">{{iconSm "map-pin"}}{{.Address}}</a></div>{{end}}
+        {{with .Meeting}}<div class="meeting-line">{{template "meeting-cell" .}}</div>{{end}}
         <div><a class="job__link" href="mailto:{{.Email}}">{{iconSm "mail"}}{{.Email}}</a></div>
       </div>
       {{if .Note}}<p class="job__note">{{.Note}}</p>{{end}}

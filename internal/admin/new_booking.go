@@ -25,6 +25,8 @@ type newBookingData struct {
 	Form                    url.Values
 	Searched                bool
 	Questions               []newBookingQuestion
+	Meetings                []meetingChangeOption // the service's methods, when it offers several
+	AskMeetPhone            bool                  // "We call you" is offered: ask for the phone
 
 	// "Book anyway": the owner's own time, without the public rules.
 	Anyway             bool
@@ -99,6 +101,7 @@ func (h *Handler) handleNewBooking(w http.ResponseWriter, r *http.Request) {
 	}
 	if d.Selected != nil {
 		d.IsWindow = d.Selected.Kind == "window"
+		d.Meetings, d.AskMeetPhone = newBookingMeetings(cfg, d.Selected, r.FormValue("meeting"))
 	}
 	if d.Selected != nil && cfg.MultiCrew() {
 		d.Crews = cfg.EligibleCrews(d.Selected)
@@ -136,7 +139,7 @@ func (h *Handler) handleNewBooking(w http.ResponseWriter, r *http.Request) {
 		}
 		b, err := h.svc.Book(r.Context(), booking.Request{
 			Admin: true, Type: d.Selected.Slug, Start: start, TimeZone: biz.TimeZone,
-			Name: f("name"), Email: f("email"), Note: f("note"), Phone: f("phone"),
+			Name: f("name"), Email: f("email"), Note: f("note"), Phone: f("phone"), Meeting: f("meeting"),
 			Street: f("street"), City: f("city"), PostalCode: d.Postal,
 			CrewSlug:       d.CrewSlug,
 			Answers:        formAnswers(d.Selected, r.PostForm),
