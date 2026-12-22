@@ -19,13 +19,15 @@ func TestSetupEachModeWritesConfigAndFirstService(t *testing.T) {
 		mode, slug, kind string
 		address          bool
 		windows          int
+		video, method    string
 	}{
-		{config.ModeMeetings, "intro-call", "exact", false, 0},
-		{config.ModeVisits, "estimate-visit", "window", true, 4},
-		{config.ModeBoth, "intro-call", "exact", false, 0},
+		{config.ModeMeetings, "intro-call", "exact", false, 0, "", config.MethodWeCall},
+		{config.ModeMeetings, "intro-call", "exact", false, 0, "https://meet.example.com/room", config.MethodVideo},
+		{config.ModeVisits, "estimate-visit", "window", true, 4, "", config.MethodAddress},
+		{config.ModeBoth, "intro-call", "exact", false, 0, "", config.MethodWeCall},
 	}
 	for _, tc := range cases {
-		t.Run(tc.mode, func(t *testing.T) {
+		t.Run(tc.mode+tc.method, func(t *testing.T) {
 			env := newTestEnv(t, false)
 			if err := os.RemoveAll(filepath.Join(env.dir, "types")); err != nil {
 				t.Fatal(err)
@@ -45,7 +47,7 @@ func TestSetupEachModeWritesConfigAndFirstService(t *testing.T) {
 			rec := env.postForm("/admin/setup", url.Values{
 				"csrf_token": {extractCSRF(t, page)}, "mode": {tc.mode}, "holidays": {"us"},
 				"password": {"owner-secret-pass-123"}, "password_confirm": {"owner-secret-pass-123"},
-				"business_name": {"Clear Counsel"}, "time_zone": {"America/Denver"},
+				"business_name": {"Clear Counsel"}, "time_zone": {"America/Denver"}, "video_url": {tc.video},
 			})
 			if rec.Code != http.StatusSeeOther {
 				t.Fatalf("setup: %d\n%s", rec.Code, rec.Body.String())
@@ -59,6 +61,9 @@ func TestSetupEachModeWritesConfigAndFirstService(t *testing.T) {
 			}
 			if et.Kind != tc.kind || et.NeedsAddress != tc.address || len(et.Windows) != tc.windows {
 				t.Errorf("first service = %+v", et)
+			}
+			if len(et.Meetings) != 1 || et.Meetings[0].Method != tc.method || et.Meetings[0].URL != tc.video {
+				t.Errorf("first service meetings = %+v", et.Meetings)
 			}
 			mon := et.Hours[time.Monday]
 			if tc.kind == "exact" {

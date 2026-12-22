@@ -28,6 +28,7 @@ type bookingRow struct {
 	Name      string
 	Email     string
 	Address   string
+	Meeting   *meetingCell
 	Status    string
 	Cancelled bool
 }
@@ -146,6 +147,7 @@ func (h *Handler) handleBookingsList(w http.ResponseWriter, r *http.Request) {
 			Name:      b.Name,
 			Email:     b.Email,
 			Address:   b.Address(),
+			Meeting:   meetingCellFor(r, b),
 			Status:    b.Status,
 			Cancelled: b.Status == booking.StatusCancelled,
 		})
@@ -230,6 +232,8 @@ type bookingDetailData struct {
 	PhoneURI    template.URL
 	Address     string
 	MapsURL     template.URL
+	Meeting     *meetingCell
+	MeetingEdit *meetingChange // the owner's choice of method, when the service offers several
 	MailLogs    []mailLogRow
 	HasCalEvent bool
 	CalEvents   []calEventRow
@@ -325,6 +329,10 @@ func (h *Handler) renderBookingDetail(w http.ResponseWriter, r *http.Request, id
 		PhoneURI:      telLink(b.Phone),
 		Address:       b.Address(),
 		MapsURL:       mapsLink(r, b.Address()),
+		Meeting:       meetingCellFor(r, b),
+	}
+	if d.IsConfirmed && !d.IsPast {
+		d.MeetingEdit = meetingChangeFor(cfg, et, b)
 	}
 	d.MailOn = cfg.Mail != nil
 	d.ShowCancel = d.IsConfirmed && !d.IsPast && r.Method == http.MethodGet && r.URL.Query().Get("action") == "cancel"
@@ -340,6 +348,8 @@ func (h *Handler) renderBookingDetail(w http.ResponseWriter, r *http.Request, id
 			d.Flash = "Appointment rescheduled."
 		case "crew":
 			d.Flash = "Crew updated."
+		case "meeting":
+			d.Flash = "How you meet was changed. The customer is sent the update."
 		default:
 			d.Flash = statusFlash(r.URL.Query().Get("flash"))
 		}

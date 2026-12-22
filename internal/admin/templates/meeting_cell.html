@@ -1,0 +1,3 @@
+{{/* An appointment's meeting with its Call, Join or Map button: lists,
+     appointment page and schedule. */}}
+{{define "meeting-cell"}}<span>{{.Label}}{{with .Detail}}: {{.}}{{end}}</span>{{if .Action}} <a class="button button--small" href="{{.Href}}"{{if eq .Action "Join"}} target="_blank" rel="noopener noreferrer"{{end}}>{{if eq .Action "Call"}}{{iconSm "phone"}}{{else if eq .Action "Map"}}{{iconSm "map-pin"}}{{else}}{{iconSm "external-link"}}{{end}}{{.Action}}</a>{{end}}{{end}}

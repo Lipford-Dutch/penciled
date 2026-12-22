@@ -30,6 +30,7 @@ type setupData struct {
 	GuessZone    bool // let setup.js pick the browser's zone (first visit only)
 	Zones        []tz.Group
 	Mode         string // "meetings", "visits", "both" or "" (not chosen yet)
+	VideoURL     string // optional fixed video link for the first intro call
 	Holidays     bool
 }
 
@@ -81,6 +82,7 @@ func (h *Handler) handleSetupPost(w http.ResponseWriter, r *http.Request) {
 		BusinessName: strings.TrimSpace(r.FormValue("business_name")),
 		TimeZone:     strings.TrimSpace(r.FormValue("time_zone")),
 		Mode:         strings.TrimSpace(r.FormValue("mode")),
+		VideoURL:     strings.TrimSpace(r.FormValue("video_url")),
 		Holidays:     r.FormValue("holidays") == config.HolidaysUS,
 	}
 	d.Zones = tz.Groups(d.TimeZone)
@@ -155,6 +157,10 @@ func (h *Handler) handleSetupPost(w http.ResponseWriter, r *http.Request) {
 		failField(http.StatusBadRequest, "mode", "", "Choose how you meet customers.")
 		return
 	}
+	if d.VideoURL != "" && !config.ValidVideoURL(d.VideoURL) {
+		failField(http.StatusBadRequest, "video_url", "Video link", "enter a link starting with https://, or leave it empty.")
+		return
+	}
 
 	// Build and validate the settings and first service BEFORE writing anything.
 	// Refuse to silently overwrite existing settings that cannot be read.
@@ -181,7 +187,7 @@ func (h *Handler) handleSetupPost(w http.ResponseWriter, r *http.Request) {
 		failConfig(http.StatusBadRequest, err)
 		return
 	}
-	first := firstService(mode)
+	first := firstService(mode, d.VideoURL)
 	if _, err := os.Stat(filepath.Join(h.svc.DataDir, "types", first.Slug+".toml")); err == nil {
 		first = nil // the data folder already has it; keep the owner's copy
 	} else if err := config.ValidateEventType(cfg, first); err != nil {
@@ -221,15 +227,17 @@ func (h *Handler) handleSetupPost(w http.ResponseWriter, r *http.Request) {
 }
 
 // firstService is the service setup creates for the chosen mode: a
-// 30-minute intro call for meetings (and both), or an estimate visit in
-// two-hour arrival windows at the customer's address.
-func firstService(mode string) *config.EventType {
+// 30-minute intro call for meetings (and both), on videoURL when given and
+// otherwise as "We call you", or an estimate visit in two-hour arrival
+// windows at the customer's address.
+func firstService(mode, videoURL string) *config.EventType {
 	if mode == config.ModeVisits {
 		hours := weekdayHours(8*60, 17*60)
 		return &config.EventType{
 			Slug: "estimate-visit", Name: "Estimate visit", Kind: "window",
 			Length: time.Hour, MinimumNotice: 24 * time.Hour, HowFarAhead: 21,
 			Enabled: true, NeedsAddress: true, TravelBuffer: 30 * time.Minute,
+			Meetings: []config.Meeting{{Method: config.MethodAddress}},
 			Hours: hours,
 			Windows: []config.Window{
 				{Start: 8 * 60, End: 10 * 60, Capacity: 1},
@@ -239,11 +247,16 @@ func firstService(mode string) *config.EventType {
 			},
 		}
 	}
+	meeting := config.Meeting{Method: config.MethodWeCall}
+	if videoURL != "" {
+		meeting = config.Meeting{Method: config.MethodVideo, URL: videoURL}
+	}
 	return &config.EventType{
 		Slug: "intro-call", Name: "Intro call", Kind: "exact",
 		Length: 30 * time.Minute, Step: 30 * time.Minute,
 		MinimumNotice: 4 * time.Hour, HowFarAhead: 30, Enabled: true,
-		Hours: weekdayHours(9*60, 17*60),
+		Hours:    weekdayHours(9*60, 17*60),
+		Meetings: []config.Meeting{meeting},
 	}
 }
 

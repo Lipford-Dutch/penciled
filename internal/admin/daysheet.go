@@ -52,6 +52,7 @@ type dayItem struct {
 	PhoneURI   template.URL
 	Address    string
 	MapsURL    template.URL
+	Meeting    *meetingCell
 	Note       string
 	Answers    []booking.Answer
 	CSRFToken  string // for the item's status forms
@@ -150,6 +151,7 @@ func (h *Handler) handleDaySheetGet(w http.ResponseWriter, r *http.Request) {
 				PhoneURI:      telLink(j.Phone),
 				Address:       j.Address(),
 				MapsURL:       mapsLink(r, j.Address()),
+				Meeting:       meetingCellFor(r, j.Booking),
 				Note:          j.Note,
 				Answers:       j.Answers,
 				CSRFToken:     d.CSRFToken,

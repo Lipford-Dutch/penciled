@@ -47,6 +47,12 @@
         <span><strong>Both</strong>: start with an intro call and add visits when you need them.</span>
       </label>
       {{with fieldErr .FieldErrors "mode"}}<p class="hint field__error" id="err-mode">{{.}}</p>{{end}}
+      <div class="field{{if fieldErr .FieldErrors "video_url"}} field--error{{end}}">
+        <label for="video_url">Your video meeting link (optional)</label>
+        <input class="input" id="video_url" name="video_url" type="url" maxlength="2000" placeholder="https://" value="{{.VideoURL}}"{{if fieldErr .FieldErrors "video_url"}} aria-invalid="true" aria-describedby="err-video_url"{{end}}>
+        {{with fieldErr .FieldErrors "video_url"}}<p class="hint field__error" id="err-video_url">{{.}}</p>{{end}}
+        <p class="hint">A Zoom personal room, Teams, Meet or Whereby link. The intro call uses it; without one, you call the customer. Customers see it only after they book. Change it any time under Services.</p>
+      </div>
     </fieldset>
 
     <div class="setup-step">
