@@ -92,6 +92,7 @@ it became one option among several (§9, decision 15).
 | 13b | Travel time between jobs: a flat buffer per event type, or a table of minutes between zones of postal codes | v1 | M6 | Nothing is looked up from a paid mapping service |
 | 13c | Day sheet: the day's jobs in order with windows, phone numbers, addresses and notes, on a page and from the CLI | v1 | M6 | |
 | 13d | Drive time from a self-hosted routing engine; several crews | Later | | |
+| 13e | Meeting methods per service: at the customer's address, at the office, we call you, you call us, a fixed video link, other; the customer picks when several are allowed | v1.2 | #60 | `[[meeting]]` tables (`needs_address = true` is the address method, which cannot be combined); `[business] office_address`; the method and what the customer is told are stored on the booking (`0020_booking_meeting.sql`) and shown after booking only: confirmation page, every email, `.ics` `LOCATION`/`URL`/`DESCRIPTION`, Google and CalDAV location and description, admin list, page and schedule with Call or Join; changed on reschedule and by the owner (`booking.updated` webhook); `meeting` in the API, MCP and webhooks. Google Meet links made per booking are #68; Zoom and Teams per booking are later |
 | 14 | Several people: round-robin and collective availability | Later | | |
 | 15 | MCP server so an agent can read slots and book | Later | v1.1.0 | #40. Slice 1 done: `pen_v1_` scoped tokens (`penciled tokens`), REST `/api/v1` (types, slots, bookings, day sheet), OpenAPI 3.1, problem+json; see `docs/api.md`. MCP, discovery and opt-in outbound webhooks are available |
 | 16 | Embeddable widget for another site | v1.2 | #43 | Opt-in iframe: `[embed] allowed_origins` (origin-only, like `base_url`) sends `frame-ancestors 'self' <origins>` on public booking pages only, `'none'` by default and always on the admin, API and MCP; `?embed=1` is the chromeless view; the admin gives a copy-ready `<iframe>`. Plain `?name=&email=&phone=&postal=` prefill (#41) |
@@ -178,9 +179,12 @@ HTTP, templates and SMTP use the standard library.
   32 bytes from `crypto/rand` each, unique). Holds event-type slug, kind (`exact`,
   `window`), start and end in UTC (a window booking stores the window's edges; the
   job length stays in the event type), the visitor's name, email, IANA zone and
-  note, the phone number of a visit (empty for a meeting), who last moved or
+  note, the phone number of a visit or of "We call you" (empty otherwise), who last moved or
   cancelled it (`visitor` or `owner`), status (`confirmed`, `cancelled`), and created and updated times. Times
-  are RFC 3339 UTC text.
+  are RFC 3339 UTC text. Its meeting method (`meeting_method`, empty before
+  #60 or for a service with none) and what the customer is told about it
+  (`meeting_address`, `meeting_phone`, `meeting_url`, `meeting_note`) are
+  copied from the service when booked or changed.
 - **Calendar event**: the event written for a booking, in its own table
   (`calendar_events`: booking id, provider, calendar id, event id, `pending` or
   `done`, last error); the bookings table is unchanged. The event id is
@@ -395,6 +399,14 @@ Decided on 2026-12-21 (#65):
     or both) or an estimate visit (visits). Owners read appointment, customer,
     service and schedule; URLs, CLI commands, config keys and the API keep their
     names.
+16. **Each service lists the meeting methods it allows (#60)**; with several,
+    the customer picks one while booking. The method and its details are
+    copied onto the booking so later edits do not change appointments already
+    made. Links and phone numbers go out only after booking. The visit method
+    stands alone (a visit asks for the postal code before any time is shown),
+    and a method missing its office address or phone is not offered rather
+    than failing to load. Setup's first intro call uses the owner's video link
+    when given, otherwise "We call you".
 
 ## 10. Process
 

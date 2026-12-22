@@ -12,6 +12,8 @@ through:
 
 1. **How do you meet customers?** *I meet them* (video, phone or my office),
    *I go to them*, or *Both*. This sets the business mode (see below).
+   Optionally paste your video meeting link (a Zoom personal room, Teams,
+   Meet or Whereby link) for the first service.
 2. Entering the setup code from penciled's log (see below) and creating your
    owner password (at least 12 characters).
 3. Setting your business name and time zone. With JavaScript on, the time
@@ -21,10 +23,11 @@ through:
 penciled then creates your first service:
 
 - *I meet them* or *Both*: **Intro call**, exact start times, 30 minutes,
-  Monday to Friday 09:00 to 17:00.
+  Monday to Friday 09:00 to 17:00, met by **Video call** on your link when
+  you gave one, otherwise **We call you**.
 - *I go to them*: **Estimate visit**, arrival windows 08:00–10:00,
-  10:00–12:00, 13:00–15:00 and 15:00–17:00, hours 08:00 to 17:00, and the
-  customer's address required.
+  10:00–12:00, 13:00–15:00 and 15:00–17:00, hours 08:00 to 17:00, met
+  **At your address** (the customer's address required).
 
 If the data folder already has a service by that name, it is kept as it is.
 
@@ -39,7 +42,7 @@ appointment. The list goes away once the rest are done.
 (`[business] mode` in [config.md](config.md)):
 
 - **I meet them** (`meetings`): the admin hides the service area, zones and
-  travel table, crews, the "Visit at the customer's address" option, travel
+  travel table, crews, the "At your address" meeting method, travel
   lines on the schedule, and the **On the way** and **Done** actions. Nothing
   already set up is removed, and saving a page keeps the hidden settings.
 - **I go to them** (`visits`) and **Both** (`both`, also what a config without
@@ -159,7 +162,8 @@ a second line. Settings has its own row of links: **Business**, **Days off**,
   people can still book, but nobody is emailed, and the booking page tells the
   customer to save the page instead.
 - **Today (`/admin/day`):** the schedule for today (or any day) with the
-  confirmed appointments in order, phone numbers, addresses, notes, answers to
+  confirmed appointments in order, phone numbers, addresses, how you meet
+  (with a **Call** or **Join** button), notes, answers to
   the booking questions, travel times between visits and visit-status actions
   (**On the way** with an optional ETA note, and **Mark done**; see
   [Visit status](#visit-status)). When two or more crews are configured, the
@@ -170,19 +174,24 @@ a second line. Settings has its own row of links: **Business**, **Days off**,
   day** stops new appointments on that date (see
   [Close this day](#close-this-day)).
 - **Appointments (`/admin/bookings`):** upcoming and past appointments
-  (paged), with a crew filter when two or more crews exist. Open any
-  appointment to see its phone number, address, note, answers to the booking
+  (paged), with a crew filter when two or more crews exist. The **Where**
+  column shows a visit's address or how you meet, with a **Call** or **Join**
+  button. Open any appointment to see its phone number, address, how you meet,
+  note, answers to the booking
   questions, email log, reminder emails (scheduled, sent, skipped or not sent
   because the appointment was cancelled or moved) and calendar write-back
   state, send **On the way** / **Mark done** updates, reassign a crew (when
-  multi-crew is configured), or reschedule or cancel on the customer's behalf
+  multi-crew is configured), **Change how you meet** (when the service offers
+  more than one way; the customer is emailed and the calendar event updated),
+  or reschedule or cancel on the customer's behalf
   (sending email and updating Google and CalDAV calendars). Cancelling asks
   you to confirm first.
 - **Services (`/admin/event-types`):** create, edit, pause, resume, archive
   and restore services with exact start times or arrival windows, multiline
   descriptions, friendly duration inputs (minutes, hours or days), 12-hour or
   24-hour weekly hours and arrival windows, daily caps, travel buffers,
-  reminder emails and booking questions (see below). Archiving hides a service
+  **How you meet** (see below), reminder emails and booking questions (see
+  below). Archiving hides a service
   from the list by default, turns its booking link into a "no longer available"
   page, and keeps existing appointments. A service with no recorded
   appointments can be permanently deleted after a confirm step.
@@ -207,7 +216,8 @@ a second line. Settings has its own row of links: **Business**, **Days off**,
     once, and links to **Resume sending** when outbound delivery is paused.
 - **Settings → Business (`/admin/business`):** how you meet customers,
   business name, optional business phone and email (shown to customers when
-  booking is paused or a page cannot be shown), default time zone, 12-hour or
+  booking is paused or a page cannot be shown), optional office address (for
+  services met "At our office"), default time zone, 12-hour or
   24-hour clock format, national holidays, public booking address
   (`base_url`; while `PENCILED_BASE_URL` is set, that wins), appointment
   limits (per internet address, per email address and reschedules per
@@ -234,6 +244,33 @@ Each service can also set **Online changes close** (`cancel_cutoff`):
 how long before the start a customer can no longer cancel or reschedule from
 their link. Inside it their booking page says to contact you and shows your
 business phone and email; you can still change the appointment here.
+
+## How you meet
+
+Each service's edit page has a **How you meet** section: tick every way the
+appointment can happen, with each way's settings under its box.
+
+- **At your address**: a visit (service area, travel time, arrival windows).
+  It cannot be combined with other ways; make a separate service for visits.
+  Hidden in meetings mode.
+- **At our office**: the office address, or leave it empty to use the one in
+  Settings → Business.
+- **We call you**: the customer gives a phone number when booking. Optional
+  words for the customer.
+- **You call us**: the number to call, or leave it empty to use the business
+  phone.
+- **Video call**: a fixed `https://` link (a Zoom personal room, Teams, Meet,
+  Whereby or any other), with optional words for the customer.
+- **Other**: what the customer is told, in your own words.
+
+With one way ticked, the booking form asks nothing extra. With several, it
+asks "How would you like to meet?", and the phone field shows only once
+**We call you** is picked. Links, numbers and the office address are shown
+to the customer only after booking: on the confirmation page with a
+**Join the call**, tap-to-call or map link, in every email and calendar
+file, and on your Google or CalDAV event. Each appointment keeps what it was
+booked with; change it on the appointment's page. See
+[config.md](config.md#meeting-optional) for the file keys.
 
 ## Reminder emails and booking questions
 
@@ -283,8 +320,9 @@ carries over the date you are viewing. Select a service and date, enter the
 postal code for a visit, then choose **Find times**. Times use the business
 time zone. The usual minimum notice applies unless you tick **Book anyway**.
 
-Pick a time, enter the customer's name and email, answer the service's
-questions, and add a note if needed.
+Pick a time, enter the customer's name and email, choose how you meet when
+the service offers several ways (with the customer's phone for **We call
+you**), answer the service's questions, and add a note if needed.
 Visits also require a phone number, street and city. To change a postal code,
 find times again so the service area and travel time can be checked.
 
