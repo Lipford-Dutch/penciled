@@ -183,6 +183,10 @@ type Booking struct {
 	UpdatedAt    time.Time
 	Answers      []booking.Answer // answers to the type's intake questions, in form order
 	Meeting      booking.Meeting  // how they meet; zero when the booking has no method
+
+	// PrivateNote is the owner's private note. It is filled in only for a
+	// caller with the admin scope, and is "" for every other caller.
+	PrivateNote string
 }
 
 func view(b booking.Booking) Booking {
@@ -219,7 +223,7 @@ func (s *Service) ListBookings(ctx context.Context, c Caller, status string) ([]
 	for i, b := range list {
 		out[i] = view(b)
 	}
-	return out, nil
+	return out, s.addPrivate(ctx, c, out)
 }
 
 // noBooking is the not-found answer for an id that cannot be a booking.
@@ -237,7 +241,7 @@ func (s *Service) GetBooking(ctx context.Context, c Caller, id int64) (Booking, 
 	if err != nil {
 		return Booking{}, err
 	}
-	return view(b), nil
+	return s.viewFor(ctx, c, b)
 }
 
 // NewBooking is what a caller asks to book. Start is an RFC 3339 time that
@@ -324,7 +328,7 @@ func (s *Service) CancelBooking(ctx context.Context, c Caller, id int64) (Bookin
 	if err != nil && !errors.Is(err, booking.ErrAlreadyCancelled) {
 		return Booking{}, err
 	}
-	return view(b), nil
+	return s.viewFor(ctx, c, b)
 }
 
 // RescheduleBooking moves a booking, as the owner, to start (RFC 3339),
@@ -350,7 +354,7 @@ func (s *Service) RescheduleBookingMeeting(ctx context.Context, c Caller, id int
 	if err != nil {
 		return Booking{}, err
 	}
-	return view(b), nil
+	return s.viewFor(ctx, c, b)
 }
 
 // ---- day sheet
@@ -392,8 +396,15 @@ func (s *Service) GetDaySheetForCrew(ctx context.Context, c Caller, date, crewSl
 		return DaySheet{}, err
 	}
 	out := DaySheet{Date: sheet.Date, Location: sheet.Location, Jobs: make([]DayJob, len(sheet.Jobs))}
+	views := make([]Booking, len(sheet.Jobs))
 	for i, j := range sheet.Jobs {
-		out.Jobs[i] = DayJob{Booking: view(j.Booking), EventName: j.EventName, Length: j.Length, Travel: j.Travel, TravelSource: j.TravelSource}
+		views[i] = view(j.Booking)
+	}
+	if err := s.addPrivate(ctx, c, views); err != nil {
+		return DaySheet{}, err
+	}
+	for i, j := range sheet.Jobs {
+		out.Jobs[i] = DayJob{Booking: views[i], EventName: j.EventName, Length: j.Length, Travel: j.Travel, TravelSource: j.TravelSource}
 	}
 	return out, nil
 }

@@ -58,8 +58,8 @@ type Booking struct {
 	OnTheWayNote string
 	CompletedAt  time.Time
 
-	// Answers to the event type's intake questions, in form order. They
-	// never change after the booking is made.
+	// Answers to the event type's intake questions, in form order. Only
+	// the owner's edit of the customer's details changes them.
 	Answers []Answer
 
 	// How the appointment happens; the zero value for a booking made

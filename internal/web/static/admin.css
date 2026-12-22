@@ -441,6 +441,32 @@ fieldset.field > legend {
   margin-top: var(--space-3);
 }
 
+/* A card that opens on demand ("Edit customer details"). */
+.details-card summary {
+  cursor: pointer;
+}
+
+.details-card .details-summary {
+  display: inline;
+}
+
+/* Search box on /admin/bookings. */
+.search-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+.search-form .field {
+  flex: 1 1 16rem;
+}
+
+/* The owner's private note on the schedule. */
+.private-note {
+  white-space: pre-line;
+}
+
 /* Week view (/admin/week): 7 columns Monday to Sunday, stacking on phones. */
 .week-page {
   display: grid;

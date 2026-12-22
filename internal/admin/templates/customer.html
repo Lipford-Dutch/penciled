@@ -1,0 +1,65 @@
+{{define "content"}}
+<div class="page-heading">
+  <div>
+    <h1>{{.Latest.Name}}</h1>
+    <p>Every appointment with this customer. Times are shown in {{.TimeZone}}.</p>
+  </div>
+  <div class="actions">
+    <a class="button button--small button--primary" href="{{.BookAgainHref}}">Book again</a>
+    <a class="button button--small" href="/admin/bookings">Back to appointments</a>
+  </div>
+</div>
+
+<section class="admin-card">
+  <h2>Latest contact details</h2>
+  <dl class="detail-list">
+    <div class="detail-row">
+      <dt>Email</dt>
+      <dd>{{if .Latest.Email}}<a href="mailto:{{.Latest.Email}}">{{.Latest.Email}}</a>{{else}}<span class="muted">None</span>{{end}}</dd>
+    </div>
+    {{if .Latest.Phone}}
+    <div class="detail-row">
+      <dt>Phone</dt>
+      <dd>{{if .PhoneURI}}<a href="{{.PhoneURI}}">{{.Latest.Phone}}</a>{{else}}{{.Latest.Phone}}{{end}}</dd>
+    </div>
+    {{end}}
+    {{if .Address}}
+    <div class="detail-row">
+      <dt>Address</dt>
+      <dd>{{.Address}}</dd>
+    </div>
+    {{end}}
+  </dl>
+</section>
+
+<div class="table-wrap">
+  <table class="table table--stack">
+    <thead>
+      <tr>
+        <th scope="col">Date</th>
+        <th scope="col">Time</th>
+        <th scope="col">Service</th>
+        <th scope="col">Where</th>
+        <th scope="col">Status</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range .Rows}}
+      <tr{{if .Cancelled}} class="is-cancelled"{{end}}>
+        <td data-label="Date"><a class="table__name" href="/admin/bookings/{{.ID}}">{{.Date}}</a></td>
+        <td data-label="Time">{{.When}}</td>
+        <td data-label="Service">{{.EventName}}</td>
+        <td data-label="Where">{{if .Address}}{{.Address}}{{else if .Meeting}}<span class="meeting-line">{{template "meeting-cell" .Meeting}}</span>{{else}}<span class="muted">No address</span>{{end}}</td>
+        <td data-label="Status">
+          {{if .Cancelled}}
+          <span class="status status--cancelled">{{iconSm "calendar-x"}} Cancelled</span>
+          {{else}}
+          <span class="status status--confirmed">{{iconSm "calendar-check"}} Confirmed</span>
+          {{end}}
+        </td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+</div>
+{{end}}

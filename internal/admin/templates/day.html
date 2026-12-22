@@ -56,11 +56,11 @@
         <div class="job__lines">
           {{if .Phone}}<div><a class="job__link" href="{{.PhoneURI}}">{{iconSm "phone"}}{{.Phone}}</a></div>{{end}}
           {{if .Address}}<div><a class="job__link" href="{{.MapsURL}}">{{iconSm "map-pin"}}{{.Address}}</a></div>{{end}}
-        {{with .Meeting}}<div class="meeting-line">{{template "meeting-cell" .}}</div>{{end}}
           {{with .Meeting}}<div class="meeting-line">{{template "meeting-cell" .}}</div>{{end}}
           <div><a class="job__link" href="mailto:{{.Email}}">{{iconSm "mail"}}{{.Email}}</a></div>
         </div>
         {{if .Note}}<p class="job__note">{{.Note}}</p>{{end}}
+        {{if .Private}}<p class="job__note private-note"><strong>Private note:</strong> {{.Private}}</p>{{end}}
         {{if .Answers}}
         <dl class="job__answers">
           {{range .Answers}}<div><dt>{{.Label}}</dt><dd>{{if eq .Kind "checkbox"}}{{if eq .Value "yes"}}Yes{{else}}No{{end}}{{else}}{{.Value}}{{end}}</dd></div>{{end}}
@@ -95,6 +95,7 @@
         <div><a class="job__link" href="mailto:{{.Email}}">{{iconSm "mail"}}{{.Email}}</a></div>
       </div>
       {{if .Note}}<p class="job__note">{{.Note}}</p>{{end}}
+        {{if .Private}}<p class="job__note private-note"><strong>Private note:</strong> {{.Private}}</p>{{end}}
       {{if .Answers}}
       <dl class="job__answers">
         {{range .Answers}}<div><dt>{{.Label}}</dt><dd>{{if eq .Kind "checkbox"}}{{if eq .Value "yes"}}Yes{{else}}No{{end}}{{else}}{{.Value}}{{end}}</dd></div>{{end}}

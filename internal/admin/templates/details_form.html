@@ -1,0 +1,45 @@
+{{/* "Edit customer details" on an appointment. Called with detailsArgs:
+     .Page is the booking page, .Form the detailsForm. */}}
+{{define "details-form"}}
+{{$p := .Page}}{{$f := .Form}}
+<details class="admin-card details-card" id="edit-details"{{if $p.Error}} open{{end}}>
+  <summary><h2 class="details-summary">Edit customer details</h2></summary>
+  <p class="hint">Fix the customer's name, contact details{{if $f.ShowAddress}}, address{{end}} or answers. {{if $p.Meeting}}The way you meet is not changed here.{{end}}{{if $f.Upcoming}} The calendar event is updated.{{end}}</p>
+  <form class="form-stack" method="post" action="/admin/bookings/{{$p.Booking.ID}}/details">
+    <input type="hidden" name="csrf_token" value="{{$p.CSRFToken}}">
+    <div class="field-grid">
+      <label class="field">Customer name<input class="input" name="name" maxlength="200" value="{{$f.Form.Get "name"}}" required></label>
+      <label class="field">Email<input class="input" type="email" name="email" value="{{$f.Form.Get "email"}}" required></label>
+      <label class="field">Phone{{if not $f.NeedsPhone}} (optional){{end}}<input class="input" type="tel" name="phone" maxlength="40" value="{{$f.Form.Get "phone"}}"{{if $f.NeedsPhone}} required{{end}}></label>
+      {{if $f.ShowAddress}}
+      <label class="field">Street<input class="input" name="street" maxlength="200" value="{{$f.Form.Get "street"}}" required></label>
+      <label class="field">City<input class="input" name="city" maxlength="100" value="{{$f.Form.Get "city"}}" required></label>
+      <label class="field">Postal code<input class="input" name="postal_code" maxlength="20" value="{{$f.Form.Get "postal_code"}}" required></label>
+      {{end}}
+    </div>
+    {{if $f.Questions}}
+    <div class="field-grid">
+      {{range $f.Questions}}
+      {{if eq .Kind "checkbox"}}
+      <label class="checkbox-row"><input type="checkbox" name="{{.Name}}" value="yes"{{if .Checked}} checked{{end}}{{if .Required}} required{{end}}> <span>{{.Label}}</span></label>
+      {{else if eq .Kind "choice"}}
+      {{$v := .Value}}
+      <label class="field">{{.Label}}{{if not .Required}} (optional){{end}}<select class="input" name="{{.Name}}"{{if .Required}} required{{end}}>
+        <option value="">Choose one</option>
+        {{range .Options}}<option value="{{.}}"{{if eq . $v}} selected{{end}}>{{.}}</option>{{end}}
+      </select></label>
+      {{else}}
+      <label class="field">{{.Label}}{{if not .Required}} (optional){{end}}<input class="input" name="{{.Name}}" maxlength="500" value="{{.Value}}"{{if .Required}} required{{end}}></label>
+      {{end}}
+      {{end}}
+    </div>
+    {{end}}
+    {{if $f.CanEmail}}
+    <label class="checkbox-row"><input type="checkbox" name="email_customer" value="1"> <span>Email the customer the updated details</span></label>
+    {{end}}
+    <div class="actions">
+      <button class="button button--small" type="submit">Save details</button>
+    </div>
+  </form>
+</details>
+{{end}}
