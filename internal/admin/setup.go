@@ -238,7 +238,7 @@ func firstService(mode, videoURL string) *config.EventType {
 			Length: time.Hour, MinimumNotice: 24 * time.Hour, HowFarAhead: 21,
 			Enabled: true, NeedsAddress: true, TravelBuffer: 30 * time.Minute,
 			Meetings: []config.Meeting{{Method: config.MethodAddress}},
-			Hours: hours,
+			Hours:    hours,
 			Windows: []config.Window{
 				{Start: 8 * 60, End: 10 * 60, Capacity: 1},
 				{Start: 10 * 60, End: 12 * 60, Capacity: 1},
