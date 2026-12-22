@@ -166,6 +166,9 @@ type bookingJSON struct {
 	Answers []answerJSON `json:"answers"`
 	// How they meet; absent when the booking has no meeting method.
 	Meeting *meetingJSON `json:"meeting,omitempty"`
+	// The owner's private note: only for an admin-scope token, and only
+	// when there is one.
+	PrivateNote string `json:"private_note,omitempty"`
 }
 
 func bookingOut(b ops.Booking) bookingJSON {
@@ -181,7 +184,8 @@ func bookingOut(b ops.Booking) bookingJSON {
 		Street: b.Street, City: b.City, PostalCode: b.PostalCode, Zone: b.Zone,
 		CrewSlug:  b.CrewSlug,
 		ChangedBy: b.ChangedBy, CreatedAt: rfc3339(b.CreatedAt), UpdatedAt: rfc3339(b.UpdatedAt),
-		Meeting: meetingOut(b),
+		Meeting:     meetingOut(b),
+		PrivateNote: b.PrivateNote,
 	}
 	if !b.OnTheWaySent.IsZero() {
 		out.OnTheWaySent = rfc3339(b.OnTheWaySent)

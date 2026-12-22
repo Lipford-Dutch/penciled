@@ -55,6 +55,7 @@ type dayItem struct {
 	MapsURL    template.URL
 	Meeting    *meetingCell
 	Note       string
+	Private    string // the owner's private note
 	Answers    []booking.Answer
 	CSRFToken  string // for the item's status forms
 	ReturnTo   string // the schedule, for the status forms
@@ -133,6 +134,14 @@ func (h *Handler) handleDaySheetGet(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	ids := make([]int64, len(sheet.Jobs))
+	for i, j := range sheet.Jobs {
+		ids[i] = j.ID
+	}
+	private, err := h.svc.Store.PrivateNotes(r.Context(), ids)
+	if err != nil {
+		h.logf("admin: day sheet private notes: %v", err)
+	}
 	buildItems := func(jobs []booking.DayJob) []dayItem {
 		var items []dayItem
 		for _, j := range jobs {
@@ -159,6 +168,7 @@ func (h *Handler) handleDaySheetGet(w http.ResponseWriter, r *http.Request) {
 				MapsURL:       mapsLink(r, j.Address()),
 				Meeting:       meetingCellFor(r, j.Booking),
 				Note:          j.Note,
+				Private:       private[j.ID],
 				Answers:       j.Answers,
 				CSRFToken:     d.CSRFToken,
 				ReturnTo:      d.ReturnTo,

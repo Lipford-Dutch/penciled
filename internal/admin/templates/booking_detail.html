@@ -14,12 +14,16 @@
   </div>
 </div>
 
+{{if .Warning}}
+<div class="notice notice--attention" role="alert"><span>{{.Warning}}</span></div>
+{{end}}
+
 <section class="admin-card">
   <h2>Details</h2>
   <dl class="detail-list">
     <div class="detail-row">
       <dt>Customer</dt>
-      <dd>{{.Booking.Name}} &lt;<a href="mailto:{{.Booking.Email}}">{{.Booking.Email}}</a>&gt;</dd>
+      <dd>{{if .CustomerHref}}<a href="{{.CustomerHref}}">{{.Booking.Name}}</a>{{else}}{{.Booking.Name}}{{end}} &lt;<a href="mailto:{{.Booking.Email}}">{{.Booking.Email}}</a>&gt;</dd>
     </div>
     {{if .Booking.Phone}}
     <div class="detail-row">
@@ -79,6 +83,23 @@
   </dl>
 </section>
 {{end}}
+
+<section class="admin-card" id="private-note">
+  <h2>Private note</h2>
+  <p class="hint">Only you see this note, here and on the schedule. It is never sent to the customer, put on a calendar event, sent to webhooks or exported.</p>
+  <form class="form-stack" method="post" action="/admin/bookings/{{.Booking.ID}}/private-note">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <div class="field">
+      <label for="private_note">Note</label>
+      <textarea class="input" id="private_note" name="private_note" maxlength="4000">{{.PrivateNote}}</textarea>
+    </div>
+    <div class="actions">
+      <button class="button button--small" type="submit">Save note</button>
+    </div>
+  </form>
+</section>
+
+{{with .Details}}{{template "details-form" (detailsArgs $ .)}}{{end}}
 
 {{if and .ShowStatus .ShowVisits}}
 <section class="admin-card">

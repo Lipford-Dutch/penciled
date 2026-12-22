@@ -6,12 +6,26 @@
   </div>
   <div class="actions">
     <a class="button button--small button--primary" href="/admin/bookings/new">New appointment</a>
-    <a class="button {{if eq .Tab "upcoming"}}button--primary{{end}} button--small" href="/admin/bookings?tab=upcoming{{if .CrewFilter}}&crew={{.CrewFilter}}{{end}}">Upcoming</a>
-    <a class="button {{if eq .Tab "past"}}button--primary{{end}} button--small" href="/admin/bookings?tab=past{{if .CrewFilter}}&crew={{.CrewFilter}}{{end}}">Past</a>
+    <a class="button {{if and (eq .Tab "upcoming") (not .Query)}}button--primary{{end}} button--small" href="/admin/bookings?tab=upcoming{{if .CrewFilter}}&crew={{.CrewFilter}}{{end}}">Upcoming</a>
+    <a class="button {{if and (eq .Tab "past") (not .Query)}}button--primary{{end}} button--small" href="/admin/bookings?tab=past{{if .CrewFilter}}&crew={{.CrewFilter}}{{end}}">Past</a>
     <a class="button button--small" href="{{.WeekHref}}">Week</a>
-    <a class="button button--small" href="{{.ExportHref}}">Export CSV</a>
+    <a class="button button--small" href="{{.ExportHref}}">{{if .Query}}Export results as CSV{{else}}Export CSV{{end}}</a>
   </div>
 </div>
+
+<form class="admin-card search-form" method="get" action="/admin/bookings" role="search">
+  {{if .CrewFilter}}<input type="hidden" name="crew" value="{{.CrewFilter}}">{{end}}
+  <div class="field">
+    <label class="field__label" for="search-q">Search appointments</label>
+    <input class="input" id="search-q" type="search" name="q" maxlength="200" value="{{.Query}}" placeholder="Name, email, phone, street, city or note">
+  </div>
+  <button class="button button--small" type="submit">Search</button>
+  {{if .Query}}<a class="button button--small button--quiet" href="/admin/bookings{{if .CrewFilter}}?crew={{.CrewFilter}}{{end}}">Clear search</a>{{end}}
+</form>
+
+{{if .Query}}
+<p class="hint" role="status">{{.Total}} {{if eq .Total 1}}appointment matches{{else}}appointments match{{end}} “{{.Query}}”: past, upcoming and cancelled, newest first.</p>
+{{end}}
 
 {{if .MultiCrew}}
 <nav class="actions crew-filter" aria-label="Filter by crew">
@@ -23,7 +37,7 @@
 
 {{if not .Rows}}
 <section class="admin-card">
-  <p>No {{.Tab}} appointments.</p>
+  <p>{{if .Query}}No appointments match your search.{{else}}No {{.Tab}} appointments.{{end}}</p>
 </section>
 {{else}}
 <div class="table-wrap">
@@ -44,7 +58,7 @@
       <tr{{if .Cancelled}} class="is-cancelled"{{end}}>
         <td data-label="Date">{{.Date}}</td>
         <td data-label="Time">{{.When}}</td>
-        <td data-label="Customer"><a class="table__name" href="/admin/bookings/{{.ID}}">{{.Name}}</a></td>
+        <td data-label="Customer"><a class="table__name" href="/admin/bookings/{{.ID}}">{{.Name}}</a>{{if .CustomerHref}} <a class="hint" href="{{.CustomerHref}}">History</a>{{end}}</td>
         <td data-label="Service">{{.EventName}}</td>
         {{if $.MultiCrew}}<td data-label="Crew">{{if .CrewName}}{{.CrewName}}{{else}}<span class="muted">Unassigned</span>{{end}}</td>{{end}}
         <td data-label="Where">{{if .Address}}{{.Address}}{{else if .Meeting}}<span class="meeting-line">{{template "meeting-cell" .Meeting}}</span>{{else}}<span class="muted">No address</span>{{end}}</td>
@@ -65,13 +79,13 @@
 <div class="pagination">
   <div>
     {{if .HasPrev}}
-    <a class="button button--small" href="/admin/bookings?tab={{.Tab}}{{if .CrewFilter}}&crew={{.CrewFilter}}{{end}}&page={{.PrevPage}}">Previous</a>
+    <a class="button button--small" href="{{.PrevHref}}">Previous</a>
     {{end}}
   </div>
   <span class="hint">Page {{.Page}} ({{.Total}} total)</span>
   <div>
     {{if .HasNext}}
-    <a class="button button--small" href="/admin/bookings?tab={{.Tab}}{{if .CrewFilter}}&crew={{.CrewFilter}}{{end}}&page={{.NextPage}}">Next</a>
+    <a class="button button--small" href="{{.NextHref}}">Next</a>
     {{end}}
   </div>
 </div>
@@ -82,6 +96,7 @@
   <summary>Export a date range as CSV</summary>
   <form class="export-range__form" method="get" action="/admin/bookings/export">
     {{if .CrewFilter}}<input type="hidden" name="crew" value="{{.CrewFilter}}">{{end}}
+    {{if .Query}}<input type="hidden" name="q" value="{{.Query}}">{{end}}
     <div class="field">
       <label class="field__label" for="export-from">From</label>
       <input class="input" id="export-from" type="date" name="from">

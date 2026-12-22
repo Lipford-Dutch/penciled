@@ -171,6 +171,10 @@ func (h *Handler) loadTemplates() error {
 		// errorHref links an error message to the field it is about.
 		"errorHref": errorHref,
 		"fieldErr":  fieldErr,
+		// detailsArgs passes the booking page and its details form to "details-form".
+		"detailsArgs": func(p bookingDetailData, f *detailsForm) map[string]any {
+			return map[string]any{"Page": p, "Form": f}
+		},
 	}
 
 	authPages := []string{"setup.html", "signin.html", "error.html"}
@@ -185,13 +189,14 @@ func (h *Handler) loadTemplates() error {
 		"dashboard.html", "password.html", "types.html", "type_form.html",
 		"availability.html", "crews.html", "new_booking.html", "business.html", "brand.html", "calendars.html", "mail.html",
 		"bookings.html", "booking_detail.html", "day.html", "week.html", "tokens.html", "webhooks.html", "hub.html",
-		"outbound_resume.html", "delivery.html",
+		"outbound_resume.html", "delivery.html", "customer.html",
 	}
 	// Partials a page uses besides layout.html.
 	extras := map[string][]string{
 		"day.html":            {"templates/day_close.html", "templates/meeting_cell.html"},
 		"bookings.html":       {"templates/meeting_cell.html"},
-		"booking_detail.html": {"templates/meeting_cell.html"},
+		"booking_detail.html": {"templates/meeting_cell.html", "templates/details_form.html"},
+		"customer.html":       {"templates/meeting_cell.html"},
 	}
 	for _, p := range shellPages {
 		files := append([]string{"templates/layout.html", "templates/" + p}, extras[p]...)
@@ -266,6 +271,9 @@ func (h *Handler) registerRoutes() {
 	h.addRoute("POST", "/admin/bookings/{id}/reschedule", false, h.handleBookingReschedulePost)
 	h.addRoute("POST", "/admin/bookings/{id}/crew", false, h.handleBookingCrewPost)
 	h.addRoute("POST", "/admin/bookings/{id}/meeting", false, h.handleBookingMeetingPost)
+	h.addRoute("POST", "/admin/bookings/{id}/details", false, h.handleBookingDetailsPost)
+	h.addRoute("POST", "/admin/bookings/{id}/private-note", false, h.handleBookingPrivateNotePost)
+	h.addRoute("GET", "/admin/customers", false, h.handleCustomerGet)
 	h.addRoute("POST", "/admin/bookings/{id}/on-the-way", false, h.handleBookingOnTheWayPost)
 	h.addRoute("POST", "/admin/bookings/{id}/done", false, h.handleBookingDonePost)
 	h.addRoute("POST", "/admin/bookings/{id}/on-the-way/undo", false, h.handleBookingOnTheWayUndoPost)

@@ -27,6 +27,7 @@ type newBookingData struct {
 	Questions               []newBookingQuestion
 	Meetings                []meetingChangeOption // the service's methods, when it offers several
 	AskMeetPhone            bool                  // "We call you" is offered: ask for the phone
+	Carry                   []carryField          // customer details kept through "Find times"
 
 	// "Book anyway": the owner's own time, without the public rules.
 	Anyway             bool
@@ -91,6 +92,10 @@ func (h *Handler) handleNewBooking(w http.ResponseWriter, r *http.Request) {
 	if d.Date == "" {
 		d.Date = now.In(biz.Location).Format(time.DateOnly)
 	}
+	if r.Method == http.MethodGet {
+		d.Form = r.URL.Query() // "Book again" fills in the customer
+	}
+	d.Carry = carryFields(d.Form)
 	for _, et := range types {
 		if et.Enabled && !et.Archived {
 			d.Types = append(d.Types, et)

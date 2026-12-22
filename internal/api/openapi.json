@@ -1095,6 +1095,10 @@
           },
           "meeting": {
             "$ref": "#/components/schemas/Meeting"
+          },
+          "private_note": {
+            "type": "string",
+            "description": "The owner's private note. Present only for a token with the admin scope, and only when the booking has one. Never sent in webhooks, emails or calendar events"
           }
         }
       },

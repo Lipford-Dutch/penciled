@@ -15,8 +15,7 @@ import (
 )
 
 // exportFilter describes the slice of appointments requested for CSV export.
-// Query is reserved for appointment search so search results can be exported
-// without changing the handler's structure.
+// A Query exports the search results: every tab, newest first.
 type exportFilter struct {
 	Tab      string
 	CrewSlug string
@@ -45,7 +44,13 @@ func (h *Handler) handleBookingsExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	all, err := h.svc.List(r.Context(), booking.Filter{IncludeCancelled: true, CrewSlug: f.CrewSlug})
+	var all []booking.Booking
+	if f.Query != "" {
+		all, err = h.svc.Store.Search(r.Context(), f.Query)
+		all = keepCrew(all, f.CrewSlug)
+	} else {
+		all, err = h.svc.List(r.Context(), booking.Filter{IncludeCancelled: true, CrewSlug: f.CrewSlug})
+	}
 	if err != nil {
 		h.renderAuthError(w, http.StatusInternalServerError, "Could not load appointments", err.Error())
 		return
@@ -87,7 +92,7 @@ func parseExportFilter(r *http.Request, cfg *config.Config, loc *time.Location) 
 		CrewSlug: crew,
 		FromRaw:  strings.TrimSpace(q.Get("from")),
 		ToRaw:    strings.TrimSpace(q.Get("to")),
-		Query:    strings.TrimSpace(q.Get("q")),
+		Query:    searchQuery(r),
 	}
 	if f.FromRaw != "" {
 		d, err := time.ParseInLocation(time.DateOnly, f.FromRaw, loc)
@@ -128,6 +133,10 @@ func filterBookingsForExport(all []booking.Booking, f exportFilter, now time.Tim
 			out = append(out, b)
 			continue
 		}
+		if f.Query != "" {
+			out = append(out, b) // search results are not split by tab
+			continue
+		}
 		if f.Tab == "past" {
 			if !b.End.After(now) {
 				out = append(out, b)
@@ -138,7 +147,7 @@ func filterBookingsForExport(all []booking.Booking, f exportFilter, now time.Tim
 			}
 		}
 	}
-	if !f.HasRange && f.Tab == "past" {
+	if !f.HasRange && f.Tab == "past" && f.Query == "" {
 		sort.Slice(out, func(i, j int) bool {
 			if !out[i].Start.Equal(out[j].Start) {
 				return out[i].Start.After(out[j].Start)
@@ -273,6 +282,9 @@ func exportFilename(f exportFilter) string {
 		default:
 			return fmt.Sprintf("appointments-through-%s.csv", f.ToRaw)
 		}
+	}
+	if f.Query != "" {
+		return "appointments-search.csv"
 	}
 	return fmt.Sprintf("appointments-%s.csv", f.Tab)
 }
