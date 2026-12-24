@@ -83,18 +83,24 @@ download it as a ZIP from its GitHub page and unpack it). In that folder:
 ```console
 $ docker compose up -d
 $ docker compose ps --format '{{.Name}} {{.Status}}'
-dwalk-penciled-1 Up 5 seconds (healthy)
+penciled-penciled-1 Up 5 seconds (healthy)
 ```
 
+If another program already uses port 3003, make the `.env` file described
+below with `PENCILED_PORT` and `PENCILED_BASE_URL` in it first.
+
 The first run builds the image, which takes a minute. The data folder is a
-Docker volume named `penciled-data`, mounted at `/data`. The image has no
+Docker volume, mounted at `/data`. Docker puts the source folder's name in
+front of the container's and the volume's names: in a folder named
+`penciled` the volume is `penciled_penciled-data`. The image has no
 shell; it runs as an ordinary user (uid 65532), not root, and checks its own
 health every 30 seconds.
 
 `compose.yaml` publishes penciled only to the computer itself, at
 `http://127.0.0.1:3003`. Step 9 makes it public. The settings you can give
 it as environment variables are in a file named `.env` next to
-`compose.yaml`, one per line:
+`compose.yaml`, one per line. You make this file yourself; without it the
+defaults apply. After changing it, run `docker compose up -d` again:
 
 | Variable | What it does |
 |---|---|
@@ -105,18 +111,25 @@ it as environment variables are in a file named `.env` next to
 | `PENCILED_DATA` | The data folder. The image sets `/data`; leave it. |
 | `PENCILED_RESTORE` | Set to `1` when starting from a restored backup at the same address to pause webhooks, outgoing emails and Google Calendar writes until you run `penciled outbound resume`. Remove it afterward. |
 
-To use a folder on the computer in place of the volume, mount it at `/data`
-and run the container as the folder's owner, for example
-`docker run -d --user "$(id -u):$(id -g)" -v "$PWD/data:/data" -p 127.0.0.1:3003:3003 penciled:local`.
+To use a folder on the computer in place of the volume, make the folder
+first (if Docker makes it, it belongs to root and penciled cannot write to
+it), mount it at `/data` and run the container as the folder's owner, for
+example
+`mkdir -p data && docker run -d --user "$(id -u):$(id -g)" -v "$PWD/data:/data" -p 127.0.0.1:3003:3003 penciled:local`.
 
 Every command in this guide works in the container: put
-`docker compose exec penciled /penciled` in front of it.
+`docker compose exec penciled /penciled` in front of it. Before you finish
+setup (step 3) there is no service yet, so `check` counts 0 event types:
 
 ```console
 $ docker compose exec penciled /penciled check
-ok (1 event types)
+ok (0 event types)
 mail: not configured
 ```
+
+`admin password` cannot hide what you type in a container, so it reads the
+password only from a pipe:
+`printf '%s\n' 'your password' | docker compose exec -T penciled /penciled admin password`.
 
 ### Running it all the time (Linux with systemd)
 
@@ -168,16 +181,18 @@ press Ctrl-C. Docker and systemd start it for you.
 
 ## 3. First-run setup
 
-Open <http://127.0.0.1:3003/admin> in a browser on the same computer. The
-first time, it goes to the setup page, which asks:
+Open <http://127.0.0.1:3003/admin> in a browser on the same computer (with
+your own port in place of 3003 if you set `PENCILED_PORT`). The first time,
+it goes to the setup page, which asks:
 
 1. **How do you meet customers?** *I meet them* (video, phone or my office),
    *I go to them*, or *Both*. With *I meet them* the admin leaves out the
    service area, travel and crews; you can change this later under
    **Settings → Business**.
-2. **Setup code**: the code on the last line penciled printed when it
-   started (`setup code: k3td-9xwq-4hmn-p7ra` above; yours is different and
-   changes each start). With Docker read it with `docker compose logs`, with
+2. **Setup code**: the code on the line about `/admin/setup` that penciled
+   printed when it started (`setup code: k3td-9xwq-4hmn-p7ra` above; yours is
+   different and changes each start, so if the log has several, use the last
+   one). With Docker read it with `docker compose logs`, with
    systemd with `journalctl -u penciled`. It proves you are the one who
    installed it.
 3. **Owner password**: at least 12 characters. It is how you sign in to the
@@ -313,7 +328,7 @@ yourself instead, set `PENCILED_SETUP_CODE` before starting penciled. With
 Docker, add a line to `.env`:
 
 ```console
-$ printf 'PENCILED_SETUP_CODE=walk-setup-code-123456\n' > .env
+$ printf 'PENCILED_SETUP_CODE=walk-setup-code-123456\n' >> .env
 $ docker compose up -d
 $ docker compose logs --no-log-prefix
 penciled: no config.toml in /data; wrote a starter one (finish setup at /admin/setup)
