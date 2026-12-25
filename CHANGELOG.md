@@ -2,7 +2,7 @@
 
 Notable changes to penciled. Releases are tagged `vX.Y.Z` on GitHub.
 
-## Unreleased
+## v0.3.1 (2026-12-24)
 
 ### Fixed
 
