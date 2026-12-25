@@ -8,7 +8,7 @@ import (
 
 // MeetingView is what pages and emails show about a booking's meeting.
 // Every field is plain text or a checked link: URL is https:// only and
-// PhoneURI is a tel: link of digits.
+// PhoneURI is a tel: link of digits, set only for the side that dials.
 type MeetingView struct {
 	Method   string
 	Label    string // "Video call"
@@ -16,7 +16,7 @@ type MeetingView struct {
 	Address  string // office address
 	MapURL   string // a map search for Address
 	Phone    string // the number to dial, as typed
-	PhoneURI string // tel: link for Phone
+	PhoneURI string // tel: link for Phone; "" for the side that is called
 	URL      string // video join link
 	Note     string // the owner's instructions
 }
@@ -25,9 +25,23 @@ type MeetingView struct {
 // address and arrival window already, and an older booking has nothing.
 func (v MeetingView) Shown() bool { return v.Method != "" && v.Method != config.MethodAddress }
 
-// ViewMeeting describes b's meeting for the customer; businessName names
-// who calls for "We call you".
+// Side is who a meeting is shown to.
+type Side int
+
+const (
+	SideCustomer Side = iota
+	SideOwner
+)
+
+// ViewMeeting is ViewMeetingFor the customer.
 func ViewMeeting(b Booking, businessName string) MeetingView {
+	return ViewMeetingFor(b, businessName, SideCustomer)
+}
+
+// ViewMeetingFor describes b's meeting for side; businessName names who
+// calls for "We call you". Line is always worded for the customer; the
+// owner's wording is OwnerLines.
+func ViewMeetingFor(b Booking, businessName string, side Side) MeetingView {
 	m := b.Meeting
 	v := MeetingView{Method: m.Method, Label: config.MethodLabel(m.Method), Note: m.Note}
 	if businessName == "" {
@@ -39,10 +53,16 @@ func ViewMeeting(b Booking, businessName string) MeetingView {
 		v.Line = "Meet us at " + m.Address + "."
 		v.MapURL = "https://www.openstreetmap.org/search?query=" + url.QueryEscape(m.Address)
 	case config.MethodWeCall:
-		v.Phone, v.PhoneURI = b.Phone, config.PhoneURI(b.Phone)
+		v.Phone = b.Phone
+		if side == SideOwner {
+			v.PhoneURI = config.PhoneURI(b.Phone)
+		}
 		v.Line = businessName + " will call you at " + b.Phone + " at the appointment time."
 	case config.MethodYouCall:
-		v.Phone, v.PhoneURI = m.Phone, config.PhoneURI(m.Phone)
+		v.Phone = m.Phone
+		if side == SideCustomer {
+			v.PhoneURI = config.PhoneURI(m.Phone)
+		}
 		v.Line = "Call " + m.Phone + " at the appointment time."
 	case config.MethodVideo:
 		if config.ValidVideoURL(m.URL) {

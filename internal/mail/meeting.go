@@ -22,7 +22,11 @@ type meetingBlock struct {
 // newMeetingBlock describes b's meeting for role, or returns nil when the
 // booking has none to show (a visit, or a booking made before methods).
 func newMeetingBlock(b booking.Booking, role Role, businessName string) *meetingBlock {
-	v := booking.ViewMeeting(b, businessName)
+	side := booking.SideCustomer
+	if role == RoleOwner {
+		side = booking.SideOwner
+	}
+	v := booking.ViewMeetingFor(b, businessName, side)
 	if !v.Shown() {
 		return nil
 	}

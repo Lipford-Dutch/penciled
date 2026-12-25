@@ -2,6 +2,15 @@
 
 Notable changes to penciled. Releases are tagged `vX.Y.Z` on GitHub.
 
+## Unreleased
+
+### Fixed
+
+- **Only the side that dials gets a Call button (#86).** For "We call you" the
+  customer's confirmation page and emails no longer offer a button that dials
+  the customer's own number, and for "You call us" the owner's emails no longer
+  offer one to the business's own. The number is still there as text.
+
 ## v0.3.0 (2026-12-22)
 
 penciled is now a booking app for small businesses and freelancers. Visits to

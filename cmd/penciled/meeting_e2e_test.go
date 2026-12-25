@@ -73,9 +73,23 @@ func mailParts(t *testing.T, raw []byte) map[string]string {
 	return out
 }
 
+// checkDials wants link to be the only tel: link in html, or no tel: link
+// at all when link is "".
+func checkDials(t *testing.T, where, html, link string) {
+	t.Helper()
+	want := 0
+	if link != "" {
+		want = 1
+	}
+	if got := strings.Count(html, "tel:"); got != want || !strings.Contains(html, link) {
+		t.Errorf("%s has %d tel: links, want %d %s", where, got, want, link)
+	}
+}
+
 // TestMeetingMethodsEndToEnd books intro-call once per meeting method
 // through the public form, and checks the confirmation page, the customer's
-// email and its .ics file, the API and the Google Calendar event.
+// and the owner's emails, the .ics file, the API and the Google Calendar
+// event. Only the side that dials gets a tel: link.
 func TestMeetingMethodsEndToEnd(t *testing.T) {
 	smtp, err := fakesmtp.Start(fakesmtp.Options{Username: "shop", Password: "test-pass"})
 	if err != nil {
@@ -132,12 +146,14 @@ func TestMeetingMethodsEndToEnd(t *testing.T) {
 		mail          string   // in the plain-text email
 		location      string   // the .ics LOCATION and Google location
 		apiField      string   // the API meeting field that carries it
+		customerDials string   // the tel: link on the page and in the customer's email
+		ownerDials    string   // the tel: link in the owner's email
 	}{
-		{"video", "", []string{`href="https://meet.example.com/room?pwd=a&amp;b=1"`, "Join the call"}, "Join: https://meet.example.com/room?pwd=a&b=1", "https://meet.example.com/room?pwd=a&b=1", "url"},
-		{"we_call", "555 123 4567", []string{"will call you at 555 123 4567", `href="tel:5551234567"`}, "will call you at 555 123 4567", "We call you: 555 123 4567", "phone"},
-		{"you_call", "", []string{"(386) 555-0142 at the appointment time", `href="tel:&#43;13865550142"`}, "Call +1 (386) 555-0142 at the appointment time.", "You call us: +1 (386) 555-0142", "phone"},
-		{"office", "", []string{"Meet us at 12 Main St, Suite 4, Springfield.", "Open in a map"}, "Meet us at 12 Main St, Suite 4, Springfield.", "12 Main St, Suite 4, Springfield", "address"},
-		{"other", "", []string{"Meet at the cafe on Main St"}, "Meet at the cafe on Main St", "Meet at the cafe on Main St", "method"},
+		{"video", "", []string{`href="https://meet.example.com/room?pwd=a&amp;b=1"`, "Join the call"}, "Join: https://meet.example.com/room?pwd=a&b=1", "https://meet.example.com/room?pwd=a&b=1", "url", "", ""},
+		{"we_call", "555 123 4567", []string{"will call you at 555 123 4567"}, "will call you at 555 123 4567", "We call you: 555 123 4567", "phone", "", `href="tel:5551234567"`},
+		{"you_call", "", []string{"(386) 555-0142 at the appointment time"}, "Call +1 (386) 555-0142 at the appointment time.", "You call us: +1 (386) 555-0142", "phone", `href="tel:&#43;13865550142"`, ""},
+		{"office", "", []string{"Meet us at 12 Main St, Suite 4, Springfield.", "Open in a map"}, "Meet us at 12 Main St, Suite 4, Springfield.", "12 Main St, Suite 4, Springfield", "address", "", ""},
+		{"other", "", []string{"Meet at the cafe on Main St"}, "Meet at the cafe on Main St", "Meet at the cafe on Main St", "method", "", ""},
 	}
 	// Friday 9, 10 and 11 AM, then Monday 9 and 10 AM, New York: an hour
 	// apart, clear of the 10-minute buffer.
@@ -168,15 +184,20 @@ func TestMeetingMethodsEndToEnd(t *testing.T) {
 			if len(msgs) <= before {
 				t.Fatal("no mail sent")
 			}
-			var parts map[string]string
+			checkDials(t, "confirmation page", string(conf), c.customerDials)
+			var parts, owner map[string]string
 			for _, m := range msgs[before:] {
 				if p := mailParts(t, m.Raw); strings.Contains(p["text/plain"], "You are booked") {
 					parts = p
+				} else if strings.Contains(p["text/plain"], "New appointment") {
+					owner = p
 				}
 			}
-			if parts == nil {
-				t.Fatal("no customer confirmation")
+			if parts == nil || owner == nil {
+				t.Fatal("no confirmation for the customer or the owner")
 			}
+			checkDials(t, "customer email", parts["text/html"], c.customerDials)
+			checkDials(t, "owner email", owner["text/html"], c.ownerDials)
 			if !strings.Contains(parts["text/plain"], "How you meet: ") || !strings.Contains(parts["text/plain"], c.mail) {
 				t.Errorf("email lacks %q:\n%s", c.mail, parts["text/plain"])
 			}
