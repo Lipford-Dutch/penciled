@@ -80,7 +80,7 @@ type meetingBlock struct {
 
 // newMeetingBlock describes b's meeting for its confirmation page, or nil.
 func newMeetingBlock(b booking.Booking, businessName string) *meetingBlock {
-	v := booking.ViewMeeting(b, businessName)
+	v := booking.ViewMeetingFor(b, businessName, booking.SideCustomer)
 	if !v.Shown() {
 		return nil
 	}
