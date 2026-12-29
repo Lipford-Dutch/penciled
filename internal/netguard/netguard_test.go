@@ -47,6 +47,12 @@ func TestAllowed(t *testing.T) {
 		{"64:ff9b:1::10.0.0.1", false, false},
 		{"2002:7f00:0001::1", false, false},
 		{"::127.0.0.1", false, false},
+
+		// Teredo and site-local: always blocked. The rest of 2001::/16 is public.
+		{"2001:0:7f00:1::1", false, false},
+		{"2001:0:4136:e378:8000:63bf:80ff:fffe", false, false},
+		{"fec0::1", false, false},
+		{"2001:4860:4860::8888", true, true},
 		{"224.0.0.1", false, false},
 		{"ff02::1", false, false},
 		{"::", false, false},

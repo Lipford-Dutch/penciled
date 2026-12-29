@@ -833,12 +833,11 @@ fn remove_remote_profile(
 ) -> Result<DesktopStateSnapshot, String> {
     let (was_active, fallback_profile) = {
         let mut rt = state.runtime.lock().expect("runtime mutex poisoned");
-        let was_active = rt.store.remove_remote(&id)?;
+        let was_active = rt.store.remove_remote_and_save(&id, &state.config_path)?;
         if was_active {
             rt.allowed_origin = None;
             rt.active_origin = None;
         }
-        rt.store.save(&state.config_path)?;
         (was_active, rt.store.active_profile())
     };
     if was_active {

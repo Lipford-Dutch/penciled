@@ -1,6 +1,7 @@
 use rand::RngCore;
 use serde::{Deserialize, Serialize};
 use std::fs;
+use std::io::Write;
 use std::path::Path;
 use url::Url;
 
@@ -81,10 +82,19 @@ pub fn validate_and_normalize_origin(raw: &str) -> Result<String, String> {
         return Err("Enter a server URL (for example, https://penciled.example.org).".to_string());
     }
 
-    let parsed = Url::parse(trimmed).map_err(|_| {
+    let bad_url = || {
         "Enter a valid URL starting with https:// (for example, https://penciled.example.org)."
             .to_string()
-    })?;
+    };
+    // Check the spelling before URL parsing folds away dot segments and
+    // treats backslashes as separators or numeric aliases as IPv4 addresses.
+    let (_, authority) = trimmed.split_once("://").ok_or_else(bad_url)?;
+    let authority = authority.strip_suffix('/').unwrap_or(authority);
+    if authority.is_empty() || authority.contains('\\') || trimmed.contains(char::is_control) {
+        return Err(bad_url());
+    }
+
+    let parsed = Url::parse(trimmed).map_err(|_| bad_url())?;
 
     let scheme = parsed.scheme();
     if scheme != "https" && scheme != "http" {
@@ -94,7 +104,7 @@ pub fn validate_and_normalize_origin(raw: &str) -> Result<String, String> {
         );
     }
 
-    if !parsed.username().is_empty() || parsed.password().is_some() {
+    if !parsed.username().is_empty() || parsed.password().is_some() || authority.contains('@') {
         return Err(
             "Do not include a username or password in the server URL. Sign in on the server's login page instead."
                 .to_string(),
@@ -105,8 +115,17 @@ pub fn validate_and_normalize_origin(raw: &str) -> Result<String, String> {
         .host_str()
         .ok_or_else(|| "Server URL must include a hostname.".to_string())?;
 
+    if host == "tauri.localhost" {
+        return Err("This hostname is reserved for the desktop app.".to_string());
+    }
+
     if scheme == "http" {
-        let lower_host = host.to_ascii_lowercase();
+        // The host as typed, so 127.1 or 2130706433 does not pass as 127.0.0.1.
+        let lower_host = authority
+            .split(':')
+            .next()
+            .unwrap_or_default()
+            .to_ascii_lowercase();
         if lower_host != "localhost" && lower_host != "127.0.0.1" {
             return Err(
                 "Remote servers must use https:// (http:// is only allowed for localhost or 127.0.0.1)."
@@ -115,7 +134,7 @@ pub fn validate_and_normalize_origin(raw: &str) -> Result<String, String> {
         }
     }
 
-    if parsed.path() != "" && parsed.path() != "/" {
+    if (parsed.path() != "" && parsed.path() != "/") || authority.contains('/') {
         return Err(
             "Enter the server origin only, without a path (for example, https://penciled.example.org)."
                 .to_string(),
@@ -157,10 +176,12 @@ pub fn canonical_http_origin(url: &Url) -> Option<String> {
 
 /// Returns true if `url` is one of Tauri's built-in bundled UI origins.
 pub fn is_bundled_ui_url(url: &Url) -> bool {
+    if !url.username().is_empty() || url.password().is_some() || url.port().is_some() {
+        return false;
+    }
     match url.scheme() {
         "tauri" => url.host_str() == Some("localhost"),
         "http" | "https" => url.host_str() == Some("tauri.localhost"),
-        "about" => url.as_str() == "about:blank",
         _ => false,
     }
 }
@@ -289,15 +310,24 @@ impl ProfileStore {
         }
         let json = serde_json::to_string_pretty(self)
             .map_err(|e| format!("failed serializing server profiles: {e}"))?;
-        let tmp_path = path.with_extension("json.tmp");
-        fs::write(&tmp_path, json.as_bytes())
-            .map_err(|e| format!("failed writing server profiles: {e}"))?;
+        // A new file each time, private from the start: a fixed name could
+        // already be there, as a link or with looser permissions.
+        let tmp_path = path.with_extension(generate_profile_id());
+        let mut options = fs::OpenOptions::new();
+        options.write(true).create_new(true);
         #[cfg(unix)]
         {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = fs::set_permissions(&tmp_path, fs::Permissions::from_mode(0o600));
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
         }
-        fs::rename(&tmp_path, path).map_err(|e| format!("failed saving server profiles: {e}"))?;
+        let written = options
+            .open(&tmp_path)
+            .and_then(|mut file| file.write_all(json.as_bytes()))
+            .and_then(|()| fs::rename(&tmp_path, path));
+        if let Err(e) = written {
+            let _ = fs::remove_file(&tmp_path);
+            return Err(format!("failed saving server profiles: {e}"));
+        }
         Ok(())
     }
 
@@ -394,6 +424,16 @@ impl ProfileStore {
             mode: ServerMode::Remote,
             url: Some(rec.url.clone()),
         })
+    }
+
+    /// Removes a remote profile and saves the rest to `path`. When the save
+    /// fails the profile stays, so the caller can report it and try again.
+    pub fn remove_remote_and_save(&mut self, id: &str, path: &Path) -> Result<bool, String> {
+        let mut next = self.clone();
+        let was_active = next.remove_remote(id)?;
+        next.save(path)?;
+        *self = next;
+        Ok(was_active)
     }
 
     /// Removes a remote profile. Returns `Ok(true)` if the removed profile was active
@@ -867,5 +907,86 @@ mod tests {
             ..other
         };
         assert!(plan_switch(&on_remote, &unsafe_url, false).is_err());
+    }
+
+    #[test]
+    fn rejects_disguised_paths_and_reserved_origins() {
+        for input in [
+            "https://example.org/a/..",
+            "https://example.org/%2e",
+            "https://example.org\\admin",
+            "https://exam\tple.org",
+            "https://@example.org",
+            "https:example.org",
+            "https://tauri.localhost",
+            "https://TAURI.localhost/",
+            "http://127.1",
+            "http://2130706433",
+        ] {
+            assert!(validate_and_normalize_origin(input).is_err(), "{input}");
+        }
+        for input in [
+            "tauri://user@localhost",
+            "https://user@tauri.localhost",
+            "tauri://localhost:123",
+            "about:blank",
+        ] {
+            assert_eq!(
+                evaluate_navigation(&Url::parse(input).unwrap(), None),
+                NavigationDecision::Block,
+                "{input}"
+            );
+        }
+        // A port makes it some other local server, not the bundled UI.
+        assert_eq!(
+            evaluate_navigation(&Url::parse("http://tauri.localhost:8080/").unwrap(), None),
+            NavigationDecision::OpenExternal
+        );
+        for input in ["tauri://localhost/index.html", "http://tauri.localhost/"] {
+            assert!(is_bundled_ui_url(&Url::parse(input).unwrap()), "{input}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn save_does_not_follow_a_planted_temp_link() {
+        use std::os::unix::fs::{symlink, PermissionsExt};
+        let path = temp_config_path("planted-link");
+        let dir = path.parent().unwrap().to_path_buf();
+        fs::create_dir_all(&dir).unwrap();
+        let victim = dir.join("victim");
+        fs::write(&victim, "keep me").unwrap();
+        symlink(&victim, path.with_extension("json.tmp")).unwrap();
+
+        ProfileStore::default().save(&path).unwrap();
+
+        assert_eq!(fs::read_to_string(&victim).unwrap(), "keep me");
+        let meta = fs::symlink_metadata(&path).unwrap();
+        assert!(meta.is_file());
+        assert_eq!(meta.permissions().mode() & 0o777, 0o600);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn failed_remove_keeps_the_profile_for_another_try() {
+        let path = temp_config_path("failed-remove");
+        let dir = path.parent().unwrap().to_path_buf();
+        fs::create_dir_all(&dir).unwrap();
+        let mut store = ProfileStore::default();
+        let id = store
+            .add_remote("Shop", "https://shop.example.org")
+            .unwrap()
+            .id;
+
+        // A folder where the file goes makes the save fail.
+        let blocked = dir.join("blocked");
+        fs::create_dir_all(blocked.join("keep")).unwrap();
+        assert!(store.remove_remote_and_save(&id, &blocked).is_err());
+        assert!(store.find_profile(&id).is_some());
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1, "temp file left");
+
+        assert_eq!(store.remove_remote_and_save(&id, &path), Ok(false));
+        assert!(ProfileStore::load(&path).find_profile(&id).is_none());
+        let _ = fs::remove_dir_all(&dir);
     }
 }

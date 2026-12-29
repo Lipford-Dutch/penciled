@@ -277,6 +277,7 @@
       <p class="lede">Use the local workspace on this computer, or connect to a self-hosted Penciled server.</p>
 
       <ul id="profiles" class="profiles"></ul>
+      <p id="list-error" class="form-error hidden" role="alert"></p>
 
       <div id="add-row" class="actions">
         <button id="btn-add" type="button">Add a server</button>
@@ -328,6 +329,7 @@
       var inputName = $("input-name");
       var inputUrl = $("input-url");
       var formError = $("form-error");
+      var listError = $("list-error");
       var btnSubmit = $("btn-form-submit");
       var btnSave = $("btn-form-save");
 
@@ -374,6 +376,7 @@
 
       function renderProfiles() {
         profilesEl.textContent = "";
+        showMessage(listError, "");
         if (!state || !Array.isArray(state.profiles)) return;
         state.profiles.forEach(function (profile) {
           var active = profile.id === state.active_profile_id;
@@ -418,9 +421,13 @@
         });
       }
 
+      function showMessage(el, msg) {
+        el.textContent = msg ? String(msg) : "";
+        el.classList.toggle("hidden", !msg);
+      }
+
       function showFormError(msg) {
-        formError.textContent = msg ? String(msg) : "";
-        formError.classList.toggle("hidden", !msg);
+        showMessage(formError, msg);
       }
 
       function openForm(profile) {
@@ -513,7 +520,8 @@
           renderProfiles();
           setView("switcher");
         } catch (err) {
-          showFormError(err);
+          // The form is usually closed here, so say it by the list.
+          showMessage(listError, err);
         }
       }
 
