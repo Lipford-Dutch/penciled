@@ -20,6 +20,8 @@ func TestWebhookRetryLeaseBoundaries(t *testing.T) {
 	}{
 		{"failed by v0.3.2", "failed", 8, time.Minute, true},
 		{"clock corrected", "pending", 1, 30 * 24 * time.Hour, true},
+		{"clock back five minutes", "pending", 1, 6 * time.Minute, false},
+		{"beyond clock allowance", "pending", 1, 7 * time.Minute, true},
 		{"lease expired", "pending", 1, 0, true},
 		{"just claimed", "pending", 1, time.Minute, false},
 		{"still sending", "pending", 1, time.Second, false},

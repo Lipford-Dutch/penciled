@@ -309,8 +309,12 @@ func (s *Store) FailedDeliveryCount(ctx context.Context) (int, error) {
 	return n, err
 }
 
-// An older server can leave a lease ID on a failed row. A deadline more
-// than one lease ahead can survive a clock correction. Neither is active.
+// Allow the clock to step back during a send. Only Retry uses this margin.
+// Workers still reclaim interrupted sends after the original minute.
+const maxWebhookLeaseAhead = webhookLease + 5*time.Minute
+
+// An older server can leave a lease ID on a failed row. A large clock
+// correction can leave a stale deadline far in the future.
 // Zero-attempt pending rows include status updates still held for undo.
 const retryWebhook = `UPDATE webhook_deliveries
 	SET status = 'pending', attempts = 0, next_attempt_at = ?1, lease_id = '', last_error = '', last_status_code = 0
@@ -344,7 +348,7 @@ func (s *Store) RetryDeliveryItem(ctx context.Context, kind string, id int64, pr
 				id, provider, EventPending)
 		case DeliveryKindWebhook:
 			// A worker may have claimed the row while we waited for the write lock.
-			res, err = tx.q.ExecContext(ctx, retryWebhook+" AND id = ?", now.Unix(), now.Add(time.Since(started)+webhookLease).Unix(), id)
+			res, err = tx.q.ExecContext(ctx, retryWebhook+" AND id = ?", now.Unix(), now.Add(time.Since(started)+maxWebhookLeaseAhead).Unix(), id)
 		default:
 			return nil
 		}
@@ -380,7 +384,7 @@ func (s *Store) RetryAllFailedDeliveries(ctx context.Context, now time.Time) (in
 				WHERE state = ? AND (attempts > 0 OR last_error <> '')`,
 				[]any{EventPending}},
 			{retryWebhook + " AND webhook_id IN (SELECT id FROM webhooks WHERE enabled = 1)",
-				[]any{now.Unix(), now.Add(time.Since(started) + webhookLease).Unix()}},
+				[]any{now.Unix(), now.Add(time.Since(started) + maxWebhookLeaseAhead).Unix()}},
 		}
 		for _, st := range stmts {
 			res, err := tx.q.ExecContext(ctx, st.q, st.args...)

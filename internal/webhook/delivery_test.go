@@ -141,7 +141,7 @@ func TestFanoutPauseAndRetry(t *testing.T) {
 
 func TestRetryDuringSend(t *testing.T) {
 	t.Setenv("PENCILED_ALLOW_LOCAL_WEBHOOKS", "1")
-	for _, mode := range []string{"retry", "retry all", "double retry"} {
+	for _, mode := range []string{"retry", "retry all", "double retry", "clock back five seconds"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx := t.Context()
 			s, err := store.Open(ctx, t.TempDir())
@@ -155,11 +155,15 @@ func TestRetryDuringSend(t *testing.T) {
 				if hits.Add(1) != 1 {
 					return
 				}
+				retryAt := time.Now()
+				if mode == "clock back five seconds" {
+					retryAt = retryAt.Add(-5 * time.Second)
+				}
 				if mode == "retry all" {
-					if n, err := s.RetryAllFailedDeliveries(ctx, time.Now()); err != nil || n != 0 {
+					if n, err := s.RetryAllFailedDeliveries(ctx, retryAt); err != nil || n != 0 {
 						t.Errorf("retry all changed %d rows: %v", n, err)
 					}
-				} else if changed, err := s.RetryDeliveryItem(ctx, store.DeliveryKindWebhook, 1, "", time.Now()); err != nil || changed {
+				} else if changed, err := s.RetryDeliveryItem(ctx, store.DeliveryKindWebhook, 1, "", retryAt); err != nil || changed {
 					t.Errorf("retry changed active delivery: %t, %v", changed, err)
 				}
 				if sent, err := deliver(ctx, s, client()); err != nil || sent {
