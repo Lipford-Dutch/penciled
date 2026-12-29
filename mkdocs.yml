@@ -2,7 +2,7 @@
 # Preview: pip install -r docs/requirements.txt && mkdocs serve
 # The check CI runs: mkdocs build --strict (.github/workflows/docs.yml).
 site_name: penciled
-site_description: A booking page you run yourself, built first for service businesses.
+site_description: A booking page you run yourself, for small businesses and freelancers.
 site_url: https://lipfordutch.com/penciled/docs/
 docs_dir: docs
 copyright: penciled is MIT licensed.

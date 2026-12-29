@@ -201,7 +201,7 @@
   width: 1.375rem;
 }
 
-/* Search bar in header: crisp contrast on both white and ink headers */
+/* Search bar in header: crisp contrast on the light and dark headers */
 .md-search__form {
   background-color: var(--pcl-surface-200);
   border: 1px solid var(--pcl-line);
@@ -336,7 +336,7 @@
   font-weight: 600;
 }
 
-/* Prose links: neutral ink with subtle underline that darkens on hover */
+/* Prose links: brand teal, with an underline that thickens on hover */
 .md-typeset a {
   color: var(--pcl-brand);
   text-decoration: underline;
@@ -373,7 +373,7 @@
   color: var(--pcl-ink) !important;
 }
 
-/* Cards: elevated surface, hairline border, 10px radius, no shadow */
+/* Cards: elevated surface, hairline border, 12px radius, no shadow */
 .md-typeset .grid.cards > ol > li,
 .md-typeset .grid.cards > ul > li {
   background-color: var(--pcl-surface-panel);

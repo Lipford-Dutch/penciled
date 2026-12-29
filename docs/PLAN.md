@@ -1,37 +1,11 @@
 # penciled — Build Plan
 
-Status: **v1 feature-complete, release review under way** (2026-12-05).
-Round 1 of the review (Linux, main at 205a5f9), round 2 (macOS, PR #34) and
-the first run against a real Google account (#16) are done and their findings
-fixed on `fix/skeptic-round-1`. Still to do before a tag: re-run the two
-Google fixes (#31, #32) against a real account, and try first-run setup once
-in Docker.
-**M8 done**: release archives (`scripts/build-release.sh`,
-`.github/workflows/release.yml`, draft release on a `v*` tag), Dockerfile
-(distroless, non-root, `/data`, `HEALTHCHECK` via `penciled healthcheck`),
-`compose.yaml`, `deploy/penciled.service`, `docs/install.md`, the README for
-visitors, `THIRD_PARTY_NOTICES.md` (checked by `scripts/notices.sh --check`),
-`PENCILED_ADDR` and `PENCILED_BASE_URL`, a starter `config.toml` when `serve`
-finds none, and IANA zones embedded in the binary (`time/tzdata`).
-**M0 to M7 done**. M7: web admin
-(`/admin`, `internal/admin`), with `internal/config` write path (atomic save,
-validation before write, stale-hash conflict detection), PBKDF2-SHA256 owner
-password (`secrets/admin-password`, `penciled admin password`), session cookies
-(`0007_admin.sql`), CSRF (`http.CrossOriginProtection` + session/pre-session
-tokens), per-IP and global sign-in rate limits, first-run `/admin/setup` (it
-always asks for a setup code: one printed in the log, or `PENCILED_SETUP_CODE`), event types, business/service-area settings,
-`[business] time_format` (`12h`/`24h`), calendars (ICS + Google web OAuth),
-SMTP mail settings and test send, bookings management, and the day sheet moved
-to `/admin/day` (old `/day/<secret>` removed). Before that: M6 service-business
-mode, M5 SMTP mail, M4 ICS and Google Calendar, M3 public booking pages, M2
-SQLite store and CLI, M1 config loader and slot engine. Written from the
-original idea brief,
-the decisions made the same day (§9) and the research in `docs/RESEARCH.md`, which
-says what was checked and what was not.
+Status: M0 to M8 are done and released; `CHANGELOG.md` has what shipped. Still
+to check before v1: re-run the two Google fixes (#31, #32) against a real
+account (#16), and try first-run setup once in Docker.
 
-The pre-release P0 pass on 2026-12-10 (#38, #39) then added booking limits, a
-phone number on visits, a two-step admin cancel, the setup checklist, an
-"Add to calendar" file, accessibility fixes, and port 3003 as the default.
+Written from the original idea brief, the decisions in §9 and the research in
+`docs/RESEARCH.md`, which says what was checked and what was not.
 
 ## 1. Goal
 
@@ -58,7 +32,7 @@ licence file before copying anything.
 | Calendly | The core list: event types, hours, buffers, notice, horizon, time-zone-aware page, confirmations, cancel and reschedule | Teams, routing forms, payments |
 | Cal.diy (the self-hostable Cal.com line) | How it models availability and calendar conflicts | Next.js, Postgres and a monorepo to run a booking page |
 | Easy!Appointments | Services and providers, for the later service-business mode | PHP and MySQL hosting |
-| Calnode | The same shape as penciled: one Go binary and SQLite. Read it before M1 | Video, AI booking and team routing in a small tool |
+| Calnode | The same shape as penciled: one Go binary and SQLite | Video, AI booking and team routing in a small tool |
 | calrs | Its calendar connectors (CalDAV, Google) as a reference for ours | Teams and the wider platform |
 
 **The single-binary niche is not empty.** Calnode (Go, SQLite, started June 2026)
@@ -83,7 +57,7 @@ it became one option among several (§9, decision 15).
 | 7 | Busy time from ICS feed URLs (read-only) | v1 | M4 | Covers any calendar that publishes a feed |
 | 8 | Google Calendar: busy time read from, and bookings written to, the owner's calendars | v1 | M4 | Free OAuth client the owner creates once; see §9 |
 | 9 | Confirmation, cancellation and reschedule mail over the owner's SMTP, with `.ics` attached | v1 | M5 | |
-| 10 | Release binaries, Dockerfile, systemd unit, install docs | v1 | M8 | Linux and macOS on amd64 and arm64, `checksums.txt`, draft GitHub release; `docs/install.md` |
+| 10 | Release binaries, Dockerfile, systemd unit, install docs | v1 | M8 | Linux and macOS on amd64 and arm64, `checksums.txt`, published GitHub release; `docs/install.md` |
 | 11 | Apple Calendar (iCloud) read and write over CalDAV, which also covers Fastmail and Nextcloud | v1.2 | #43 | `[[calendar.caldav]]` with a username and (app-specific) password secret; busy time by `REPORT` `calendar-query` through the ICS parser; bookings `PUT` (create-only, then replace) and `DELETE`d through the write-back queue with bounded backoff, held while outbound is paused; added on `/admin/calendars` after a `PROPFIND` sign-in test that lists an account's calendars; `penciled caldav test`; see `docs/caldav.md` |
 | 11a | Custom questions on the booking form | v1.1 | #43 | Up to 5 per event type (`[[question]]`): text, choice or checkbox, no branching. Asked on the public form and in the admin; answers stored on the booking and shown on its page and the day sheet; accepted as `answers` by the API, MCP and CLI; never in webhooks |
 | 12 | Reminder mail before the appointment | v1.1 | #43 | Up to 3 lead times per event type (`reminders`), queued in SQLite and sent by `serve`'s delivery worker; cancelled or moved with the booking, sent once, held while outbound is paused and skipped once the booking has started |
@@ -91,11 +65,12 @@ it became one option among several (§9, decision 15).
 | 13a | Customer phone and address on a visit's booking; service area as a list of postal codes; an address outside it is turned away with a message the owner writes | v1 | M6 | No geocoding service: upfront postal-code check on visit booking pages (carried into the form) |
 | 13b | Travel time between jobs: a flat buffer per event type, or a table of minutes between zones of postal codes | v1 | M6 | Nothing is looked up from a paid mapping service |
 | 13c | Day sheet: the day's jobs in order with windows, phone numbers, addresses and notes, on a page and from the CLI | v1 | M6 | |
-| 13d | Drive time from a self-hosted routing engine; several crews | Later | | |
+| 13d | Drive time from a self-hosted routing engine | Later | | |
 | 13e | Meeting methods per service: at the customer's address, at the office, we call you, you call us, a fixed video link, Google Meet per booking, other; the customer picks when several are allowed | v1.2 | #60, #68 | `[[meeting]]` tables (`needs_address = true` is the address method, which cannot be combined); `[business] office_address`; the method and what the customer is told are stored on the booking (`0020_booking_meeting.sql`) and shown after booking only: confirmation page, every email, `.ics` `LOCATION`/`URL`/`DESCRIPTION`, Google and CalDAV location and description, admin list, page and schedule with Call or Join; changed on reschedule and by the owner (`booking.updated` webhook); `meeting` in the API, MCP and webhooks. `google_meet` (#68) requires Google Calendar connected with write-back on, requests `conferenceData` (`hangoutsMeet`) with `conferenceDataVersion=1` on insert and patch, preserves the link on reschedule, waits briefly before sending confirmation or sends a follow-up "Your meeting link" email (`0022_meeting_link_mail.sql`), and lets the owner enter a link by hand on failure; Zoom and Teams per booking are later |
 | 13f | Find customers, fix their details, keep private notes | v1.2 | #69 | Search on Appointments (name, email, phone by digits, street, city, postal code, customer and private note; past, upcoming and cancelled; newest first; server-side, no script) and its CSV export; a customer's history by email (or phone) with Book again; the owner edits name, email, phone, a visit's address and answers, checked as the public form does, with a warning when the address leaves the service area; an upcoming appointment's calendar event is rewritten, a `booking.updated` webhook is sent, and the customer is emailed only when the owner asks. Private notes live in their own table (`0021_customer_notes.sql`), show on the appointment page and the schedule, and reach only the admin-scope API |
+| 13g | Several crews under one owner login | v1.3 | #43, #62 | Optional `[[crews]]` with their own calendars, hours and date overrides; a slot is open while one eligible crew is free, and booking assigns the crew |
 | 14 | Several people: round-robin and collective availability | Later | | |
-| 15 | MCP server so an agent can read slots and book | Later | v1.1.0 | #40. Slice 1 done: `pen_v1_` scoped tokens (`penciled tokens`), REST `/api/v1` (types, slots, bookings, day sheet), OpenAPI 3.1, problem+json; see `docs/api.md`. MCP, discovery and opt-in outbound webhooks are available |
+| 15 | REST API and MCP server so an agent can read slots and book | v1.1 | #40 | `pen_v1_` scoped tokens (`penciled tokens`), REST `/api/v1` (types, slots, bookings, day sheet), OpenAPI 3.1, problem+json, MCP at `/mcp` and over stdio (`penciled mcp`), agent discovery and opt-in outbound webhooks; see `docs/api.md` |
 | 16 | Embeddable widget for another site | v1.2 | #43, #71 | Opt-in iframe: `[embed] allowed_origins` (origin-only, like `base_url`) sends `frame-ancestors 'self' <origins>` on public booking pages only, `'none'` by default and always on the admin, API and MCP; `?embed=1` is the chromeless view and posts its height (`penciled:resize`) only to `allowed_origins`; the admin gives copy-ready auto-height snippets for the all-services index and each enabled service. Plain `?name=&email=&phone=&postal=` prefill (#41) |
 | 16a | Owner accent color, logo and email contact/branding | v1.2 | #43, #71 | `[brand] accent` checked for WCAG 2.2 AA (3:1 against the page, 4.5:1 button text picked white or dark), applied to booking pages and customer email buttons/heading rules; `[brand] logo` PNG, JPEG or WebP of at most 256 KB, checked by magic bytes on upload and on every serve, never SVG, shown on public pages and embedded inline (CID) in customer emails; `[brand] email_footer` (up to 500 chars, plain text). Customer emails set `Reply-To` (`business.email` then `mail.owner_to`), include business contact footer, and cancellation emails include a Book again link; optional cancel reason (`0023_cancel_reason.sql`) routes to owner/webhook and only to the customer when the owner cancelled and wrote it |
 | 16b | Cancellation cutoff per event type | v1.2 | #43 | `cancel_cutoff` locks self-service cancel and reschedule that close to the start with a contact-the-shop message; the owner's admin, CLI and API are not bound. Booking window stays `minimum_notice` and `how_far_ahead` |
@@ -115,12 +90,17 @@ internal/config/     config file and event-type files
 internal/slots/      the slot engine; no I/O
 internal/store/      SQLite: bookings, tokens, cached busy time; migrations
 internal/booking/    the booking lifecycle: open slots, book, cancel, reschedule, list
-internal/calendar/   ICS feed reader, Google Calendar client
+internal/calendar/   ICS feed reader, Google Calendar and CalDAV clients
 internal/mail/       SMTP sending, .ics generation
 internal/web/        HTTP handlers and templates for the public pages
 internal/admin/      the owner's pages; edits go through internal/config to the files
 internal/ops/        the owner's operation contract over internal/booking: tokens, scopes, operations
 internal/api/        the owner's REST API at /api/v1: the HTTP edge of internal/ops, problem+json
+internal/mcp/        the MCP server over HTTP and stdio: another edge of internal/ops
+internal/webhook/    outbound webhook delivery
+internal/netguard/   refuses outbound calls to private and other non-public addresses
+internal/tz/         time zone names for people
+internal/testutil/   fakes for tests: ICS, Google, CalDAV, SMTP
 testdata/data/       fixture data folder: config.toml and types/*.toml
 testdata/golden/     expected --json output of read commands
 ```
@@ -130,9 +110,8 @@ Rules:
   a clock, a file, the network or the database; the caller passes "now" in.
 - `internal/store` alone imports `database/sql`. Migrations are embedded
   `internal/store/migrations/NNNN_name.sql` files, applied in name order, each in
-  its own transaction, and recorded by name in `schema_migrations`. 0002 is
-  bookings, 0004 calendar, 0005 mail, 0006 service, 0007 admin, 0008 source
-  origin, 0009 outbox and limits, 0010 booking phone, 0011 who changed a booking, 0012 API tokens, ... 0021 private notes.
+  its own transaction, and recorded by name in `schema_migrations`. The
+  file names say what each one adds.
 - `internal/booking` is the only way to change bookings; the CLI and the web pages
   call it. `Book` and `Reschedule` run in one `BEGIN IMMEDIATE` transaction that
   reloads the bookings, asks `slots.Open` whether the start is still offered and
@@ -143,14 +122,14 @@ Rules:
   named by its OpenAPI `operationId`) checks its scope against the `Caller`,
   validates input and calls `internal/booking`; what it returns has no visitor
   token, invite UID or token hash. It never imports `net/http`. Transports
-  (`internal/api` now; MCP and the remote CLI next) keep only how a token is
+  (`internal/api` and `internal/mcp`) keep only how a token is
   carried, status codes, headers and wire shapes.
-- `internal/calendar` reads busy time from ICS feeds and Google (`Syncer`)
+- `internal/calendar` reads busy time from ICS feeds, Google and CalDAV (`Syncer`)
   into the store; its `BusySource` reads only that cache, so slot lookups never
   wait on the network. A source that has never synced makes `Busy` return an
   error, which `booking` returns as `ErrUnavailable`: no slot is offered and no
   booking taken, and the pages answer 503 "Online booking is paused". A source
-  that fails later keeps its last busy time. Google write-back is a `Notifier` that marks the
+  that fails later keeps its last busy time. Calendar write-back is a `Notifier` that marks the
   booking's event pending, tries once, and is retried on each sync; event ids
   are chosen by penciled so a retry never duplicates an event.
 - Event-type files and the config file are the source of truth for settings; the
@@ -206,7 +185,7 @@ HTTP, templates and SMTP use the standard library.
 - **Service area**: postal codes or prefixes, zones and a symmetric table of
   travel minutes, all in `config.toml`. Postal codes are compared upper-cased
   without spaces or hyphens. Nothing is geocoded.
-- **Busy interval**: source id (`ics:<name>`, `google:<calendar id>`), start and
+- **Busy interval**: source id (`ics:<name>`, `google:<calendar id>`, `caldav:<name>`), start and
   end in UTC. A cache, replaced per source in one transaction on each successful
   sync. Each source's last good sync, last try and last error are kept beside it
   (`calendar_sources`).
@@ -216,7 +195,9 @@ Times are stored in UTC. Zone names are IANA (`America/New_York`).
 ## 6. CLI and HTTP contract
 
 ```
-penciled serve [--addr <host:port>] run the web server and calendar sync
+penciled serve [--addr <host:port>] [--restore]
+                                    run the web server and calendar sync; --restore
+                                    starts with outbound delivery paused
 penciled init <dir>                 create a data folder with a sample config and event type
 penciled types [--json]             list event types
 penciled slots <type> [--from --to] [--postal <code>] [--json]
@@ -249,6 +230,16 @@ penciled day [<date>] [--json]      the day sheet for <date> (YYYY-MM-DD in the
                                     them
 penciled admin password             set or reset the owner password and sign out every
                                     admin session (reads twice from TTY or from stdin)
+penciled tokens create --name <n> [--scope read,book,admin] [--json]
+                                    make an API token for /api/v1 and /mcp, shown once
+penciled tokens list [--json]       list API tokens, never the tokens themselves
+penciled tokens revoke <id> [--json]
+penciled mcp [--scope read,book,admin]
+                                    run the MCP server over stdin and stdout
+penciled outbound status|resume [--json]
+penciled outbound pause [--reason <t>] [--json]
+                                    show, pause or resume outgoing mail, calendar writes
+                                    and webhooks
 penciled healthcheck [--url <url>]  GET /healthz of the running server (default: the serve
                                     address on loopback); exit 0 on 200, 1 otherwise
 penciled check                      validate config, event types, calendar and SMTP settings;
@@ -273,6 +264,10 @@ GET  /healthz                       JSON; 200 ok or degraded, 503 unavailable (d
 GET  /admin[/...]                   owner web admin (setup, sign-in, dashboard, day sheet
                                     at /admin/day, bookings, event types, calendars, mail,
                                     business settings); no-store, noindex
+     /api/v1/..., /api/skill.md     the owner's REST API; Bearer token only (docs/api.md)
+     /mcp                           the MCP server over HTTP; Bearer token only
+GET  /llms.txt                      agent discovery, unless server.agent_discovery is off;
+GET  /.well-known/penciled.json     no personal data
 GET  /static/<hash>/…               embedded stylesheet, font and icons
 GET  /static/brand.css              the owner's accent as CSS custom properties ([brand] accent)
 GET  /static/logo                   the owner's logo ([brand] logo), re-checked by magic bytes
@@ -281,7 +276,7 @@ GET  /static/logo                   the owner's logo ([brand] logo), re-checked 
 Exit codes: 0 ok, 1 error, 2 usage, 3 not found, 4 slot no longer open.
 Global flags: `--data <dir>`, `--json`, and `--now <RFC3339>` (a testing aid that
 pins the clock on `slots`, `book`, `bookings`, `cancel`, `reschedule`, `serve`,
-`sync`, `check` and `day`). Config
+`sync`, `check`, `day` and `tokens`). Config
 precedence: flag > env > file > default (`--data` > `PENCILED_DATA` > `./data`;
 `serve --addr` > `PENCILED_ADDR` > `server.addr`; `PENCILED_BASE_URL` >
 `server.base_url`). `serve` on a data folder without `config.toml` writes a
@@ -350,8 +345,8 @@ Decided on 2026-11-28:
    The device flow allows no Calendar scopes, so `connect google` uses the
    desktop loopback flow with PKCE. Scopes: `calendar.events` (read busy time,
    write bookings, on calendars shared with the owner too) and
-   `calendar.calendarlist.readonly` (show calendar ids). Not yet tried against a
-   real Google account; the M4 PR lists the manual run.
+   `calendar.calendarlist.readonly` (show calendar ids). The manual run against
+   a real Google account is #16.
 3. **Apple Calendar is the first connector after v1.**
 4. **HEY Calendar works for reading only.** HEY offers a one-way ICS feed per
    calendar (HEY help, checked 2026-11-28), which §3 row 7 already reads. A HEY

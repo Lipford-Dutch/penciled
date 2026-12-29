@@ -270,13 +270,13 @@ penciled reads it now and every 15 minutes after.
 - **HEY Calendar**: HEY offers a feed per calendar ("Get an ICS feed" in the
   calendar's sharing options). penciled reads your busy time from it but
   cannot write to HEY; you get each booking as a mailed invite (step 8).
-- **Apple iCloud Calendar**: in the Calendar app, share the calendar as a
-  *Public Calendar* and copy its `webcal://` address. Anyone with that
-  address can see the calendar, so treat it like a password. Booking
-  straight into iCloud is planned for after version 1; until then bookings
-  arrive as mailed invites.
-- **Outlook, Fastmail, Nextcloud and others**: use the calendar's
-  "publish" or "ICS" address.
+- **Apple iCloud, Fastmail, Nextcloud and other CalDAV calendars**: connect
+  them with an app-specific password instead, and penciled can also write
+  bookings into them. See [caldav.md](caldav.md). A read-only feed works too:
+  in Apple's Calendar app, share the calendar as a *Public Calendar* and copy
+  its `webcal://` address. Anyone with that address can see the calendar, so
+  treat it like a password.
+- **Outlook and others**: use the calendar's "publish" or "ICS" address.
 
 Until a calendar has been read once, penciled offers no times at all rather
 than times that might be taken. If a feed fails later, penciled keeps the
