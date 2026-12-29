@@ -11,6 +11,9 @@ Notable changes to penciled. Releases are tagged `vX.Y.Z` on GitHub.
   queued email from sent email and explain when to save the booking link.
   If a service is removed, customers see "Appointment" and cancellation
   emails leave out the broken "Book again" link.
+- The day and week schedules identify appointments whose service was removed.
+  The delivery and appointment pages use the same email names and reminder
+  times. Reminder statuses now start with a capital letter.
 
 ### Documentation
 

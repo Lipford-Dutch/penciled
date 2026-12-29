@@ -18,13 +18,24 @@ func appointmentTime(start, end time.Time, kind, format, separator string) strin
 	return label
 }
 
+func missingServiceLabel(slug string) string {
+	return "Appointment (" + slug + ")"
+}
+
+func scheduleServiceName(j booking.DayJob) string {
+	if j.ServiceMissing {
+		return missingServiceLabel(j.EventType)
+	}
+	return j.EventName
+}
+
 // newBookingRow is b as one row of an appointments list, in loc.
 func newBookingRow(r *http.Request, cfg *config.Config, loc *time.Location, typeNames map[string]string, b booking.Booking) bookingRow {
 	st, en := b.Start.In(loc), b.End.In(loc)
 	when := appointmentTime(st, en, b.Kind, cfg.Business.TimeFormat, " to ")
 	evName := typeNames[b.EventType]
 	if evName == "" {
-		evName = "Appointment (" + b.EventType + ")"
+		evName = missingServiceLabel(b.EventType)
 	}
 	return bookingRow{
 		ID:           b.ID,

@@ -160,7 +160,7 @@ func (h *Handler) handleDaySheetGet(w http.ResponseWriter, r *http.Request) {
 				ID:            j.ID,
 				When:          when,
 				Name:          j.Name,
-				EventName:     j.EventName,
+				EventName:     scheduleServiceName(j),
 				Email:         j.Email,
 				Phone:         j.Phone,
 				PhoneURI:      telLink(j.Phone),

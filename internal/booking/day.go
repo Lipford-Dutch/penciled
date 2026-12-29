@@ -27,10 +27,21 @@ type DaySheet struct {
 // job before it.
 type DayJob struct {
 	Booking
-	EventName    string
-	Length       time.Duration // time on site
-	Travel       time.Duration // from the previous job
-	TravelSource string        // TravelNone, TravelTable or TravelBuffer
+	EventName      string // the slug when the service is missing, as returned by the API and CLI
+	ServiceMissing bool
+	Length         time.Duration // time on site
+	Travel         time.Duration // from the previous job
+	TravelSource   string        // TravelNone, TravelTable or TravelBuffer
+}
+
+func newDayJob(b Booking, et *config.EventType) DayJob {
+	job := DayJob{Booking: b, TravelSource: TravelNone}
+	if et == nil {
+		job.EventName, job.ServiceMissing = b.EventType, true
+	} else {
+		job.EventName, job.Length = et.Name, et.Length
+	}
+	return job
 }
 
 // Day returns the day sheet for date (YYYY-MM-DD in the business's time
@@ -81,10 +92,7 @@ func (s *Service) DayForCrew(ctx context.Context, date, crewSlug string, now tim
 		if crewSlug != "" && b.CrewSlug != crewSlug {
 			continue
 		}
-		job := DayJob{Booking: b, EventName: b.EventType, TravelSource: TravelNone}
-		if et := types[b.EventType]; et != nil {
-			job.EventName, job.Length = et.Name, et.Length
-		}
+		job := newDayJob(b, types[b.EventType])
 		if prev, hasPrev := prevByCrew[b.CrewSlug]; hasPrev && b.HasAddress() && prev.HasAddress() {
 			tr := slots.Travel{Zone: b.Zone, Table: cfg.Service.TravelTime}
 			if et := types[b.EventType]; et != nil {

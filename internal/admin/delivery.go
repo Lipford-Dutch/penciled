@@ -68,8 +68,11 @@ func (h *Handler) handleDeliveryGet(w http.ResponseWriter, r *http.Request) {
 	bookingCache := map[int64]string{}
 	for _, it := range items {
 		detail := it.SubKind
-		if it.Kind == store.DeliveryKindMail && detail == store.MailKindMeetingLink {
-			detail = "Meeting link"
+		switch it.Kind {
+		case store.DeliveryKindMail:
+			detail = mailKindLabel(it.SubKind)
+		case store.DeliveryKindReminder:
+			detail = reminderLeadLabel(it.Lead)
 		}
 		row := deliveryRow{
 			Kind:       it.Kind,

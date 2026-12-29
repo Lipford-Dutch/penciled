@@ -197,7 +197,7 @@ func TestAdminBookingWithAnswers(t *testing.T) {
 
 	page := e.get("/admin/bookings/1").Body.String()
 	for _, want := range []string{"<h2>Answers</h2>", "<dt>Gate code</dt>", "<dd>&lt;1234&gt;</dd>", "<dd>Dog</dd>", "<dd>Yes</dd>",
-		"<h3>Reminders</h3>", "24h before", "scheduled"} {
+		"<h3>Reminders</h3>", "24h before", "Scheduled"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("booking page lacks %q", want)
 		}
@@ -206,10 +206,19 @@ func TestAdminBookingWithAnswers(t *testing.T) {
 	if err != nil || len(rems) != 1 {
 		t.Fatalf("reminders = %v, %v", rems, err)
 	}
-	if err := e.st.FinishReminder(t.Context(), rems[0].ID, store.ReminderSent, 1, time.Time{}, "", e.now); err != nil {
-		t.Fatal(err)
+	for _, tc := range []struct{ status, label string }{
+		{store.ReminderSending, "Sending"},
+		{store.ReminderPending, "Retrying"},
+		{store.ReminderSent, "Sent"},
+		{store.ReminderFailed, "Failed"},
+		{store.ReminderCancelled, "Not sent (appointment cancelled or moved)"},
+		{store.ReminderSkipped, "Skipped"},
+	} {
+		if err := e.st.FinishReminder(t.Context(), rems[0].ID, tc.status, 1, time.Time{}, "", e.now); err != nil {
+			t.Fatal(err)
+		}
+		wantAll(t, "reminder", e.get("/admin/bookings/1").Body.String(), `data-label="Status">`+tc.label+`</td>`)
 	}
-	wantAll(t, "reminder", e.get("/admin/bookings/1").Body.String(), `data-label="Status">Sent</td>`)
 	day := e.get("/admin/day?date=2027-03-08").Body.String()
 	for _, want := range []string{`class="job__answers"`, "<dt>Gate code</dt><dd>&lt;1234&gt;</dd>", "<dt>I agree to the terms</dt><dd>Yes</dd>"} {
 		if !strings.Contains(day, want) {

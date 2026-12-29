@@ -112,10 +112,7 @@ func (s *Service) WeekForCrew(ctx context.Context, date, crewSlug string, now ti
 		if crewSlug != "" && b.CrewSlug != crewSlug {
 			continue
 		}
-		job := DayJob{Booking: b, EventName: b.EventType, TravelSource: TravelNone}
-		if et := types[b.EventType]; et != nil {
-			job.EventName, job.Length = et.Name, et.Length
-		}
+		job := newDayJob(b, types[b.EventType])
 		for i := range 7 {
 			if !b.Start.Before(bounds[i]) && b.Start.Before(bounds[i+1]) {
 				sheet.Days[i].Jobs = append(sheet.Days[i].Jobs, job)

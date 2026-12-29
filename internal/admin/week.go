@@ -102,7 +102,7 @@ func (h *Handler) handleWeekGet(w http.ResponseWriter, r *http.Request) {
 			items = append(items, weekItem{
 				When:      when,
 				Name:      j.Name,
-				EventName: j.EventName,
+				EventName: scheduleServiceName(j),
 				CrewName:  crewNameFor(cfg, j.CrewSlug),
 				Meeting:   meetingLabel(j.Booking),
 				Href:      fmt.Sprintf("/admin/bookings/%d", j.ID),
