@@ -1,0 +1,20 @@
+name: Stage penciled for the desktop app
+description: Builds the penciled server for this runner into the desktop app's resources
+inputs:
+  label:
+    description: The version to stamp into the server, a tag or dev-<commit>
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+      with:
+        go-version-file: go.mod
+        cache: false
+    - shell: bash
+      env:
+        LABEL: ${{ inputs.label }}
+        CGO_ENABLED: '0'
+      run: |
+        go build -ldflags "-s -w -X main.version=$LABEL" \
+          -o "desktop/src-tauri/resources/bin/penciled$(go env GOEXE)" ./cmd/penciled

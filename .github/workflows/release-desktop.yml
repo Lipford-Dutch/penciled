@@ -1,3 +1,7 @@
+# The signed desktop installers. How they are built, signed, checked and
+# published is in Lipford-Dutch/goc-desktop-kit (docs/RELEASE.md there), used
+# at the commit pinned below; what is penciled's own is in
+# .github/actions/desktop-stage and desktop/boot-check.sh.
 name: Release Desktop
 
 on:
@@ -7,7 +11,12 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Optional existing or new GitHub release tag (leave blank for dry-run artifacts only)'
+        description: 'Existing tag to build and publish, started from main (leave blank for a dry run of this branch)'
+        required: false
+        default: ''
+        type: string
+      compare_with:
+        description: 'Published tag to compare the installers with'
         required: false
         default: ''
         type: string
@@ -16,400 +25,34 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-desktop-${{ github.ref }}
+  group: release-desktop-${{ inputs.release_tag || github.ref_name }}
   cancel-in-progress: false
-
-env:
-  NODE_VERSION: '22.24.0'
-  TAURI_CLI_VERSION: '2.13.1'
 
 jobs:
   checks:
     uses: ./.github/workflows/ci.yml
 
-  meta:
-    name: Resolve tag
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      tag: ${{ steps.meta.outputs.tag }}
-      release_tag: ${{ steps.meta.outputs.release_tag }}
-    steps:
-      - name: Resolve tag
-        id: meta
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          REF_NAME: ${{ github.ref_name }}
-          INPUT_TAG: ${{ inputs.release_tag }}
-        run: |
-          if [ "$EVENT_NAME" = "push" ]; then
-            TAG="$REF_NAME"
-            RELEASE_TAG="$REF_NAME"
-          elif [ -n "$INPUT_TAG" ]; then
-            TAG="$INPUT_TAG"
-            RELEASE_TAG="$INPUT_TAG"
-          else
-            TAG="dev-${GITHUB_SHA::7}"
-            RELEASE_TAG=""
-          fi
-          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
-          echo "release_tag=${RELEASE_TAG}" >> "$GITHUB_OUTPUT"
-
-  macos:
-    name: macOS (arm64 signed & notarized)
-    runs-on: macos-latest
-    needs: [checks, meta]
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-
-      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
-        with:
-          go-version-file: go.mod
-
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-
-      - name: Install Tauri CLI v2
-        run: npm install -g "@tauri-apps/cli@${{ env.TAURI_CLI_VERSION }}"
-
-      - name: Build penciled Go binary
-        env:
-          TAG: ${{ needs.meta.outputs.tag }}
-        run: |
-          mkdir -p desktop/src-tauri/resources/bin
-          CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build \
-            -ldflags "-s -w -X main.version=${TAG}" \
-            -o desktop/src-tauri/resources/bin/penciled \
-            ./cmd/penciled
-          chmod +x desktop/src-tauri/resources/bin/penciled
-
-      - name: Build Tauri macOS app bundle
-        working-directory: desktop
-        run: tauri build --target aarch64-apple-darwin --bundles app -- --locked
-
-      - name: Import signing certificate, sign, package DMG, and notarize
-        env:
-          TAG: ${{ needs.meta.outputs.tag }}
-          APPLE_CERT_P12: ${{ secrets.APPLE_CERT_P12 }}
-          APPLE_CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
-          APPLE_SIGN_IDENTITY: "${{ secrets.APPLE_SIGN_IDENTITY || 'Developer ID Application: Keith Bloemendaal (7J7BA9AK78)' }}"
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_NOTARY_PASSWORD: ${{ secrets.APPLE_NOTARY_PASSWORD || secrets.PPLE_NOTARY_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: |
-          set -euo pipefail
-
-          if [ -z "$APPLE_NOTARY_PASSWORD" ] || [ -z "$APPLE_ID" ] || [ -z "$APPLE_TEAM_ID" ]; then
-            echo "::error::Missing Apple notarization credentials (APPLE_ID, APPLE_TEAM_ID, or APPLE_NOTARY_PASSWORD)." >&2
-            exit 1
-          fi
-
-          KEYCHAIN_PATH="$RUNNER_TEMP/app-signing.keychain-db"
-          KEYCHAIN_PASSWORD="$(openssl rand -hex 24)"
-          CERT_PATH="$RUNNER_TEMP/cert.p12"
-
-          echo "$APPLE_CERT_P12" | base64 --decode > "$CERT_PATH"
-          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
-          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
-          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
-          security import "$CERT_PATH" -P "$APPLE_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
-          security list-keychain -d user -s "$KEYCHAIN_PATH"
-          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
-
-          APP_PATH="desktop/src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Penciled.app"
-          test -d "$APP_PATH"
-
-          # Sign bundled Go binary inside the app bundle with Hardened Runtime first
-          BUNDLED_BIN="$(find "$APP_PATH/Contents/Resources" -type f -name penciled | head -n 1)"
-          test -n "$BUNDLED_BIN"
-          chmod +x "$BUNDLED_BIN"
-          codesign --force --options runtime --timestamp --sign "$APPLE_SIGN_IDENTITY" "$BUNDLED_BIN"
-
-          # Sign the .app bundle with Hardened Runtime
-          codesign --force --deep --options runtime --timestamp --sign "$APPLE_SIGN_IDENTITY" "$APP_PATH"
-          codesign --verify --deep --strict --verbose=2 "$APP_PATH"
-
-          # Notarize and staple the .app bundle BEFORE packing the DMG
-          APP_ZIP="$RUNNER_TEMP/Penciled-app.zip"
-          rm -f "$APP_ZIP"
-          ditto -c -k --keepParent "$APP_PATH" "$APP_ZIP"
-          xcrun notarytool submit "$APP_ZIP" \
-            --apple-id "$APPLE_ID" \
-            --password "$APPLE_NOTARY_PASSWORD" \
-            --team-id "$APPLE_TEAM_ID" \
-            --wait
-          rm -f "$APP_ZIP"
-          xcrun stapler staple "$APP_PATH"
-          xcrun stapler validate "$APP_PATH"
-
-          # Create DMG with Applications symlink from the stapled .app
-          DMG_STAGING="$RUNNER_TEMP/dmg-staging"
-          rm -rf "$DMG_STAGING"
-          mkdir -p "$DMG_STAGING"
-          cp -R "$APP_PATH" "$DMG_STAGING/Penciled.app"
-          ln -s /Applications "$DMG_STAGING/Applications"
-
-          mkdir -p dist-desktop
-          DMG_NAME="Penciled-${TAG}-macOS-arm64-signed.dmg"
-          DMG_PATH="dist-desktop/${DMG_NAME}"
-          hdiutil create -volname "Penciled" -srcfolder "$DMG_STAGING" -ov -format UDZO "$DMG_PATH"
-
-          # Sign DMG
-          codesign --force --timestamp --sign "$APPLE_SIGN_IDENTITY" "$DMG_PATH"
-
-          # Notarize and staple DMG
-          xcrun notarytool submit "$DMG_PATH" \
-            --apple-id "$APPLE_ID" \
-            --password "$APPLE_NOTARY_PASSWORD" \
-            --team-id "$APPLE_TEAM_ID" \
-            --wait
-
-          xcrun stapler staple "$DMG_PATH"
-          xcrun stapler validate "$DMG_PATH"
-          spctl -a -vv -t open --context context:primary-signature "$DMG_PATH"
-
-          # Clean up temporary keychain & cert
-          rm -f "$CERT_PATH"
-          security delete-keychain "$KEYCHAIN_PATH" || true
-
-      - name: Upload workflow artifact
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: penciled-desktop-macos-${{ needs.meta.outputs.tag }}
-          path: dist-desktop/*.dmg
-          if-no-files-found: error
-
-  windows:
-    name: Windows (x64 signed NSIS)
-    runs-on: windows-latest
+  desktop:
     needs: checks
-    timeout-minutes: 45
-    env:
+    # For the kit's publish job only: every other job in it can only read.
+    permissions:
+      contents: write
+      actions: read
+    uses: Lipford-Dutch/goc-desktop-kit/.github/workflows/release-desktop.yml@ae4254c7820fd5eba184ba89bdc7ee1d2345214e # before v0.1.0
+    with:
+      product: Penciled
+      artifact_prefix: Penciled
+      release_tag: ${{ inputs.release_tag }}
+      compare_with: ${{ inputs.compare_with }}
+      # release.yml makes the release; the installers are added once it is out.
+      wait_for_release: true
+    secrets:
+      APPLE_CERT_P12: ${{ secrets.APPLE_CERT_P12 }}
+      APPLE_CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
+      APPLE_SIGN_IDENTITY: ${{ secrets.APPLE_SIGN_IDENTITY }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      APPLE_NOTARY_PASSWORD: ${{ secrets.APPLE_NOTARY_PASSWORD || secrets.PPLE_NOTARY_PASSWORD }}
       AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
       AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
       AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-
-      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
-        with:
-          go-version-file: go.mod
-
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-
-      # Kept apart from the meta job: here a tag of only spaces means no tag.
-      - name: Resolve tag
-        id: meta
-        shell: pwsh
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          REF_NAME: ${{ github.ref_name }}
-          INPUT_TAG: ${{ inputs.release_tag }}
-        run: |
-          if ($env:EVENT_NAME -eq "push") {
-            $tag = $env:REF_NAME
-            $releaseTag = $env:REF_NAME
-          } elseif (-not [string]::IsNullOrWhiteSpace($env:INPUT_TAG)) {
-            $tag = $env:INPUT_TAG
-            $releaseTag = $env:INPUT_TAG
-          } else {
-            $tag = "dev-" + $env:GITHUB_SHA.Substring(0, 7)
-            $releaseTag = ""
-          }
-          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-          "release_tag=$releaseTag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-
-      - name: Install Tauri CLI v2
-        shell: pwsh
-        run: npm install -g "@tauri-apps/cli@${{ env.TAURI_CLI_VERSION }}"
-
-      - name: Build penciled Go binary
-        shell: pwsh
-        env:
-          TAG: ${{ steps.meta.outputs.tag }}
-        run: |
-          New-Item -ItemType Directory -Force -Path desktop/src-tauri/resources/bin | Out-Null
-          $env:CGO_ENABLED = "0"
-          $env:GOOS = "windows"
-          $env:GOARCH = "amd64"
-          go build -ldflags "-s -w -X main.version=$($env:TAG)" -o desktop/src-tauri/resources/bin/penciled.exe ./cmd/penciled
-
-      - name: Build Tauri Windows NSIS installer
-        working-directory: desktop
-        shell: pwsh
-        # tauri.cmd, not tauri: PowerShell drops the first `--` on its way to
-        # npm's .ps1 shim, and Tauri then refuses --locked.
-        run: tauri.cmd build --bundles nsis -- --locked
-
-      - name: Stage NSIS installer
-        shell: pwsh
-        env:
-          TAG: ${{ steps.meta.outputs.tag }}
-        run: |
-          New-Item -ItemType Directory -Force -Path dist-desktop | Out-Null
-          $nsis = Get-ChildItem -Path "desktop/src-tauri/target/release/bundle/nsis" -Filter "*-setup.exe" | Select-Object -First 1
-          if (-not $nsis) {
-            throw "NSIS installer not found"
-          }
-          $dest = Join-Path "dist-desktop" "Penciled-$($env:TAG)-Windows-x64-setup.exe"
-          Copy-Item -Path $nsis.FullName -Destination $dest -Force
-          Write-Host "Staged $dest"
-
-      - name: Azure login for Artifact Signing
-        shell: pwsh
-        run: |
-          az login --service-principal `
-            -u "$env:AZURE_CLIENT_ID" `
-            -p "$env:AZURE_CLIENT_SECRET" `
-            --tenant "$env:AZURE_TENANT_ID" `
-            --allow-no-subscriptions
-
-      - name: Sign Windows installer with Azure Artifact Signing
-        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
-        with:
-          endpoint: https://eus.codesigning.azure.net/
-          trusted-signing-account-name: kodade-signing
-          certificate-profile-name: kodade-public-trust
-          files-folder: ${{ github.workspace }}\dist-desktop
-          files-folder-filter: Penciled-*-Windows-x64-setup.exe
-          file-digest: SHA256
-          timestamp-rfc3161: http://timestamp.acs.microsoft.com
-          timestamp-digest: SHA256
-
-      - name: Verify Authenticode signature
-        shell: pwsh
-        env:
-          TAG: ${{ steps.meta.outputs.tag }}
-        run: |
-          $exe = Join-Path "dist-desktop" "Penciled-$($env:TAG)-Windows-x64-setup.exe"
-          $sig = Get-AuthenticodeSignature -FilePath $exe
-          $sig | Format-List
-          if ($sig.Status -ne "Valid") {
-            throw "Expected Valid Authenticode signature on $exe, got $($sig.Status): $($sig.StatusMessage)"
-          }
-
-      - name: Upload workflow artifact
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: penciled-desktop-windows-${{ steps.meta.outputs.tag }}
-          path: dist-desktop/Penciled-*-Windows-x64-setup.exe
-          if-no-files-found: error
-
-  linux:
-    name: Linux (x64 deb & AppImage)
-    runs-on: ubuntu-latest
-    needs: [checks, meta]
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-
-      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
-        with:
-          go-version-file: go.mod
-
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-
-      - name: Install Linux system dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            libwebkit2gtk-4.1-dev \
-            build-essential \
-            curl \
-            wget \
-            file \
-            libxdo-dev \
-            libssl-dev \
-            libayatana-appindicator3-dev \
-            librsvg2-dev \
-            patchelf
-
-      - name: Install Tauri CLI v2
-        run: npm install -g "@tauri-apps/cli@${{ env.TAURI_CLI_VERSION }}"
-
-      - name: Build penciled Go binary
-        env:
-          TAG: ${{ needs.meta.outputs.tag }}
-        run: |
-          mkdir -p desktop/src-tauri/resources/bin
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build \
-            -ldflags "-s -w -X main.version=${TAG}" \
-            -o desktop/src-tauri/resources/bin/penciled \
-            ./cmd/penciled
-          chmod +x desktop/src-tauri/resources/bin/penciled
-
-      - name: Build Tauri Linux deb & AppImage bundles
-        working-directory: desktop
-        env:
-          NO_STRIP: 'true'
-        run: tauri build --bundles deb,appimage -- --locked
-
-      - name: Stage Linux bundles
-        env:
-          TAG: ${{ needs.meta.outputs.tag }}
-        run: |
-          set -euo pipefail
-          mkdir -p dist-desktop
-          DEB_FILE="$(find desktop/src-tauri/target/release/bundle/deb -maxdepth 1 -name '*.deb' | head -n 1)"
-          APPIMAGE_FILE="$(find desktop/src-tauri/target/release/bundle/appimage -maxdepth 1 -name '*.AppImage' | head -n 1)"
-          test -n "$DEB_FILE"
-          test -n "$APPIMAGE_FILE"
-          cp "$DEB_FILE" "dist-desktop/Penciled-${TAG}-Linux-amd64.deb"
-          cp "$APPIMAGE_FILE" "dist-desktop/Penciled-${TAG}-Linux-x86_64.AppImage"
-          ls -lh dist-desktop/
-
-      - name: Upload workflow artifact
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: penciled-desktop-linux-${{ needs.meta.outputs.tag }}
-          path: |
-            dist-desktop/*.deb
-            dist-desktop/*.AppImage
-          if-no-files-found: error
-
-  publish:
-    name: Publish Desktop Assets
-    needs: [meta, macos, windows, linux]
-    permissions:
-      contents: write
-    if: github.event_name == 'push' || inputs.release_tag != ''
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: Download macOS artifact
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: penciled-desktop-macos-${{ needs.meta.outputs.release_tag }}
-          path: dist-desktop
-
-      - name: Download Windows artifact
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: penciled-desktop-windows-${{ needs.meta.outputs.release_tag }}
-          path: dist-desktop
-
-      - name: Download Linux artifact
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: penciled-desktop-linux-${{ needs.meta.outputs.release_tag }}
-          path: dist-desktop
-
-      - name: Upload to GitHub Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ needs.meta.outputs.release_tag }}
-        run: |
-          set -euo pipefail
-          ls -la dist-desktop/
-          if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            gh release create "$RELEASE_TAG" --verify-tag --generate-notes --title "penciled ${RELEASE_TAG}" \
-              || gh release view "$RELEASE_TAG" >/dev/null
-          fi
-          gh release upload "$RELEASE_TAG" dist-desktop/* --clobber
