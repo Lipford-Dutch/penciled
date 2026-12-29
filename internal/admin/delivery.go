@@ -3,6 +3,7 @@ package admin
 import (
 	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -41,17 +42,6 @@ func (h *Handler) handleDeliveryGet(w http.ResponseWriter, r *http.Request) {
 	d := deliveryPageData{
 		shellData: h.newShell(r, "Email and calendar delivery", "connect/delivery"),
 	}
-	switch r.URL.Query().Get("flash") {
-	case "retried":
-		d.Flash = "Item queued to retry now."
-	case "retried_all":
-		d.Flash = "Failed items queued to retry now. Webhooks already being sent were left alone."
-	case "no_retry":
-		d.Flash = "Nothing to retry. The item is already being sent or no longer needs a retry."
-	case "no_retry_all":
-		d.Flash = "Nothing to retry. Items are already being sent or no longer need a retry."
-	}
-
 	loc := time.UTC
 	tf := config.TimeFormat12h
 	zone := "UTC"
@@ -69,6 +59,7 @@ func (h *Handler) handleDeliveryGet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	d.Flash = deliveryFlash(r.URL.Query(), items)
 	bookingCache := map[int64]string{}
 	for _, it := range items {
 		detail := it.SubKind
@@ -117,6 +108,44 @@ func (h *Handler) handleDeliveryGet(w http.ResponseWriter, r *http.Request) {
 	h.render(w, http.StatusOK, "delivery.html", d)
 }
 
+// Recheck on every GET, since a send can finish between Retry and a refresh.
+func deliveryFlash(q url.Values, items []store.DeliveryItem) string {
+	flash := q.Get("flash")
+	switch flash {
+	case "retried":
+		return "Item queued to retry now."
+	case "retried_all":
+		return "Failed items queued to retry now. Webhooks already being sent were left alone."
+	case "no_retry", "no_retry_all":
+	default:
+		return ""
+	}
+
+	all := flash == "no_retry_all"
+	id, _ := strconv.ParseInt(q.Get("id"), 10, 64)
+	listed := false
+	for _, it := range items {
+		if !all && (it.Kind != q.Get("kind") || it.ID != id || it.Provider != q.Get("provider")) {
+			continue
+		}
+		listed = true
+		if it.Leased {
+			if all {
+				return "Nothing was queued. Some items may be in the middle of a send. Check this page again in a few minutes. If they are still listed, you can retry them then."
+			}
+			return "Nothing was queued. The item may be in the middle of a send. Check this page again in a few minutes. If it is still listed, you can retry it then."
+		}
+	}
+	if listed {
+		return "Nothing was queued. Check the status below."
+	}
+	// The list omits newly queued items and reminders being sent.
+	if all {
+		return "Nothing was queued. The items are already queued, being sent or finished."
+	}
+	return "Nothing was queued. The item is already queued, being sent or finished."
+}
+
 func (h *Handler) handleDeliveryRetryPost(w http.ResponseWriter, r *http.Request) {
 	kind := strings.TrimSpace(r.PostFormValue("kind"))
 	provider := strings.TrimSpace(r.PostFormValue("provider"))
@@ -132,7 +161,11 @@ func (h *Handler) handleDeliveryRetryPost(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if !changed {
-		http.Redirect(w, r, "/admin/delivery?flash=no_retry", http.StatusSeeOther)
+		q := url.Values{"flash": {"no_retry"}, "kind": {kind}, "id": {strconv.FormatInt(id, 10)}}
+		if provider != "" {
+			q.Set("provider", provider)
+		}
+		http.Redirect(w, r, "/admin/delivery?"+q.Encode(), http.StatusSeeOther)
 		return
 	}
 	h.wakeDelivery(kind)

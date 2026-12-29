@@ -61,7 +61,7 @@ func TestDeliveryItemsAndRetry(t *testing.T) {
 		}
 	}
 
-	if n, err := st.FailedDeliveryCount(ctx); err != nil || n != 2 {
+	if n, err := st.FailedDeliveryCount(ctx, now); err != nil || n != 2 {
 		t.Fatalf("FailedDeliveryCount = %d, %v; want 2", n, err)
 	}
 
@@ -69,7 +69,7 @@ func TestDeliveryItemsAndRetry(t *testing.T) {
 	if n, err := st.RetryAllFailedDeliveries(ctx, now); err != nil || n != 2 {
 		t.Fatalf("RetryAllFailedDeliveries = %d, %v; want 2", n, err)
 	}
-	if n, err := st.FailedDeliveryCount(ctx); err != nil || n != 0 {
+	if n, err := st.FailedDeliveryCount(ctx, now); err != nil || n != 0 {
 		t.Fatalf("FailedDeliveryCount after retry-all = %d, %v; want 0", n, err)
 	}
 }

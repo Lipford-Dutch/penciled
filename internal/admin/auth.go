@@ -271,7 +271,7 @@ func (h *Handler) handleDashboard(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	failed, err := h.svc.Store.FailedDeliveryCount(r.Context())
+	failed, err := h.svc.Store.FailedDeliveryCount(r.Context(), now)
 	if err != nil {
 		h.logf("admin: count failed deliveries: %v", err)
 	}

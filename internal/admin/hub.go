@@ -42,7 +42,7 @@ func (h *Handler) handleConnectGet(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	deliveryStatus := "All caught up"
-	if failed, err := h.svc.Store.FailedDeliveryCount(r.Context()); err == nil && failed > 0 {
+	if failed, err := h.svc.Store.FailedDeliveryCount(r.Context(), h.now()); err == nil && failed > 0 {
 		deliveryStatus = plural(failed, "failed item", "failed items")
 	}
 	d.Links = []hubLink{

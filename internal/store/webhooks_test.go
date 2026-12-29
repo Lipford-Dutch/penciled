@@ -16,16 +16,20 @@ func TestWebhookRetryLeaseBoundaries(t *testing.T) {
 		name, status string
 		attempts     int
 		due          time.Duration
+		lease        string
 		wantRetry    bool
 	}{
-		{"failed by v0.3.2", "failed", 8, time.Minute, true},
-		{"clock corrected", "pending", 1, 30 * 24 * time.Hour, true},
-		{"clock back five minutes", "pending", 1, 6 * time.Minute, false},
-		{"beyond clock allowance", "pending", 1, 7 * time.Minute, true},
-		{"lease expired", "pending", 1, 0, true},
-		{"just claimed", "pending", 1, time.Minute, false},
-		{"still sending", "pending", 1, time.Second, false},
-		{"undo hold", "pending", 0, 2 * time.Minute, false},
+		{"failed by v0.3.2", "failed", 8, time.Minute, "old", true},
+		{"clock corrected", "pending", 1, 30 * 24 * time.Hour, "old", true},
+		{"interrupted first send", "pending", 0, 30 * 24 * time.Hour, "old", true},
+		{"first send within margin", "pending", 0, 4 * time.Minute, "old", false},
+		{"clock back five minutes", "pending", 1, 6 * time.Minute, "old", false},
+		{"beyond clock allowance", "pending", 1, 7 * time.Minute, "old", true},
+		{"lease expired", "pending", 1, 0, "old", true},
+		{"just claimed", "pending", 1, time.Minute, "old", false},
+		{"still sending", "pending", 1, time.Second, "old", false},
+		{"undo hold", "pending", 0, 2 * time.Minute, "", false},
+		{"unclaimed after clock correction", "pending", 0, 30 * 24 * time.Hour, "", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := openTemp(t, t.TempDir())
@@ -35,13 +39,9 @@ func TestWebhookRetryLeaseBoundaries(t *testing.T) {
 			if err := s.QueueWebhookTest(ctx, 1, now); err != nil {
 				t.Fatal(err)
 			}
-			lease := "old"
-			if tc.attempts == 0 {
-				lease = ""
-			}
 			for _, action := range []string{"retry", "retry all"} {
 				if err := s.exec(ctx, `UPDATE webhook_deliveries SET status=?,attempts=?,next_attempt_at=?,lease_id=?`,
-					tc.status, tc.attempts, now.Add(tc.due).Unix(), lease); err != nil {
+					tc.status, tc.attempts, now.Add(tc.due).Unix(), tc.lease); err != nil {
 					t.Fatal(err)
 				}
 				if action == "retry" {
@@ -63,7 +63,7 @@ func TestWebhookRetryLeaseBoundaries(t *testing.T) {
 					if status != "pending" || attempts != 0 || next != now.Unix() || gotLease != "" {
 						t.Errorf("%s did not clear the stale lease and make the row due", action)
 					}
-				} else if status != tc.status || attempts != tc.attempts || next != now.Add(tc.due).Unix() || gotLease != lease {
+				} else if status != tc.status || attempts != tc.attempts || next != now.Add(tc.due).Unix() || gotLease != tc.lease {
 					t.Errorf("%s changed an active or held delivery", action)
 				}
 			}
