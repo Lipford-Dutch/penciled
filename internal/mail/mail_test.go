@@ -175,6 +175,42 @@ func openMailService(t *testing.T, dir string) *booking.Service {
 	}
 }
 
+func TestMailAfterServiceRemoval(t *testing.T) {
+	srv, err := fakesmtp.Start(fakesmtp.Options{Username: "shop", Password: "secret-pass"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+	dir, st, svc := setupMailFixture(t, srv.Port(), "Fixture Plumbing")
+	svc.AsyncNotify = true
+	now := time.Date(2027, 3, 1, 12, 0, 0, 0, time.UTC)
+	b, err := svc.Book(t.Context(), booking.Request{
+		Type: "intro-call", Start: time.Date(2027, 3, 12, 14, 0, 0, 0, time.UTC),
+		Name: "Ann", Email: "ann@example.com",
+	}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(dir, "types", "intro-call.toml")); err != nil {
+		t.Fatal(err)
+	}
+	if err := mail.NewNotifier(dir, st).Booked(t.Context(), b); err != nil {
+		t.Fatal(err)
+	}
+	msgs := srv.Messages()
+	if len(msgs) != 2 {
+		t.Fatalf("got %d emails, want customer and owner", len(msgs))
+	}
+	for _, msg := range msgs {
+		m := parseMIME(t, msg.Raw)
+		for _, part := range []string{m.Text, m.HTML, string(m.ICS)} {
+			if strings.Contains(part, "intro-call") || !strings.Contains(part, "Appointment") {
+				t.Errorf("missing service name fallback: %s", part)
+			}
+		}
+	}
+}
+
 func TestFullLifecycleWindowAndExact(t *testing.T) {
 	srv, err := fakesmtp.Start(fakesmtp.Options{
 		Username: "shop",

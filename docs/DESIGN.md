@@ -266,8 +266,8 @@ slot is at least `44px` tall. The admin may use `34px` buttons.
   - Confirmed view: `"You are booked"` with the `confirmed` icon, the summary
     restated as a promise, `"Add to calendar"` (the `.ics` file) and quiet
     Reschedule and Cancel actions. The same page serves the links in the mail.
-    It says `"We've emailed…"` only when mail was sent or queued, and otherwise
-    `"Save this page"`.
+    It says `"We've emailed…"` only after sending. While email is queued and
+    still enabled, it says so. Otherwise it says `"Save this page"`.
   - **Past view:** once the booking is over, `"This booking has passed"` and
     the summary, with nothing to change.
   - **Cancel safeguard:** Never cancel in one click. Choosing `"Cancel

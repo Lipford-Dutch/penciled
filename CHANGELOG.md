@@ -2,6 +2,15 @@
 
 Notable changes to penciled. Releases are tagged `vX.Y.Z` on GitHub.
 
+## Unreleased
+
+### Fixed
+
+- The admin explains save and sign-in failures, who can read a private note
+  and what happened to each email and calendar update. Booking pages distinguish
+  queued email from sent email. Customers see "Appointment" if the service
+  name is unavailable.
+
 ## v0.3.2 (2026-12-29)
 
 Fixes only. Before updating, check two things below: whether your Docker `.env`

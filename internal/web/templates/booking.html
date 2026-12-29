@@ -36,13 +36,13 @@
   {{end}}
 
   {{if and .IsConfirmed (not .IsPast) (not .ShowCancel) (not .ShowResched)}}
-  <div class="notice{{if .Emailed}} notice--confirmed{{end}}">
-    {{if .Emailed}}
+  <div class="notice{{if .MailNotice}} notice--confirmed{{end}}">
+    {{if .MailNotice}}
     {{icon "mail"}}
-    <span>We've emailed these details to {{.Booking.Email}}, with links to change or cancel.</span>
+    <span>{{.MailNotice}}</span>
     {{else}}
     {{icon "link"}}
-    <span><strong>Save this page.</strong> Its address is the only way to change or cancel your booking, so bookmark it or copy the link.</span>
+    <span><strong>Save this page.</strong> Bookmark it or copy the link to view your booking again.</span>
     {{end}}
   </div>
   {{end}}

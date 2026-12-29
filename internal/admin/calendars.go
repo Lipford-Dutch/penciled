@@ -541,7 +541,7 @@ func (h *Handler) saveCalendarsConfig(w http.ResponseWriter, r *http.Request, ne
 		cur, lerr := config.LoadConfig(h.svc.DataDir)
 		if lerr != nil || cur == nil {
 			h.logf("admin: save calendars: %v", err)
-			h.renderAuthError(w, http.StatusBadRequest, "Could not save calendars", "Please check your entries and try again.")
+			h.renderAuthError(w, http.StatusBadRequest, "Could not save calendars", "Check the server log for details and try again.")
 			return err
 		}
 		d := h.buildCalendarsData(r, cur, fh)

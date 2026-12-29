@@ -92,7 +92,7 @@
 
 <section class="admin-card" id="private-note">
   <h2>Private note</h2>
-  <p class="hint">Only you see this note, here and on the schedule. It is never sent to the customer, put on a calendar event, sent to webhooks or exported.</p>
+  <p class="hint">This note appears here and on the schedule. Apps using tokens with admin access can also read it. It stays out of customer messages, calendar events, webhooks and CSV exports.</p>
   <form class="form-stack" method="post" action="/admin/bookings/{{.Booking.ID}}/private-note">
     <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
     <div class="field">

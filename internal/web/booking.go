@@ -25,7 +25,7 @@ type bookingPageData struct {
 	IsWindow      bool
 	IsConfirmed   bool
 	IsPast        bool // confirmed and over: shown, never changed
-	Emailed       bool // the visitor's mail has gone out or is about to
+	MailNotice    string
 	ShowZone      bool // offer the time zone switcher (meetings only)
 	DetectZone    bool // include tz.js on reschedule GET when no ?tz= was given
 	DateLabel     string
@@ -202,19 +202,20 @@ func (s *Server) handleBookingReschedule(w http.ResponseWriter, r *http.Request)
 	http.Redirect(w, r, withEmbed("/b/"+token, isEmbed(r)), http.StatusSeeOther)
 }
 
-// emailed reports whether the visitor's mail about b has gone out, or is
-// queued with mail still on. The page says so only then.
-func (s *Server) emailed(r *http.Request, b booking.Booking) bool {
+// A queued email can still fail, and some messages omit the change links.
+func (s *Server) mailNotice(r *http.Request, b booking.Booking, cfg *config.Config) string {
 	st, err := s.svc.Store.VisitorMail(r.Context(), b.ID)
 	if err != nil {
 		s.logf("web: mail state of booking %d: %v", b.ID, err)
-		return false
+		return ""
 	}
-	if st == store.MailStatusPending {
-		cfg, err := config.LoadConfig(s.svc.DataDir)
-		return err == nil && cfg.Mail != nil
+	if st == store.MailStatusSent {
+		return "We've emailed you about this booking."
 	}
-	return st == store.MailStatusSent
+	if st == store.MailStatusPending && cfg != nil && cfg.Mail != nil {
+		return "An email about this booking is queued for " + b.Email + "."
+	}
+	return ""
 }
 
 // handleBookingICS serves a confirmed booking as a file to save to a
@@ -236,19 +237,17 @@ func (s *Server) handleBookingICS(w http.ResponseWriter, r *http.Request) {
 		s.renderError(w, r, http.StatusInternalServerError, "", "Something went wrong", "Please try again in a moment.")
 		return
 	}
-	name, zone := b.EventType, b.TimeZone
-	if _, et, err := config.LoadType(s.svc.DataDir, b.EventType); err == nil {
-		name = et.Name
-		if et.NeedsAddress {
-			zone = et.TimeZone
-		}
+	zone := b.TimeZone
+	_, et, _ := config.LoadType(s.svc.DataDir, b.EventType)
+	if et != nil && et.NeedsAddress {
+		zone = et.TimeZone
 	}
 	_, loc := resolveZone(zone, cfg.Business.TimeZone)
 	desc := promiseSentence(b.Kind, b.Start.In(loc), b.End.In(loc), cfg.Business.TimeFormat) + "\n" +
 		booking.ViewMeeting(b, cfg.Business.Name).Text() +
-		"Change or cancel: " + cfg.Server.BaseURL + "/b/" + token
+		"View booking: " + cfg.Server.BaseURL + "/b/" + token
 	body, err := mail.BuildICS(mail.ICSParams{
-		Booking: b, EventName: name, BusinessName: cfg.Business.Name, BaseURL: cfg.Server.BaseURL,
+		Booking: b, EventName: et.DisplayName(), BusinessName: cfg.Business.Name, BaseURL: cfg.Server.BaseURL,
 		Sequence: b.RescheduleCount, Now: b.UpdatedAt, Description: desc, Download: true,
 	})
 	if err != nil {
@@ -272,7 +271,6 @@ func (s *Server) renderBookingPage(
 	bizName := ""
 	var bizCfg *config.Config
 	timeFormat := config.TimeFormat12h
-	eventName := b.EventType
 	lengthLabel := ""
 	var et *config.EventType
 
@@ -281,7 +279,6 @@ func (s *Server) renderBookingPage(
 		bizName = cfg.Business.Name
 		timeFormat = cfg.Business.TimeFormat
 		et = loaded
-		eventName = loaded.Name
 		lengthLabel = formatDuration(loaded.Length)
 	} else if cfg, err := config.LoadConfig(s.svc.DataDir); err == nil {
 		bizCfg = cfg
@@ -368,14 +365,14 @@ func (s *Server) renderBookingPage(
 		BusinessName:  bizName,
 		Token:         token,
 		Booking:       b,
-		EventName:     eventName,
+		EventName:     et.DisplayName(),
 		LengthLabel:   lengthLabel,
 		IsWindow:      b.Kind == "window",
 		IsConfirmed:   isConfirmed,
 		DateLabel:     formatDateLong(st),
 		TimeLabel:     timeLabel,
 		IsPast:        isConfirmed && isEnded,
-		Emailed:       s.emailed(r, b),
+		MailNotice:    s.mailNotice(r, b, bizCfg),
 		ShowZone:      et == nil || !et.NeedsAddress,
 		DetectZone:    showResched && (et == nil || !et.NeedsAddress) && reqTZ == "" && r.Method == http.MethodGet,
 		Promise:       promise,

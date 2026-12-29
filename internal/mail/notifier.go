@@ -348,10 +348,7 @@ func (n *Notifier) sendStatusEvent(ctx context.Context, kind Kind, b booking.Boo
 	if at.IsZero() {
 		at = n.now()
 	}
-	eventName := b.EventType
-	if et != nil {
-		eventName = et.Name
-	}
+	eventName := et.DisplayName()
 	record := func(status, errText string) {
 		if n.Store == nil {
 			return
@@ -445,10 +442,7 @@ func (n *Notifier) sendMeetingLink(ctx context.Context, b booking.Booking) error
 		return nil
 	}
 	at := n.now()
-	eventName := b.EventType
-	if et != nil {
-		eventName = et.Name
-	}
+	eventName := et.DisplayName()
 	record := func(status, errText string) {
 		if n.Store == nil {
 			return
@@ -519,10 +513,7 @@ func (n *Notifier) sendEvent(ctx context.Context, kind Kind, b booking.Booking, 
 		at = n.now()
 	}
 
-	eventName := b.EventType
-	if et != nil {
-		eventName = et.Name
-	}
+	eventName := et.DisplayName()
 
 	password, err := cfg.Mail.Password(n.DataDir)
 	if err != nil {

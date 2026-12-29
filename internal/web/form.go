@@ -50,9 +50,10 @@ func errorLinks(errs map[string]string, qs []config.Question) []errorLink {
 			out = append(out, errorLink{Href: "#" + f.id, Msg: msg})
 		}
 	}
-	for name, msg := range errs {
+	for name := range errs {
 		if !known[name] {
-			out = append(out, errorLink{Msg: name + " " + msg})
+			out = append(out, errorLink{Msg: "The booking form may have changed. Reload the page and try again."})
+			break
 		}
 	}
 	return out

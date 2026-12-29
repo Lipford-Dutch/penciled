@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"html"
 	"net/http"
 	"net/url"
 	"os"
@@ -209,7 +210,7 @@ func TestConfirmationSaysEmailedOnlyWhenItIsSo(t *testing.T) {
 	env.svc.AsyncNotify = true // queue the mail; nothing is sent in this test
 
 	loc := env.postForm("/service-visit", visitForm(sv8, "32101")).Header().Get("Location")
-	page := func() string { return env.get(loc).Body.String() }
+	page := func() string { return html.UnescapeString(env.get(loc).Body.String()) }
 	wantAll(t, "mail off", page(), "Save this page")
 	wantNone(t, "mail off", page(), "We've emailed")
 
@@ -228,14 +229,14 @@ func TestConfirmationSaysEmailedOnlyWhenItIsSo(t *testing.T) {
 	write(withMail)
 	wantNone(t, "mail on after", page(), "We've emailed")
 
-	// Queued with mail on: said. Mail turned off before it went: not said.
+	// A queued email has not been sent yet.
 	form := visitForm(sv8, "32101")
 	form.Set("email", "two@example.com")
 	loc = env.postForm("/service-visit", form).Header().Get("Location")
-	wantAll(t, "queued", page(), "We've emailed these details to two@example.com")
-	wantNone(t, "queued", page(), "Save this page")
+	wantAll(t, "queued", page(), "An email about this booking is queued for two@example.com.")
+	wantNone(t, "queued", page(), "We've emailed")
 	write(orig)
-	wantNone(t, "queued, then off", page(), "We've emailed")
+	wantNone(t, "queued, then off", page(), "We've emailed", "queued for")
 	write(withMail)
 
 	// A delivery that failed is not said; one that went out is.
@@ -259,7 +260,28 @@ func TestConfirmationSaysEmailedOnlyWhenItIsSo(t *testing.T) {
 	record(store.MailStatusFailed)
 	wantAll(t, "failed", page(), "Save this page")
 	record(store.MailStatusSent)
-	wantAll(t, "sent", page(), "We've emailed")
+	wantAll(t, "sent", page(), "We've emailed you about this booking.")
+	wantNone(t, "sent", page(), "with links to change or cancel")
+}
+
+func TestUnknownBookingFieldDoesNotExposeKey(t *testing.T) {
+	links := errorLinks(map[string]string{"answers.old_id": "is not a question on this event type"}, nil)
+	if len(links) != 1 || links[0].Msg != "The booking form may have changed. Reload the page and try again." {
+		t.Fatalf("unexpected summary: %+v", links)
+	}
+}
+
+func TestMissingServiceHidesSlugOnBookingAndDownload(t *testing.T) {
+	env := newEnvFrom(t, "service")
+	loc := env.postForm("/service-visit", visitForm(sv8, "32101")).Header().Get("Location")
+	if err := os.Remove(filepath.Join(env.dataDir, "types", "service-visit.toml")); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{loc, loc + "/booking.ics"} {
+		body := env.get(path).Body.String()
+		wantAll(t, path, body, "Appointment")
+		wantNone(t, path, body, "service-visit", "only way to change", "Change or cancel:")
+	}
 }
 
 func TestBookingICSDownload(t *testing.T) {
