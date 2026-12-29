@@ -339,11 +339,6 @@ func UniqueSlug(dir, name string) string {
 	return candidate
 }
 
-// ParseTimeOfDay parses "HH:MM" (allowing "24:00" when allow24 is true).
-func ParseTimeOfDay(s string, allow24 bool) (TimeOfDay, string) {
-	return parseTimeOfDay(s, allow24)
-}
-
 // FormatTimeOfDay formats a TimeOfDay as "HH:MM".
 func FormatTimeOfDay(t TimeOfDay) string {
 	return formatTimeOfDay(t)
@@ -353,17 +348,6 @@ func FormatTimeOfDay(t TimeOfDay) string {
 func FormatDuration(d time.Duration) string {
 	return formatDuration(d)
 }
-
-// ParseDurationMinutes parses a whole-minute Go duration string.
-func ParseDurationMinutes(s string, requiredPositive bool) (time.Duration, string) {
-	return parseDurationMinutes(s, requiredPositive)
-}
-
-// ValidSlug reports whether s is a valid slug ([a-z0-9][a-z0-9-]*).
-func ValidSlug(s string) bool { return validSlug(s) }
-
-// IsReservedSlug reports whether s is reserved by penciled's HTTP routes.
-func IsReservedSlug(s string) bool { return isReservedSlug(s) }
 
 // DeleteEventType removes <dir>/types/<slug>.toml. Returns ErrNotFound when
 // the slug is invalid or the file does not exist.

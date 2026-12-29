@@ -33,21 +33,6 @@ func (s *Server) RegisterStatusCheck(fn StatusCheck) {
 	s.healthMu.Unlock()
 }
 
-// RegisterHealthCheck adds a named pass/fail check; a failure counts as
-// degraded.
-func (s *Server) RegisterHealthCheck(fn HealthCheck) {
-	if fn == nil {
-		return
-	}
-	s.RegisterStatusCheck(func() (string, string, string) {
-		name, ok, detail := fn()
-		if ok {
-			return name, HealthOK, detail
-		}
-		return name, HealthDegraded, detail
-	})
-}
-
 // handleHealthz answers 200 while bookings can be taken, with "status" ok or
 // degraded, and 503 with "unavailable" when any check says nothing can be
 // booked.

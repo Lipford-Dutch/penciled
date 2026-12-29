@@ -35,35 +35,51 @@ func (l *lockedBuffer) String() string {
 	return l.b.String()
 }
 
-// startServe runs serve on a free port with the clock pinned to the fixture
-// time and returns its base URL and log; it stops when the test ends.
+// startServe runs serve at the fixture time until the test ends.
 func startServe(t *testing.T, dir string) (string, *lockedBuffer) {
 	t.Helper()
-	pinned := time.Date(2027, 3, 1, 12, 0, 0, 0, time.UTC)
+	base, logs, _ := runTestServer(t, dir, false, fixtureTime, 40*time.Second, 10*time.Second)
+	return base, logs
+}
+
+func fixtureTime() time.Time { return time.Date(2027, 3, 1, 12, 0, 0, 0, time.UTC) }
+
+// runTestServer returns the base URL, logs and an optional early shutdown.
+// A zero stopWait waits for serve to finish without a separate test deadline.
+func runTestServer(t *testing.T, dir string, restore bool, now func() time.Time, startWait, stopWait time.Duration) (string, *lockedBuffer, func() error) {
+	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
-	addrCh := make(chan string, 1)
-	errCh := make(chan error, 1)
+	ready := make(chan string, 1)
+	done := make(chan error, 1)
 	logs := &lockedBuffer{}
 	go func() {
-		errCh <- serve(ctx, "127.0.0.1:0", dir, func() time.Time { return pinned }, logs, func(a string) { addrCh <- a })
+		done <- serveWithRestore(ctx, "127.0.0.1:0", dir, restore, now, logs, func(addr string) { ready <- addr })
 	}()
-	t.Cleanup(func() {
+	stop := sync.OnceValue(func() error {
 		cancel()
+		if stopWait == 0 {
+			return <-done
+		}
 		select {
-		case <-errCh:
-		case <-time.After(10 * time.Second):
-			t.Error("serve did not stop")
+		case err := <-done:
+			return err
+		case <-time.After(stopWait):
+			t.Fatal("serve did not stop")
+			return nil
 		}
 	})
 	select {
-	case a := <-addrCh:
-		return "http://" + a, logs
-	case err := <-errCh:
+	case addr := <-ready:
+		t.Cleanup(func() { _ = stop() })
+		return "http://" + addr, logs, stop
+	case err := <-done:
+		cancel()
 		t.Fatalf("serve exited: %v\n%s", err, logs.String())
-	case <-time.After(40 * time.Second):
-		t.Fatal("serve did not start")
+	case <-time.After(startWait):
+		cancel()
+		t.Fatalf("serve did not start:\n%s", logs.String())
 	}
-	return "", nil
+	return "", nil, nil
 }
 
 func httpGet(t *testing.T, u string) (int, string) {
@@ -81,12 +97,7 @@ func httpGet(t *testing.T, u string) (int, string) {
 func icsFixture(t *testing.T, url string) string {
 	t.Helper()
 	dir := fixtureCopy(t)
-	f, err := os.OpenFile(filepath.Join(dir, "config.toml"), os.O_APPEND|os.O_WRONLY, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, _ = f.WriteString("\n[[calendar.ics]]\nname = \"work\"\nurl = \"" + url + "\"\n")
-	f.Close()
+	appendConfig(t, dir, "\n[[calendar.ics]]\nname = \"work\"\nurl = \""+url+"\"\n")
 	return dir
 }
 

@@ -88,9 +88,6 @@ tue = ["08:00-17:00"]
 	if len(cfg.Crews) != 3 {
 		t.Fatalf("len(Crews) = %d, want 3", len(cfg.Crews))
 	}
-	if len(cfg.ActiveCrews()) != 2 {
-		t.Fatalf("len(ActiveCrews) = %d, want 2", len(cfg.ActiveCrews()))
-	}
 	if !cfg.Crews[0].HasHours || cfg.Crews[1].HasHours {
 		t.Fatalf("HasHours mismatch: truck-1=%v truck-2=%v", cfg.Crews[0].HasHours, cfg.Crews[1].HasHours)
 	}
@@ -105,16 +102,6 @@ tue = ["08:00-17:00"]
 	want2 := []string{"ics:truck-2", "ics:shop-holidays"}
 	if !reflect.DeepEqual(got2, want2) {
 		t.Fatalf("CrewBusySources(truck-2) = %v, want %v", got2, want2)
-	}
-
-	// CrewOverrideHours: truck-1 overrides 2027-03-15 as closed, truck-2 inherits shop half day.
-	ov1 := cfg.CrewOverrideHours("truck-1")
-	if ranges, ok := ov1["2027-03-15"]; !ok || len(ranges) != 0 {
-		t.Fatalf("truck-1 override 2027-03-15 = %v (ok=%v), want closed", ranges, ok)
-	}
-	ov2 := cfg.CrewOverrideHours("truck-2")
-	if ranges, ok := ov2["2027-03-15"]; !ok || len(ranges) != 1 {
-		t.Fatalf("truck-2 override 2027-03-15 = %v (ok=%v), want 1 range", ranges, ok)
 	}
 
 	// EligibleCrews respects et.Crews and active flag.

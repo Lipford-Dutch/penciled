@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Lipford-Dutch/penciled/internal/ops"
 )
 
 // The event type shape carries cancel_cutoff_minutes (always present).
@@ -19,7 +21,7 @@ func TestEventTypeCancelCutoffMinutes(t *testing.T) {
 	if err := os.WriteFile(path, append([]byte("cancel_cutoff = \"24h\"\n"), old...), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	rec := e.do(http.MethodGet, "/api/v1/types", e.token(ScopeRead), "")
+	rec := e.do(http.MethodGet, "/api/v1/types", e.token(ops.ScopeRead), "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
 	}

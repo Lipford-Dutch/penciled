@@ -69,9 +69,6 @@ global flags:
                               tokens)
 `
 
-// planned lists the commands that later milestones implement.
-var planned = map[string]bool{}
-
 type globalFlags struct {
 	dataDir string
 	asJSON  bool
@@ -146,9 +143,6 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return cmdOutbound(gf, rest, stdout, stderr)
 	case cmd == "healthcheck":
 		return cmdHealthcheck(gf, rest, stdout, stderr)
-	case planned[cmd]:
-		fmt.Fprintf(stderr, "penciled: %s: not implemented yet\n", cmd)
-		return exitError
 	default:
 		fmt.Fprintf(stderr, "penciled: unknown command %q\n\n%s", cmd, usage)
 		return exitUsage

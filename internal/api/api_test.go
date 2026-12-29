@@ -52,7 +52,7 @@ func newEnv(t *testing.T, fixture string) *env {
 
 func (e *env) token(scopes ...string) string {
 	e.t.Helper()
-	tok, _, err := CreateToken(context.Background(), e.svc.Store, "test", scopes, e.now)
+	tok, _, err := ops.CreateToken(context.Background(), e.svc.Store, "test", scopes, e.now)
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -105,18 +105,18 @@ func wantProblem(t *testing.T, rec *httptest.ResponseRecorder, status int, code 
 
 func TestTokenFormatAndScopes(t *testing.T) {
 	e := newEnv(t, "data")
-	tok := e.token(ScopeRead)
-	if !strings.HasPrefix(tok, TokenPrefix) || !wellFormed(tok) {
+	tok := e.token(ops.ScopeRead)
+	if !strings.HasPrefix(tok, ops.TokenPrefix) || !ops.WellFormed(tok) {
 		t.Fatalf("token %q", tok)
 	}
-	if tok2 := e.token(ScopeRead); tok2 == tok {
+	if tok2 := e.token(ops.ScopeRead); tok2 == tok {
 		t.Fatal("two tokens are equal")
 	}
-	stored, err := e.svc.Store.APITokenByHash(context.Background(), HashToken(tok))
+	stored, err := e.svc.Store.APITokenByHash(context.Background(), ops.HashToken(tok))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(stored.Hash, tok) || strings.Contains(stored.Hint, tok[len(TokenPrefix)+6:]) {
+	if strings.Contains(stored.Hash, tok) || strings.Contains(stored.Hint, tok[len(ops.TokenPrefix)+6:]) {
 		t.Fatal("the token is stored in a recoverable form")
 	}
 
@@ -125,31 +125,31 @@ func TestTokenFormatAndScopes(t *testing.T) {
 		"book, read,read": {"read", "book"},
 		"ADMIN":           {"admin"},
 	} {
-		got, err := ParseScopes(in)
+		got, err := ops.ParseScopes(in)
 		if err != nil || !slices.Equal(got, want) {
 			t.Errorf("ParseScopes(%q) = %v, %v", in, got, err)
 		}
 	}
 	for _, bad := range []string{"", " , ", "write", "read,owner"} {
-		if _, err := ParseScopes(bad); err == nil {
+		if _, err := ops.ParseScopes(bad); err == nil {
 			t.Errorf("ParseScopes(%q) accepted", bad)
 		}
 	}
-	if !HasScope([]string{"admin"}, ScopeBook) || HasScope([]string{"read"}, ScopeBook) || HasScope([]string{"book"}, ScopeRead) {
+	if !ops.HasScope([]string{"admin"}, ops.ScopeBook) || ops.HasScope([]string{"read"}, ops.ScopeBook) || ops.HasScope([]string{"book"}, ops.ScopeRead) {
 		t.Error("HasScope")
 	}
 }
 
 func TestAuthentication(t *testing.T) {
 	e := newEnv(t, "data")
-	good := e.token(ScopeRead)
+	good := e.token(ops.ScopeRead)
 
 	for name, auth := range map[string]string{
 		"none":      "",
 		"basic":     "Basic dXNlcjpwYXNz",
 		"malformed": "Bearer pen_v1_short",
-		"unknown":   "Bearer " + TokenPrefix + strings.Repeat("a", len(good)-len(TokenPrefix)),
-		"no prefix": "Bearer " + strings.TrimPrefix(good, TokenPrefix),
+		"unknown":   "Bearer " + ops.TokenPrefix + strings.Repeat("a", len(good)-len(ops.TokenPrefix)),
+		"no prefix": "Bearer " + strings.TrimPrefix(good, ops.TokenPrefix),
 	} {
 		r := httptest.NewRequest("GET", "/api/v1/types", nil)
 		if auth != "" {
@@ -191,7 +191,7 @@ func TestAuthentication(t *testing.T) {
 	}
 
 	// A revoked token stops working at once.
-	st, _ := e.svc.Store.APITokenByHash(context.Background(), HashToken(good))
+	st, _ := e.svc.Store.APITokenByHash(context.Background(), ops.HashToken(good))
 	if _, err := e.svc.Store.RevokeAPIToken(context.Background(), st.ID, e.now); err != nil {
 		t.Fatal(err)
 	}
@@ -200,11 +200,11 @@ func TestAuthentication(t *testing.T) {
 
 func TestLastUsedIsRecorded(t *testing.T) {
 	e := newEnv(t, "data")
-	tok := e.token(ScopeRead)
+	tok := e.token(ops.ScopeRead)
 	if rec := e.do("GET", "/api/v1/token", tok, ""); rec.Code != http.StatusOK {
 		t.Fatal(rec.Code)
 	}
-	st, _ := e.svc.Store.APITokenByHash(context.Background(), HashToken(tok))
+	st, _ := e.svc.Store.APITokenByHash(context.Background(), ops.HashToken(tok))
 	if !st.LastUsed.Equal(fixedNow) {
 		t.Fatalf("last used %v", st.LastUsed)
 	}
@@ -212,7 +212,7 @@ func TestLastUsedIsRecorded(t *testing.T) {
 
 func TestScopes(t *testing.T) {
 	e := newEnv(t, "data")
-	read, book, admin := e.token(ScopeRead), e.token(ScopeBook), e.token(ScopeAdmin)
+	read, book, admin := e.token(ops.ScopeRead), e.token(ops.ScopeBook), e.token(ops.ScopeAdmin)
 	body := `{"event_type":"intro-call","start":"` + at9 + `","name":"Ann Avery","email":"ann@example.com"}`
 
 	p := wantProblem(t, e.do("POST", "/api/v1/bookings", read, body), http.StatusForbidden, CodeInsufficientScope)
@@ -233,7 +233,7 @@ func TestScopes(t *testing.T) {
 
 func TestRoutingProblems(t *testing.T) {
 	e := newEnv(t, "data")
-	tok := e.token(ScopeAdmin)
+	tok := e.token(ops.ScopeAdmin)
 	wantProblem(t, e.do("GET", "/api/v1/nope", tok, ""), http.StatusNotFound, CodeNotFound)
 	rec := e.do("DELETE", "/api/v1/bookings", tok, "")
 	wantProblem(t, rec, http.StatusMethodNotAllowed, CodeMethodNotAllowed)
@@ -248,7 +248,7 @@ func TestRoutingProblems(t *testing.T) {
 
 func TestTypesAndSlots(t *testing.T) {
 	e := newEnv(t, "data")
-	tok := e.token(ScopeRead)
+	tok := e.token(ops.ScopeRead)
 
 	rec := e.do("GET", "/api/v1/types", tok, "")
 	if rec.Code != http.StatusOK {
@@ -295,7 +295,7 @@ func TestTypesAndSlots(t *testing.T) {
 
 func TestVisitSlotsOutsideArea(t *testing.T) {
 	e := newEnv(t, "service")
-	tok := e.token(ScopeRead)
+	tok := e.token(ops.ScopeRead)
 	p := wantProblem(t, e.do("GET", "/api/v1/types/service-visit/slots?postal_code=90210", tok, ""), http.StatusUnprocessableEntity, CodeOutsideArea)
 	if !strings.Contains(p.Detail, "We do not travel to that area yet") {
 		t.Errorf("detail %q", p.Detail)
@@ -309,7 +309,7 @@ func TestVisitSlotsOutsideArea(t *testing.T) {
 
 func TestBookingLifecycle(t *testing.T) {
 	e := newEnv(t, "data")
-	tok := e.token(ScopeRead, ScopeBook)
+	tok := e.token(ops.ScopeRead, ops.ScopeBook)
 	body := `{"event_type":"intro-call","start":"` + at9 + `","name":"Ann Avery","email":"ann@example.com","note":"hi"}`
 
 	rec := e.do("POST", "/api/v1/bookings", tok, body)
@@ -373,7 +373,7 @@ func TestBookingLifecycle(t *testing.T) {
 
 func TestCreateBookingValidation(t *testing.T) {
 	e := newEnv(t, "data")
-	tok := e.token(ScopeBook)
+	tok := e.token(ops.ScopeBook)
 	for name, tc := range map[string]struct {
 		body   string
 		status int
@@ -410,7 +410,7 @@ func TestCreateBookingValidation(t *testing.T) {
 
 func TestIdempotencyKey(t *testing.T) {
 	e := newEnv(t, "data")
-	tok, other := e.token(ScopeBook), e.token(ScopeBook)
+	tok, other := e.token(ops.ScopeBook), e.token(ops.ScopeBook)
 	body := `{"event_type":"intro-call","start":"` + at9 + `","name":"Ann Avery","email":"ann@example.com"}`
 
 	first := e.do("POST", "/api/v1/bookings", tok, body, "Idempotency-Key", "k1")
@@ -433,7 +433,7 @@ func TestIdempotencyKey(t *testing.T) {
 
 func TestVisitBooking(t *testing.T) {
 	e := newEnv(t, "service")
-	tok := e.token(ScopeRead, ScopeBook)
+	tok := e.token(ops.ScopeRead, ops.ScopeBook)
 	base := `"event_type":"service-visit","start":"2027-03-12T13:00:00Z","name":"Vic","email":"vic@example.com"`
 	wantProblem(t, e.do("POST", "/api/v1/bookings", tok, `{`+base+`}`), http.StatusUnprocessableEntity, CodeInvalidField)
 	wantProblem(t, e.do("POST", "/api/v1/bookings", tok,
@@ -474,7 +474,7 @@ func (failingBusy) Busy(context.Context, time.Time, time.Time) ([]slots.Interval
 func TestUnavailableCalendar(t *testing.T) {
 	e := newEnv(t, "data")
 	e.svc.Busy = []booking.BusySource{failingBusy{}}
-	tok := e.token(ScopeAdmin)
+	tok := e.token(ops.ScopeAdmin)
 	wantProblem(t, e.do("GET", "/api/v1/types/intro-call/slots", tok, ""), http.StatusServiceUnavailable, CodeUnavailable)
 	wantProblem(t, e.do("POST", "/api/v1/bookings", tok,
 		`{"event_type":"intro-call","start":"`+at9+`","name":"A","email":"a@example.com"}`), http.StatusServiceUnavailable, CodeUnavailable)
@@ -484,7 +484,7 @@ func TestUnavailableCalendar(t *testing.T) {
 // with the method and scope it really has, and it lists nothing more.
 func TestOpenAPIMatchesRoutes(t *testing.T) {
 	e := newEnv(t, "data")
-	rec := e.do("GET", "/api/v1/openapi.json", e.token(ScopeRead), "")
+	rec := e.do("GET", "/api/v1/openapi.json", e.token(ops.ScopeRead), "")
 	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "application/json" {
 		t.Fatal(rec.Code)
 	}

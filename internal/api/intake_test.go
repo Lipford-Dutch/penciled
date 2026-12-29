@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Lipford-Dutch/penciled/internal/ops"
 )
 
 // addIntake gives the fixture's intro-call two reminders and two questions.
@@ -39,7 +41,7 @@ options = ["Basic", "Pro"]
 func TestIntakeQuestionsOverAPI(t *testing.T) {
 	e := newEnv(t, "data")
 	addIntake(t, e)
-	read, book := e.token(ScopeRead), e.token(ScopeBook)
+	read, book := e.token(ops.ScopeRead), e.token(ops.ScopeBook)
 
 	et := decodeAs[eventTypeJSON](t, e.do("GET", "/api/v1/types/intro-call", read, ""))
 	if len(et.Questions) != 2 || et.Questions[0].ID != "topic" || !et.Questions[0].Required ||

@@ -119,10 +119,7 @@ func (h *Handler) handleCalDAVSavePost(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	hc := h.caldavHTTP
-	if hc == nil {
-		hc = calendar.NewCalDAVHTTPClient(caldavCheckTimeout, os.Getenv(calendar.EnvAllowLocalFeeds) == "1")
-	}
+	hc := calendar.NewCalDAVHTTPClient(caldavCheckTimeout, os.Getenv(calendar.EnvAllowLocalFeeds) == "1")
 	client := &calendar.CalDAV{HTTP: hc, URL: entry.URL, Username: entry.Username, Password: password}
 	ctx, cancel := context.WithTimeout(r.Context(), caldavCheckTimeout)
 	defer cancel()

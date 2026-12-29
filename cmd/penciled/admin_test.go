@@ -70,7 +70,7 @@ func TestServeStartupLogWithSetupCodeAndSessionSweep(t *testing.T) {
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
-	now := time.Date(2027, 3, 1, 12, 0, 0, 0, time.UTC)
+	now := fixtureTime()
 	if err := st.CreateAdminSession(context.Background(), "expired-sess", now.Add(-48*time.Hour), now.Add(-time.Hour)); err != nil {
 		t.Fatalf("CreateAdminSession: %v", err)
 	}
@@ -78,14 +78,9 @@ func TestServeStartupLogWithSetupCodeAndSessionSweep(t *testing.T) {
 
 	t.Setenv("PENCILED_SETUP_CODE", "my-setup-code")
 	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 	var stderr bytes.Buffer
-	done := make(chan error, 1)
-	go func() {
-		done <- serve(ctx, "127.0.0.1:0", dir, func() time.Time { return now }, &stderr, func(string) {
-			cancel()
-		})
-	}()
-	if err := <-done; err != nil {
+	if err := serveWithRestore(ctx, "127.0.0.1:0", dir, false, fixtureTime, &stderr, func(string) { cancel() }); err != nil {
 		t.Fatalf("serve: %v", err)
 	}
 	logOut := stderr.String()

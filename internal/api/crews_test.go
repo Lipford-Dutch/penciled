@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/Lipford-Dutch/penciled/internal/store"
+
+	"github.com/Lipford-Dutch/penciled/internal/ops"
 )
 
 func TestAPIMultiCrewAndStatusPayloads(t *testing.T) {
@@ -22,7 +24,7 @@ func TestAPIMultiCrewAndStatusPayloads(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	tok := e.token(ScopeRead, ScopeBook)
+	tok := e.token(ops.ScopeRead, ops.ScopeBook)
 
 	// Create booking targeting truck-2 explicitly.
 	body := `{"event_type":"intro-call","start":"2027-03-12T14:00:00Z","name":"Ann","email":"ann@example.com","crew_slug":"truck-2"}`

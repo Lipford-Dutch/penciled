@@ -1,8 +1,6 @@
 package main
 
 import (
-	"bytes"
-	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -16,23 +14,8 @@ import (
 // stops it: what one start of the server does to instance_state.
 func startServeOnce(t *testing.T, dir string) string {
 	t.Helper()
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	var stderr bytes.Buffer
-	ready := make(chan string, 1)
-	errCh := make(chan error, 1)
-	go func() {
-		errCh <- serve(ctx, "127.0.0.1:0", dir, nil, &stderr, func(addr string) { ready <- addr })
-	}()
-	select {
-	case <-ready:
-	case err := <-errCh:
-		t.Fatalf("serve exited early: %v\n%s", err, stderr.String())
-	case <-time.After(10 * time.Second):
-		t.Fatalf("serve did not become ready:\n%s", stderr.String())
-	}
-	cancel()
-	if err := <-errCh; err != nil {
+	_, stderr, stop := runTestServer(t, dir, false, nil, 10*time.Second, 0)
+	if err := stop(); err != nil {
 		t.Fatalf("serve shutdown: %v", err)
 	}
 	return stderr.String()

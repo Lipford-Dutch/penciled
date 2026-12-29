@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Lipford-Dutch/penciled/internal/booking"
+	"github.com/Lipford-Dutch/penciled/internal/tz"
 )
 
 func TestBookingFormIdempotencyKey(t *testing.T) {
@@ -164,10 +165,15 @@ func TestPerBookingRescheduleCapAndEndedBooking(t *testing.T) {
 	}
 }
 
-func TestZoneOptionsFullIANAList(t *testing.T) {
-	zones := ZoneOptions()
+func TestZoneGroupsFullIANAList(t *testing.T) {
+	var zones []string
+	for _, group := range tz.Groups() {
+		for _, option := range group.Options {
+			zones = append(zones, option.Value)
+		}
+	}
 	if len(zones) < 300 {
-		t.Fatalf("ZoneOptions returned only %d zones, want full IANA list (>300)", len(zones))
+		t.Fatalf("ZoneGroups returned only %d zones, want full IANA list (>300)", len(zones))
 	}
 	wantPresent := map[string]bool{
 		"UTC":                            false,
@@ -186,7 +192,7 @@ func TestZoneOptionsFullIANAList(t *testing.T) {
 	}
 	for z, ok := range wantPresent {
 		if !ok {
-			t.Errorf("expected zone %q in ZoneOptions", z)
+			t.Errorf("expected zone %q in ZoneGroups", z)
 		}
 	}
 }

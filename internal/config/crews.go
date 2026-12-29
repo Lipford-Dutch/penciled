@@ -2,8 +2,6 @@ package config
 
 import (
 	"fmt"
-	"maps"
-	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -59,20 +57,6 @@ func (c *Config) CrewBySlug(slug string) *Crew {
 	return nil
 }
 
-// ActiveCrews returns all active crews in config order.
-func (c *Config) ActiveCrews() []Crew {
-	if c == nil || len(c.Crews) == 0 {
-		return nil
-	}
-	out := make([]Crew, 0, len(c.Crews))
-	for _, cr := range c.Crews {
-		if cr.Active {
-			out = append(out, cr)
-		}
-	}
-	return out
-}
-
 // EligibleCrews returns the active crews that may take bookings of et, in
 // config order. When no crews are configured, it returns nil. When et.Crews
 // is empty, every active crew is eligible.
@@ -123,27 +107,6 @@ func (c *Config) CrewBusySources(crewSlug string) []string {
 	for _, src := range all {
 		if boundToCrew[src] || !boundAnywhere[src] {
 			out = append(out, src)
-		}
-	}
-	return out
-}
-
-// CrewOverrideHours returns the merged date-override map for crewSlug:
-// shop-level overrides and crew-specific overrides on the same date are
-// intersected, so a closed day on either side closes it.
-func (c *Config) CrewOverrideHours(crewSlug string) map[string][]slots.TimeRange {
-	base := c.OverrideHours()
-	cr := c.CrewBySlug(crewSlug)
-	if cr == nil || len(cr.Overrides) == 0 {
-		return base
-	}
-	out := make(map[string][]slots.TimeRange, len(base)+len(cr.Overrides))
-	maps.Copy(out, base)
-	for _, o := range cr.Overrides {
-		if shopRanges, exists := out[o.Date]; exists {
-			out[o.Date] = slots.IntersectRanges(shopRanges, o.ranges)
-		} else {
-			out[o.Date] = o.ranges
 		}
 	}
 	return out
@@ -308,9 +271,4 @@ func writeCrewsTOML(b *strings.Builder, crews []Crew) {
 			}
 		}
 	}
-}
-
-// CrewHasCalendar reports whether cr is bound to source.
-func (cr Crew) HasCalendar(source string) bool {
-	return slices.Contains(cr.Calendars, source)
 }

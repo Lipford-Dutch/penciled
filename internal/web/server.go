@@ -9,15 +9,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Lipford-Dutch/penciled/internal/booking"
 	"path"
 	"strconv"
-)
 
-// HealthCheck reports whether one named subsystem is healthy. A failing
-// one makes /healthz "degraded"; see StatusCheck for one that can say
-// nothing can be booked.
-type HealthCheck func() (name string, ok bool, detail string)
+	"github.com/Lipford-Dutch/penciled/internal/booking"
+)
 
 // Options configures a Server. Zero values pick sensible defaults.
 type Options struct {

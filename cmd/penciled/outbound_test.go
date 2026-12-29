@@ -2,18 +2,13 @@ package main
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/Lipford-Dutch/penciled/internal/calendar"
-	"github.com/Lipford-Dutch/penciled/internal/testutil/fakegoogle"
 	"github.com/Lipford-Dutch/penciled/internal/testutil/fakesmtp"
 )
 
@@ -127,73 +122,25 @@ func TestServeRestoreFlagPausesOutboundAndHoldsMailAndGoogle(t *testing.T) {
 	}
 	defer smtpSrv.Close()
 
-	fg := fakegoogle.New("client-1", "secret-1")
-	gSrv := httptest.NewServer(fg.Handler())
-	defer gSrv.Close()
-
-	prevEP := googleEndpoints
-	googleEndpoints = calendar.Endpoints{
-		AuthURL:  gSrv.URL + "/o/oauth2/auth",
-		TokenURL: gSrv.URL + "/token",
-		APIBase:  gSrv.URL + "/calendar/v3",
-	}
-	defer func() { googleEndpoints = prevEP }()
-
+	fg := useFakeGoogle(t)
 	dir := fixtureWithMail(t, smtpSrv.Port())
 	if err := os.WriteFile(filepath.Join(dir, "secrets", "google_client_secret"), []byte("secret-1\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	cfgPath := filepath.Join(dir, "config.toml")
-	cfgBytes, err := os.ReadFile(cfgPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cfgBytes = append(cfgBytes, []byte("\n[calendar.google]\nclient_id = \"client-1\"\nclient_secret_file = \"secrets/google_client_secret\"\nbusy = [\"primary\"]\nwrite = \"primary\"\n")...)
-	if err := os.WriteFile(cfgPath, cfgBytes, 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	// Connect Google so sync + write-back are active.
-	prevOpen := openBrowser
-	openBrowser = func(u string) {
-		if resp, err := http.Get(u); err == nil {
-			resp.Body.Close()
-		}
-	}
-	defer func() { openBrowser = prevOpen }()
+	appendConfig(t, dir, "\n[calendar.google]\nclient_id = \"client-1\"\nclient_secret_file = \"secrets/google_client_secret\"\nbusy = [\"primary\"]\nwrite = \"primary\"\n")
 	expect(t, exitOK, "connect", "google", "--data", dir)
 
 	// Start serve with restoreFlag=true at the same origin.
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	var stderr bytes.Buffer
-	ready := make(chan string, 1)
-	errCh := make(chan error, 1)
-	pinned := time.Date(2027, 3, 1, 12, 0, 0, 0, time.UTC)
-	go func() {
-		errCh <- serveWithRestore(ctx, "127.0.0.1:0", dir, true, func() time.Time { return pinned }, &stderr, func(addr string) {
-			ready <- addr
-		})
-	}()
-
-	select {
-	case <-ready:
-	case err := <-errCh:
-		t.Fatalf("serve exited early: %v\n%s", err, stderr.String())
-	case <-time.After(10 * time.Second):
-		t.Fatalf("serve did not become ready:\n%s", stderr.String())
-	}
+	_, stderr, stop := runTestServer(t, dir, true, fixtureTime, 10*time.Second, 0)
 
 	// Book via CLI while paused: should queue both mail and Google write-back
 	// without delivering either.
 	expect(t, exitOK, "book", "intro-call", "2027-03-12T14:00:00Z",
 		"--name", "Ann", "--email", "ann@example.com", "--data", dir, fixedNow)
 
-	cancel()
-	if err := <-errCh; err != nil {
+	if err := stop(); err != nil {
 		t.Fatalf("serve shutdown: %v", err)
 	}
-
 	if !strings.Contains(stderr.String(), "outbound delivery is paused") {
 		t.Errorf("serve stderr missing paused notice:\n%s", stderr.String())
 	}

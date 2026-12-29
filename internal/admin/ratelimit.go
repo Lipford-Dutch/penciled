@@ -118,11 +118,6 @@ func (rl *rateLimiter) Reserve(remoteAddr string, now time.Time) (allowed bool, 
 	}
 }
 
-// RecordFailure records a failed attempt for remoteAddr at now.
-func (rl *rateLimiter) RecordFailure(remoteAddr string, now time.Time) {
-	_, _, _ = rl.Reserve(remoteAddr, now)
-}
-
 func pruneEntries(ts []rateEntry, cutoff time.Time) []rateEntry {
 	i := 0
 	for i < len(ts) && !ts[i].at.After(cutoff) {

@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"context"
 	"testing"
 	"time"
 
@@ -15,28 +14,12 @@ func TestServeDerivesBaseURLFromListenAddr(t *testing.T) {
 	t.Setenv(config.EnvBaseURL, "")
 	t.Setenv(config.EnvAddr, "")
 	dir := fixtureCopy(t)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	var stderr bytes.Buffer
-	ready := make(chan string, 1)
-	errCh := make(chan error, 1)
-	go func() {
-		errCh <- serve(ctx, "127.0.0.1:0", dir, nil, &stderr, func(addr string) { ready <- addr })
-	}()
-	var addr string
-	select {
-	case addr = <-ready:
-	case err := <-errCh:
-		t.Fatalf("serve exited early: %v\n%s", err, stderr.String())
-	case <-time.After(10 * time.Second):
-		t.Fatal("serve did not become ready")
-	}
-
+	base, _, stop := runTestServer(t, dir, false, nil, 10*time.Second, 0)
 	cfg, err := config.LoadConfig(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "http://" + addr; cfg.Server.BaseURL != want {
+	if want := base; cfg.Server.BaseURL != want {
 		t.Fatalf("BaseURL while serving = %q, want %q", cfg.Server.BaseURL, want)
 	}
 	// Saving the config must not write the derived address into the file.
@@ -44,8 +27,7 @@ func TestServeDerivesBaseURLFromListenAddr(t *testing.T) {
 		t.Fatalf("derived base_url would be written to config.toml:\n%s", got)
 	}
 
-	cancel()
-	if err := <-errCh; err != nil {
+	if err := stop(); err != nil {
 		t.Fatalf("serve shutdown: %v", err)
 	}
 	cfg, err = config.LoadConfig(dir)

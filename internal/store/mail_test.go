@@ -94,13 +94,13 @@ func TestMailLogAndLatestStatus(t *testing.T) {
 
 	// After a subsequent reschedule where both succeed, b2 flips to sent.
 	if err := s.RecordMail(ctx, MailLog{
-		BookingID: b2.ID, Kind: MailKindReschedule, RecipientRole: MailRoleVisitor,
+		BookingID: b2.ID, Kind: "reschedule", RecipientRole: MailRoleVisitor,
 		Status: MailStatusSent, At: now.Add(time.Minute),
 	}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.RecordMail(ctx, MailLog{
-		BookingID: b2.ID, Kind: MailKindReschedule, RecipientRole: MailRoleOwner,
+		BookingID: b2.ID, Kind: "reschedule", RecipientRole: MailRoleOwner,
 		Status: MailStatusSent, At: now.Add(time.Minute),
 	}); err != nil {
 		t.Fatal(err)

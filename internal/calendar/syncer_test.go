@@ -112,7 +112,7 @@ func TestSyncWindow(t *testing.T) {
 	}
 }
 
-func TestRunSyncsOnEachTick(t *testing.T) {
+func TestLoopSyncsOnEachTick(t *testing.T) {
 	e := newEnv(t, icsTOML+"[calendar]\nrefresh = \"2m\"\n")
 	e.writeFeed(t, "work.ics", busyAt9)
 	ticks := make(chan time.Time)
@@ -121,7 +121,11 @@ func TestRunSyncsOnEachTick(t *testing.T) {
 	s.After = func(d time.Duration) <-chan time.Time { asked <- d; return ticks }
 	c, cancel := context.WithCancel(ctx)
 	done := make(chan error)
-	go func() { done <- s.Run(c) }()
+	defer cancel()
+	if err := s.SyncOnce(c); err != nil {
+		t.Fatal(err)
+	}
+	go func() { done <- s.Loop(c) }()
 
 	if d := <-asked; d != 2*time.Minute {
 		t.Errorf("waited %v, want the 2m refresh", d)
@@ -139,7 +143,7 @@ func TestRunSyncsOnEachTick(t *testing.T) {
 	}
 	cancel()
 	if err := <-done; err != nil {
-		t.Errorf("Run = %v", err)
+		t.Errorf("Loop = %v", err)
 	}
 }
 
