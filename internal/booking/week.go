@@ -42,9 +42,6 @@ func (s *Service) WeekForCrew(ctx context.Context, date, crewSlug string, now ti
 		}
 	}
 	loc := cfg.Business.Location
-	if loc == nil {
-		loc = time.UTC
-	}
 	day := now.In(loc)
 	if date != "" {
 		if day, err = time.ParseInLocation("2006-01-02", date, loc); err != nil {

@@ -42,10 +42,8 @@ func (h *Handler) handleConnectGet(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	deliveryStatus := "All caught up"
-	if h.svc != nil && h.svc.Store != nil {
-		if failed, err := h.svc.Store.FailedDeliveryCount(r.Context()); err == nil && failed > 0 {
-			deliveryStatus = plural(failed, "failed item", "failed items")
-		}
+	if failed, err := h.svc.Store.FailedDeliveryCount(r.Context()); err == nil && failed > 0 {
+		deliveryStatus = plural(failed, "failed item", "failed items")
 	}
 	d.Links = []hubLink{
 		{Title: "Calendars", Href: "/admin/calendars", Status: cals,

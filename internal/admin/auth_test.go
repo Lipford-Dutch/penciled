@@ -18,7 +18,7 @@ func TestUnauthenticatedRoutes(t *testing.T) {
 	// Case 1: with password set, no protected route is reachable without a session.
 	env := newTestEnv(t, true)
 	for _, rt := range env.adm.RegisteredRoutes() {
-		if rt.Public {
+		if rt.Path == "/admin/setup" || rt.Path == "/admin/sign-in" {
 			continue
 		}
 		path := strings.ReplaceAll(rt.Path, "{$}", "")

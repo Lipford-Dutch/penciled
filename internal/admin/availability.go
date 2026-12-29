@@ -41,9 +41,6 @@ func (h *Handler) handleAvailability(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tf := cfg.Business.TimeFormat
-	if tf == "" {
-		tf = config.TimeFormat12h
-	}
 	d := availabilityData{
 		shellData:  h.newShell(r, "Days off and custom hours", "settings/days-off"),
 		FileHash:   hash,

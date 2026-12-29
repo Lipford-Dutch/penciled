@@ -164,12 +164,10 @@ func (n *Notifier) enqueueTx(ctx context.Context, tx *store.Tx, kind Kind, b boo
 // on failure and marking jobs failed after maxMailAttempts. Returns the number
 // of jobs processed.
 func (n *Notifier) ProcessPending(ctx context.Context, limit int) (int, error) {
-	if n.Store != nil {
-		if paused, err := n.Store.IsOutboundPaused(ctx); err != nil {
-			return 0, err
-		} else if paused {
-			return 0, nil
-		}
+	if paused, err := n.Store.IsOutboundPaused(ctx); err != nil {
+		return 0, err
+	} else if paused {
+		return 0, nil
 	}
 	now := n.now()
 	jobs, err := n.Store.DueMailOutbox(ctx, now, limit)

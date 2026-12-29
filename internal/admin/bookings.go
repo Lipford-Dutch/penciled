@@ -26,17 +26,14 @@ type bookingRow struct {
 	EventName string
 	CrewName  string
 	Name      string
-	Email     string
 	Address   string
 	Meeting   *meetingCell
-	Status    string
 	Cancelled bool
 
 	CustomerHref string // the customer's history
 }
 
 type crewFilterLink struct {
-	Slug   string
 	Name   string
 	Href   string
 	Active bool
@@ -55,8 +52,6 @@ type bookingsListData struct {
 	Page       int
 	HasPrev    bool
 	HasNext    bool
-	PrevPage   int
-	NextPage   int
 	Total      int
 
 	Query    string       // the search, when there is one: every tab, newest first
@@ -135,9 +130,6 @@ func (h *Handler) handleBookingsList(w http.ResponseWriter, r *http.Request) {
 	}
 
 	loc := cfg.Business.Location
-	if loc == nil {
-		loc = time.UTC
-	}
 	rows := make([]bookingRow, 0, endIdx-startIdx)
 	for _, b := range filtered[startIdx:endIdx] {
 		rows = append(rows, newBookingRow(r, cfg, loc, typeNames, b))
@@ -156,9 +148,9 @@ func (h *Handler) handleBookingsList(w http.ResponseWriter, r *http.Request) {
 			}
 			return "/admin/bookings?" + v.Encode()
 		}
-		crewLinks = append(crewLinks, crewFilterLink{Slug: "", Name: "All crews", Href: q(""), Active: crewFilter == ""})
+		crewLinks = append(crewLinks, crewFilterLink{Name: "All crews", Href: q(""), Active: crewFilter == ""})
 		for _, cr := range cfg.Crews {
-			crewLinks = append(crewLinks, crewFilterLink{Slug: cr.Slug, Name: cr.Name, Href: q(cr.Slug), Active: crewFilter == cr.Slug})
+			crewLinks = append(crewLinks, crewFilterLink{Name: cr.Name, Href: q(cr.Slug), Active: crewFilter == cr.Slug})
 		}
 	}
 
@@ -191,8 +183,6 @@ func (h *Handler) handleBookingsList(w http.ResponseWriter, r *http.Request) {
 		Page:       page,
 		HasPrev:    page > 1,
 		HasNext:    endIdx < total,
-		PrevPage:   page - 1,
-		NextPage:   page + 1,
 		Total:      total,
 		Query:      query,
 		PrevHref:   pageHref(page - 1),
@@ -324,9 +314,6 @@ func (h *Handler) renderBookingDetail(w http.ResponseWriter, r *http.Request, id
 	}
 
 	loc := cfg.Business.Location
-	if loc == nil {
-		loc = time.UTC
-	}
 	st, en := b.Start.In(loc), b.End.In(loc)
 	when := config.FormatClock(st, cfg.Business.TimeFormat)
 	if b.Kind == "window" {

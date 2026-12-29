@@ -38,7 +38,6 @@ type icsRow struct {
 type googleCalOption struct {
 	ID      string
 	Summary string
-	Primary bool
 	Busy    bool
 }
 
@@ -169,9 +168,6 @@ func (h *Handler) buildCalendarsData(r *http.Request, cfg *config.Config, hash s
 	}
 
 	loc := cfg.Business.Location
-	if loc == nil {
-		loc = time.UTC
-	}
 	if states, err := calendar.States(r.Context(), cfg, h.svc.Store); err == nil {
 		for _, st := range states {
 			last := "Never"
@@ -240,7 +236,6 @@ func (h *Handler) buildCalendarsData(r *http.Request, cfg *config.Config, hash s
 					d.GoogleCalendars = append(d.GoogleCalendars, googleCalOption{
 						ID:      c.ID,
 						Summary: c.Summary,
-						Primary: c.Primary,
 						Busy:    busySet[c.ID],
 					})
 				}

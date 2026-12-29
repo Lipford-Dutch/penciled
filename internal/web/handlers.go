@@ -19,7 +19,6 @@ const (
 
 type indexItem struct {
 	Href        string
-	Slug        string
 	Name        string
 	IsWindow    bool
 	WindowLabel string
@@ -64,7 +63,6 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 		}
 		items = append(items, indexItem{
 			Href:        withEmbed("/"+et.Slug, isEmbed(r)),
-			Slug:        et.Slug,
 			Name:        et.Name,
 			IsWindow:    et.Kind == "window",
 			WindowLabel: windowLabel(et),

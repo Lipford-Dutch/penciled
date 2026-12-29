@@ -119,9 +119,6 @@ func (h *Handler) setConfigError(sh *shellData, err error) {
 
 // fieldErr returns the inline error message for fieldID, or "".
 func fieldErr(errs map[string]string, fieldID string) string {
-	if errs == nil {
-		return ""
-	}
 	return errs[fieldID]
 }
 

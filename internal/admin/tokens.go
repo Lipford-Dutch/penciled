@@ -57,24 +57,16 @@ func (h *Handler) buildTokensData(r *http.Request) (tokensPageData, error) {
 		shellData:      sh,
 		ScopeRead:      true,
 		AgentDiscovery: true,
+		TimeZone:       "UTC",
 	}
 	loc := time.UTC
 	timeFmt := config.TimeFormat12h
 	if cfg, err := config.LoadConfig(h.svc.DataDir); err == nil {
 		d.BaseURL = cfg.Server.BaseURL
 		d.AgentDiscovery = cfg.Server.AgentDiscovery
-		if cfg.Business.Location != nil {
-			loc = cfg.Business.Location
-		}
-		if cfg.Business.TimeZone != "" {
-			d.TimeZone = cfg.Business.TimeZone
-		}
-		if cfg.Business.TimeFormat != "" {
-			timeFmt = cfg.Business.TimeFormat
-		}
-	}
-	if d.TimeZone == "" {
-		d.TimeZone = "UTC"
+		loc = cfg.Business.Location
+		d.TimeZone = cfg.Business.TimeZone
+		timeFmt = cfg.Business.TimeFormat
 	}
 	d.TimeZone = tz.Label(d.TimeZone)
 

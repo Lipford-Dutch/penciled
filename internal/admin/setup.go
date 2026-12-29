@@ -51,12 +51,8 @@ func (h *Handler) handleSetupGet(w http.ResponseWriter, r *http.Request) {
 		Holidays:     true,
 	}
 	if cfg, err := config.LoadConfig(h.svc.DataDir); err == nil {
-		if cfg.Business.Name != "" {
-			d.BusinessName = cfg.Business.Name
-		}
-		if cfg.Business.TimeZone != "" {
-			d.TimeZone = cfg.Business.TimeZone
-		}
+		d.BusinessName = cfg.Business.Name
+		d.TimeZone = cfg.Business.TimeZone
 	}
 	d.SetupCode = h.prefillSetupCode(r)
 	d.Zones = tz.Groups(d.TimeZone)
@@ -259,9 +255,6 @@ func firstService(mode, videoURL string) *config.EventType {
 		Meetings: []config.Meeting{meeting},
 	}
 }
-
-// defaultWeekdayHours is Monday to Friday, 08:00 to 17:00.
-func defaultWeekdayHours() [7][]config.TimeRange { return weekdayHours(8*60, 17*60) }
 
 func weekdayHours(start, end config.TimeOfDay) [7][]config.TimeRange {
 	var hrs [7][]config.TimeRange
