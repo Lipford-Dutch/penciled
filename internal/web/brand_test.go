@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -338,6 +339,53 @@ func TestCancelCutoffLocksSelfService(t *testing.T) {
 	}
 }
 
+// A type file that does not load may hold a cutoff, so the visitor cannot
+// change the booking online until it loads again. A type that is gone has none.
+func TestUnreadableCutoffLocksSelfService(t *testing.T) {
+	for _, broken := range []string{"types/intro-call.toml", "config.toml"} {
+		t.Run(broken, func(t *testing.T) {
+			env := newTestEnv(t)
+			env.prependType(t, "intro-call", `cancel_cutoff = "48h"`)
+			b := bookIntro(t, env, "2027-03-02T14:00:00Z")
+			path := filepath.Join(env.dataDir, broken)
+			good, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, append([]byte("not toml\n"), good...), 0o644); err != nil {
+				t.Fatal(err)
+			}
+
+			page := env.get("/b/" + b.CancelToken).Body.String()
+			wantAll(t, "page", page, "You cannot cancel or reschedule online right now", "Add to calendar")
+			wantNone(t, "page", page, "?action=cancel", "?action=reschedule", "too close to the start")
+			for action, form := range map[string]url.Values{"cancel": {}, "reschedule": {"start": {"2027-03-12T15:00:00Z"}}} {
+				rec := env.postForm("/b/"+b.CancelToken+"/"+action, form)
+				if rec.Code != http.StatusServiceUnavailable {
+					t.Errorf("%s = %d, want 503", action, rec.Code)
+				}
+				wantAll(t, action, rec.Body.String(), "We cannot "+action+" this booking online right now")
+			}
+			got, err := env.svc.Get(context.Background(), booking.ByID(b.ID))
+			if err != nil || got.Status != booking.StatusConfirmed || !got.Start.Equal(b.Start) {
+				t.Fatalf("booking changed: %+v %v", got, err)
+			}
+			if !strings.Contains(env.logText(), "cancel_cutoff is unknown") {
+				t.Error("nothing in the log tells the owner")
+			}
+		})
+	}
+
+	env := newTestEnv(t)
+	b := bookIntro(t, env, "2027-03-02T14:00:00Z")
+	if err := os.Remove(filepath.Join(env.dataDir, "types", "intro-call.toml")); err != nil {
+		t.Fatal(err)
+	}
+	if rec := env.postForm("/b/"+b.CancelToken+"/cancel", url.Values{}); rec.Code != http.StatusSeeOther {
+		t.Errorf("cancel with the type gone = %d, want 303", rec.Code)
+	}
+}
+
 func TestCancelCutoffShowsContact(t *testing.T) {
 	env := newTestEnv(t)
 	env.prependType(t, "intro-call", `cancel_cutoff = "48h"`)
@@ -368,6 +416,31 @@ func TestSpanLabel(t *testing.T) {
 	} {
 		if got := spanLabel(d); got != want {
 			t.Errorf("spanLabel(%v) = %q, want %q", d, got, want)
+		}
+	}
+}
+
+// A var() naming a property nothing defines drops the whole declaration.
+func TestStylesheetsUseOnlyDefinedProperties(t *testing.T) {
+	files, err := filepath.Glob("static/*.css")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("stylesheets: %v %v", files, err)
+	}
+	var css strings.Builder
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		css.Write(b)
+	}
+	defined := map[string]bool{}
+	for _, m := range regexp.MustCompile(`(--[\w-]+)\s*:`).FindAllStringSubmatch(css.String(), -1) {
+		defined[m[1]] = true
+	}
+	for _, m := range regexp.MustCompile(`var\(\s*(--[\w-]+)`).FindAllStringSubmatch(css.String(), -1) {
+		if !defined[m[1]] {
+			t.Errorf("%s is used but never defined", m[1])
 		}
 	}
 }

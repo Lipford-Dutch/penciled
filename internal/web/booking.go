@@ -43,8 +43,10 @@ type bookingPageData struct {
 	Carry         []hiddenField // the embed flag, kept by GET forms
 
 	// Inside the event type's cancel_cutoff the visitor can no longer
-	// change the booking online and is told how to reach the owner.
-	Locked     bool
+	// change the booking online and is told how to reach the owner. The same
+	// when the cutoff cannot be read (CutoffUnknown).
+	Locked, CutoffUnknown bool
+
 	CutoffNote string // the rule, shown while changes are still open
 	Phone      string
 	PhoneURI   template.URL
@@ -99,8 +101,8 @@ func (s *Server) handleBookingCancel(w http.ResponseWriter, r *http.Request) {
 		s.renderError(w, r, http.StatusInternalServerError, "", "Something went wrong", "Please try again in a moment.")
 		return
 	}
-	if s.lockedByCutoff(b, s.now()) {
-		s.renderBookingPage(w, r, http.StatusForbidden, token, b, "", "", "", "", "", lockedMessage("cancel"))
+	if status, msg := s.changeRefused(b, "cancel", s.now()); msg != "" {
+		s.renderBookingPage(w, r, status, token, b, "", "", "", "", "", msg)
 		return
 	}
 	reason := r.FormValue("reason")
@@ -140,8 +142,8 @@ func (s *Server) handleBookingReschedule(w http.ResponseWriter, r *http.Request)
 
 	reqTZ := strings.TrimSpace(r.FormValue("tz"))
 	dayParam := strings.TrimSpace(r.FormValue("day"))
-	if s.lockedByCutoff(b, s.now()) {
-		s.renderBookingPage(w, r, http.StatusForbidden, token, b, "", reqTZ, dayParam, "", "", lockedMessage("reschedule"))
+	if status, msg := s.changeRefused(b, "reschedule", s.now()); msg != "" {
+		s.renderBookingPage(w, r, status, token, b, "", reqTZ, dayParam, "", "", msg)
 		return
 	}
 	startRaw := strings.TrimSpace(r.FormValue("start"))
@@ -273,14 +275,15 @@ func (s *Server) renderBookingPage(
 	lengthLabel := ""
 	var et *config.EventType
 
-	if cfg, loaded, err := config.LoadType(s.svc.DataDir, b.EventType); err == nil {
+	cfg, loaded, typeErr := config.LoadType(s.svc.DataDir, b.EventType)
+	if typeErr == nil {
 		bizCfg = cfg
 		bizName = cfg.Business.Name
 		timeFormat = cfg.Business.TimeFormat
 		et = loaded
 		eventName = loaded.Name
 		lengthLabel = formatDuration(loaded.Length)
-	} else if cfg, _, err := config.Load(s.svc.DataDir); err == nil {
+	} else if cfg, err := config.LoadConfig(s.svc.DataDir); err == nil {
 		bizCfg = cfg
 		bizName = cfg.Business.Name
 		timeFormat = cfg.Business.TimeFormat
@@ -299,8 +302,9 @@ func (s *Server) renderBookingPage(
 
 	now := s.now()
 	isConfirmed := b.Status == booking.StatusConfirmed
-	isEnded := !b.End.After(now)
-	locked := isConfirmed && !isEnded && booking.CutoffPassed(et, b.Start, now)
+	isEnded := isOver(b, now)
+	cutoffUnknown := isConfirmed && !isEnded && cutoffUnreadable(typeErr)
+	locked := cutoffUnknown || isConfirmed && !isEnded && booking.CutoffPassed(et, b.Start, now)
 	canCancel := isConfirmed && !isEnded && !locked
 	canReschedule := isConfirmed && !isEnded && !locked && et != nil && et.Enabled && !et.Archived
 	showCancel := canCancel && action == "cancel"
@@ -382,6 +386,7 @@ func (s *Server) renderBookingPage(
 		BannerError:   bannerErr,
 		Carry:         hiddenFields(prefill{}.carry(isEmbed(r), false)),
 		Locked:        locked,
+		CutoffUnknown: cutoffUnknown,
 	}
 	if canCancel || canReschedule {
 		data.CutoffNote = cutoffNote(et)
@@ -400,17 +405,35 @@ func (s *Server) renderBookingPage(
 	s.render(w, r, status, "booking.html", &data)
 }
 
-// lockedByCutoff reports whether b's event type closes online changes at
-// now (see booking.CutoffPassed). A booking whose type is gone has no cutoff.
-func (s *Server) lockedByCutoff(b booking.Booking, now time.Time) bool {
-	if b.Status != booking.StatusConfirmed || !b.End.After(now) {
-		return false
+// isOver reports whether b is finished: its end has passed, or the owner has
+// marked it done. The service refuses a visitor's change to either.
+func isOver(b booking.Booking, now time.Time) bool {
+	return !b.End.After(now) || !b.CompletedAt.IsZero()
+}
+
+// cutoffUnreadable reports whether err, from config.LoadType, hides a
+// cutoff. A type that is gone has none; one whose file is there but does not
+// load may have one.
+func cutoffUnreadable(err error) bool {
+	return err != nil && !errors.Is(err, config.ErrNotFound)
+}
+
+// changeRefused returns the status and banner for a visitor who may not do
+// what ("cancel" or "reschedule") to b online at now, and "" when they may.
+// Online changes stay closed while the cutoff cannot be read.
+func (s *Server) changeRefused(b booking.Booking, what string, now time.Time) (int, string) {
+	if b.Status != booking.StatusConfirmed || isOver(b, now) {
+		return 0, ""
 	}
 	_, et, err := config.LoadType(s.svc.DataDir, b.EventType)
-	if err != nil {
-		return false
+	if cutoffUnreadable(err) {
+		s.logf("web: %s booking %d: event type %q did not load, so its cancel_cutoff is unknown: %v", what, b.ID, b.EventType, err)
+		return http.StatusServiceUnavailable, "We cannot " + what + " this booking online right now. Please contact us directly."
 	}
-	return booking.CutoffPassed(et, b.Start, now)
+	if booking.CutoffPassed(et, b.Start, now) {
+		return http.StatusForbidden, lockedMessage(what)
+	}
+	return 0, ""
 }
 
 // lockedMessage is the banner for a visitor who tried to change a booking
