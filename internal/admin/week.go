@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"strings"
 	"time"
 
 	"github.com/Lipford-Dutch/penciled/internal/booking"
@@ -59,10 +58,7 @@ func (h *Handler) handleWeekGet(w http.ResponseWriter, r *http.Request) {
 	}
 	visits := cfg.Business.ShowsVisits()
 	multiCrew := visits && cfg.MultiCrew()
-	crewFilter := strings.TrimSpace(r.URL.Query().Get("crew"))
-	if !visits || (crewFilter != "" && cfg.CrewBySlug(crewFilter) == nil) {
-		crewFilter = ""
-	}
+	crewFilter := crewFilterFor(r, cfg)
 
 	sheet, err := h.svc.WeekForCrew(r.Context(), r.URL.Query().Get("date"), crewFilter, h.now())
 	var ve *booking.ValidationError

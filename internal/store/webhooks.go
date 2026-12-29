@@ -27,7 +27,7 @@ func (s *Store) CreateWebhook(ctx context.Context, name, url string, events []st
 	rand.Read(key[:])
 	secret := "whsec_" + base64.StdEncoding.EncodeToString(key[:])
 	ts := formatTime(now)
-	_, err := s.db.ExecContext(ctx, `INSERT INTO webhooks(name,url,events,secret,created_at,updated_at) VALUES(?,?,?,?,?,?)`, name, url, strings.Join(events, ","), secret, ts, ts)
+	err := s.exec(ctx, `INSERT INTO webhooks(name,url,events,secret,created_at,updated_at) VALUES(?,?,?,?,?,?)`, name, url, strings.Join(events, ","), secret, ts, ts)
 	if err != nil {
 		return "", err
 	}
@@ -69,13 +69,11 @@ func (s *Store) RecentDeliveries(ctx context.Context, id int64) ([]WebhookResult
 }
 
 func (s *Store) SetWebhookEnabled(ctx context.Context, id int64, enabled bool, now time.Time) error {
-	_, err := s.db.ExecContext(ctx, "UPDATE webhooks SET enabled=?,updated_at=? WHERE id=?", enabled, formatTime(now), id)
-	return err
+	return s.exec(ctx, "UPDATE webhooks SET enabled=?,updated_at=? WHERE id=?", enabled, formatTime(now), id)
 }
 
 func (s *Store) DeleteWebhook(ctx context.Context, id int64) error {
-	_, err := s.db.ExecContext(ctx, "DELETE FROM webhooks WHERE id=?", id)
-	return err
+	return s.exec(ctx, "DELETE FROM webhooks WHERE id=?", id)
 }
 
 // EnqueueBooking snapshots only fields intended for receivers in the booking transaction.
@@ -221,7 +219,6 @@ func (s *Store) FinishWebhook(ctx context.Context, j WebhookJob, code int, reaso
 		status = "failed"
 	}
 	next := now.Add(time.Minute << j.Attempts)
-	_, err := s.db.ExecContext(ctx, `UPDATE webhook_deliveries SET status=?,attempts=attempts+1,next_attempt_at=?,last_status_code=?,last_error=?,delivered_at=?
+	return s.exec(ctx, `UPDATE webhook_deliveries SET status=?,attempts=attempts+1,next_attempt_at=?,last_status_code=?,last_error=?,delivered_at=?
  WHERE id=? AND event_id=? AND attempts=?`, status, next.Unix(), code, reason, delivered, j.ID, j.EventID, j.Attempts)
-	return err
 }

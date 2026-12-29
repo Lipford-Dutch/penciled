@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -183,10 +182,9 @@ func (h *Handler) handleCalDAVRemovePost(w http.ResponseWriter, r *http.Request)
 	if err := h.saveCalendarsConfig(w, r, &next, fh); err != nil {
 		return
 	}
-	_, _ = h.svc.Store.AbandonCalendarEvents(r.Context(), "caldav", name, "calendar removed")
-	if removed != nil && removed.PasswordFile == "secrets/"+caldavSecretName(name) {
-		_ = os.Remove(filepath.Join(h.svc.DataDir, "secrets", caldavSecretName(name)))
+	var secrets []string
+	if own := "secrets/" + caldavSecretName(name); removed != nil && removed.PasswordFile == own {
+		secrets = append(secrets, own)
 	}
-	h.fireSync()
-	http.Redirect(w, r, "/admin/calendars?flash=caldav_removed", http.StatusSeeOther)
+	h.finishCalendarRemoval(w, r, "caldav", name, "caldav_removed", secrets...)
 }

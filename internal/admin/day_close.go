@@ -17,6 +17,7 @@ type closeDayView struct {
 	Closed       bool // the date already has a closed override
 	Confirm      bool // ?action=close: the confirm step
 	Appointments []closeDayAppointment
+	Unknown      bool // the appointments could not be read, so the card says so
 	CSRFToken    string
 }
 
@@ -40,6 +41,8 @@ func (h *Handler) closeDay(r *http.Request, cfg *config.Config, sheet booking.Da
 		all, err := h.svc.DayForCrew(r.Context(), date, "", h.now())
 		if err != nil {
 			h.logf("admin: close day: %v", err)
+			v.Unknown = true
+			return v
 		}
 		jobs = all.Jobs
 	}

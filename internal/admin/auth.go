@@ -279,14 +279,20 @@ func (h *Handler) handleDashboard(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	failed, err := h.svc.Store.FailedDeliveryCount(r.Context())
+	if err != nil {
+		h.logf("admin: count failed deliveries: %v", err)
+	}
+	if failed > 0 { // calendar writes and webhooks fail with email off too
+		d.MailWarning = fmt.Sprintf("%d outbound email, calendar or webhook item(s) failed to deliver.", failed)
+	}
 	if cfg.Mail == nil {
 		d.MailOff = true
 		d.MailState = "Not configured"
 		d.MailStatus = "paused"
-	} else if failed, err := h.svc.Store.FailedDeliveryCount(r.Context()); err == nil && failed > 0 {
+	} else if failed > 0 {
 		d.MailState = fmt.Sprintf("%d delivery failure(s)", failed)
 		d.MailStatus = "attention"
-		d.MailWarning = fmt.Sprintf("%d outbound email, calendar or webhook item(s) failed to deliver.", failed)
 	} else {
 		d.MailState = "Configured (" + cfg.Mail.Host + ")"
 		d.MailStatus = "active"
