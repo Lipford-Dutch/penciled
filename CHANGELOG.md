@@ -2,6 +2,50 @@
 
 Notable changes to penciled. Releases are tagged `vX.Y.Z` on GitHub.
 
+## v0.3.2 (2026-12-29)
+
+Fixes only. Before updating, check two things below: whether your Docker `.env`
+sets `PENCILED_RESTORE`, and whether your backups include your logo.
+
+### Fixed
+
+- **A mistake in a settings file no longer opens late cancelling (#93).** An
+  error in `config.toml` or a service's file used to switch off that service's
+  change cutoff. Now, on the customer's own link:
+  - Cancelling works when the service has no cutoff or the cutoff has not been
+    reached, even while other settings have an error.
+  - At or inside the cutoff, cancelling and rescheduling are refused.
+  - When that service's cutoff itself cannot be read, both are refused and the
+    page tells the customer to contact the business.
+  - Rescheduling also needs `config.toml` and the service's file to be free of
+    errors.
+- **A visit marked done no longer offers changes (#93).** The customer's page
+  no longer shows Cancel and Reschedule for it.
+- **Restoring with Docker can start with sending paused (#92).**
+  `PENCILED_RESTORE` now reaches the container. If your `.env` already sets
+  it, it takes effect at this update and pauses mail, webhooks and calendar
+  changes at every start; remove it unless you are restoring.
+- **Backups keep your logo (#92).** The backup command in the install guide
+  left out `data/brand`, where your logo is. It now copies it and makes a new
+  folder each time. Backups made with the old command have no logo: add
+  `data/brand` to them, and use the new command from now on.
+- **The admin shows failures it used to hide (#94).** The dashboard reports
+  failed calendar writes and webhooks when email is off too. Removing a
+  calendar says so when its saved password or sign-in could not be deleted.
+  Closing a day says so when the appointments on it could not be checked.
+  A crew left in a page's address no longer hides appointments where there is
+  no crew filter to show it.
+- **Calendar feeds, CalDAV and webhooks cannot reach Teredo or site-local
+  addresses (#95).** These IPv6 ranges (`2001::/32` and `fec0::/10`) can lead
+  into a private network, so they are now refused like other private addresses.
+- **The desktop app checks saved servers more strictly (#95).** It refuses
+  addresses written to look like something else. A saved server whose address
+  it no longer accepts is kept and marked, so you can edit or remove it. If it
+  was the one in use, the app waits for you to choose instead of starting the
+  local workspace. It also says when it could not remove a server.
+- **Contact details on the customer pages are 14px (#93).** They were 16px by
+  mistake.
+
 ## v0.3.1 (2026-12-24)
 
 ### Fixed
