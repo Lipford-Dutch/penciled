@@ -27,22 +27,14 @@ jobs:
   checks:
     uses: ./.github/workflows/ci.yml
 
-  macos:
-    name: macOS (arm64 signed & notarized)
-    runs-on: macos-latest
-    needs: checks
-    timeout-minutes: 45
+  meta:
+    name: Resolve tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      release_tag: ${{ steps.meta.outputs.release_tag }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-
-      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
-        with:
-          go-version-file: go.mod
-
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-
       - name: Resolve tag
         id: meta
         env:
@@ -63,12 +55,28 @@ jobs:
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "release_tag=${RELEASE_TAG}" >> "$GITHUB_OUTPUT"
 
+  macos:
+    name: macOS (arm64 signed & notarized)
+    runs-on: macos-latest
+    needs: [checks, meta]
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
       - name: Install Tauri CLI v2
         run: npm install -g "@tauri-apps/cli@${{ env.TAURI_CLI_VERSION }}"
 
       - name: Build penciled Go binary
         env:
-          TAG: ${{ steps.meta.outputs.tag }}
+          TAG: ${{ needs.meta.outputs.tag }}
         run: |
           mkdir -p desktop/src-tauri/resources/bin
           CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build \
@@ -83,7 +91,7 @@ jobs:
 
       - name: Import signing certificate, sign, package DMG, and notarize
         env:
-          TAG: ${{ steps.meta.outputs.tag }}
+          TAG: ${{ needs.meta.outputs.tag }}
           APPLE_CERT_P12: ${{ secrets.APPLE_CERT_P12 }}
           APPLE_CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
           APPLE_SIGN_IDENTITY: "${{ secrets.APPLE_SIGN_IDENTITY || 'Developer ID Application: Keith Bloemendaal (7J7BA9AK78)' }}"
@@ -169,7 +177,7 @@ jobs:
       - name: Upload workflow artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: penciled-desktop-macos-${{ steps.meta.outputs.tag }}
+          name: penciled-desktop-macos-${{ needs.meta.outputs.tag }}
           path: dist-desktop/*.dmg
           if-no-files-found: error
 
@@ -193,6 +201,7 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
 
+      # Kept apart from the meta job: here a tag of only spaces means no tag.
       - name: Resolve tag
         id: meta
         shell: pwsh
@@ -293,7 +302,7 @@ jobs:
   linux:
     name: Linux (x64 deb & AppImage)
     runs-on: ubuntu-latest
-    needs: checks
+    needs: [checks, meta]
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -305,26 +314,6 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: ${{ env.NODE_VERSION }}
-
-      - name: Resolve tag
-        id: meta
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          REF_NAME: ${{ github.ref_name }}
-          INPUT_TAG: ${{ inputs.release_tag }}
-        run: |
-          if [ "$EVENT_NAME" = "push" ]; then
-            TAG="$REF_NAME"
-            RELEASE_TAG="$REF_NAME"
-          elif [ -n "$INPUT_TAG" ]; then
-            TAG="$INPUT_TAG"
-            RELEASE_TAG="$INPUT_TAG"
-          else
-            TAG="dev-${GITHUB_SHA::7}"
-            RELEASE_TAG=""
-          fi
-          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
-          echo "release_tag=${RELEASE_TAG}" >> "$GITHUB_OUTPUT"
 
       - name: Install Linux system dependencies
         run: |
@@ -346,7 +335,7 @@ jobs:
 
       - name: Build penciled Go binary
         env:
-          TAG: ${{ steps.meta.outputs.tag }}
+          TAG: ${{ needs.meta.outputs.tag }}
         run: |
           mkdir -p desktop/src-tauri/resources/bin
           CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build \
@@ -363,7 +352,7 @@ jobs:
 
       - name: Stage Linux bundles
         env:
-          TAG: ${{ steps.meta.outputs.tag }}
+          TAG: ${{ needs.meta.outputs.tag }}
         run: |
           set -euo pipefail
           mkdir -p dist-desktop
@@ -378,7 +367,7 @@ jobs:
       - name: Upload workflow artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: penciled-desktop-linux-${{ steps.meta.outputs.tag }}
+          name: penciled-desktop-linux-${{ needs.meta.outputs.tag }}
           path: |
             dist-desktop/*.deb
             dist-desktop/*.AppImage
@@ -386,50 +375,36 @@ jobs:
 
   publish:
     name: Publish Desktop Assets
-    needs: [macos, windows, linux]
+    needs: [meta, macos, windows, linux]
     permissions:
       contents: write
     if: github.event_name == 'push' || inputs.release_tag != ''
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Resolve release tag
-        id: meta
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          REF_NAME: ${{ github.ref_name }}
-          INPUT_TAG: ${{ inputs.release_tag }}
-        run: |
-          if [ "$EVENT_NAME" = "push" ]; then
-            RELEASE_TAG="$REF_NAME"
-          else
-            RELEASE_TAG="$INPUT_TAG"
-          fi
-          echo "release_tag=${RELEASE_TAG}" >> "$GITHUB_OUTPUT"
-
       - name: Download macOS artifact
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: penciled-desktop-macos-${{ steps.meta.outputs.release_tag }}
+          name: penciled-desktop-macos-${{ needs.meta.outputs.release_tag }}
           path: dist-desktop
 
       - name: Download Windows artifact
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: penciled-desktop-windows-${{ steps.meta.outputs.release_tag }}
+          name: penciled-desktop-windows-${{ needs.meta.outputs.release_tag }}
           path: dist-desktop
 
       - name: Download Linux artifact
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: penciled-desktop-linux-${{ steps.meta.outputs.release_tag }}
+          name: penciled-desktop-linux-${{ needs.meta.outputs.release_tag }}
           path: dist-desktop
 
       - name: Upload to GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ steps.meta.outputs.release_tag }}
+          RELEASE_TAG: ${{ needs.meta.outputs.release_tag }}
         run: |
           set -euo pipefail
           ls -la dist-desktop/
