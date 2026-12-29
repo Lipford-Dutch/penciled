@@ -101,6 +101,14 @@ func (s *Store) WithTx(ctx context.Context, fn func(*Tx) error) error {
 	return err
 }
 
+// exec runs one write statement under WithTx, for its busy retry.
+func (s *Store) exec(ctx context.Context, query string, args ...any) error {
+	return s.WithTx(ctx, func(tx *Tx) error {
+		_, err := tx.q.ExecContext(ctx, query, args...)
+		return err
+	})
+}
+
 func (s *Store) tryTx(ctx context.Context, fn func(*Tx) error) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {

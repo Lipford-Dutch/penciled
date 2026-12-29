@@ -53,7 +53,7 @@ func (h *Handler) handleWebhooks(w http.ResponseWriter, r *http.Request) {
 		} else {
 			secret, err := st.CreateWebhook(ctx, name, raw, events, h.now())
 			if err != nil {
-				h.webhookError(w)
+				h.webhookError(w, "create", err)
 				return
 			}
 			d.Secret = secret
@@ -64,13 +64,13 @@ func (h *Handler) handleWebhooks(w http.ResponseWriter, r *http.Request) {
 	}
 	hooks, err := st.Webhooks(ctx)
 	if err != nil {
-		h.webhookError(w)
+		h.webhookError(w, "list", err)
 		return
 	}
 	for _, hook := range hooks {
 		history, err := st.RecentDeliveries(ctx, hook.ID)
 		if err != nil {
-			h.webhookError(w)
+			h.webhookError(w, "read deliveries of", err)
 			return
 		}
 		// A receiver may put credentials in the path or query.
@@ -88,7 +88,9 @@ func (h *Handler) handleWebhooks(w http.ResponseWriter, r *http.Request) {
 	h.render(w, status, "webhooks.html", d)
 }
 
-func (h *Handler) webhookError(w http.ResponseWriter) {
+// webhookError logs why what failed and shows the generic error page.
+func (h *Handler) webhookError(w http.ResponseWriter, what string, err error) {
+	h.logf("admin: %s webhook: %v", what, err)
 	h.renderAuthError(w, 500, "Could not update webhooks", "Refresh the list and try again.")
 }
 
@@ -100,7 +102,8 @@ func (h *Handler) handleWebhookAction(w http.ResponseWriter, r *http.Request) {
 	}
 	st := h.svc.Store
 	dest := "/admin/webhooks"
-	switch action := r.PostFormValue("action"); action {
+	action := r.PostFormValue("action")
+	switch action {
 	case "enable", "disable":
 		err = st.SetWebhookEnabled(r.Context(), id, action == "enable", h.now())
 	case "delete":
@@ -113,7 +116,7 @@ func (h *Handler) handleWebhookAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		h.webhookError(w)
+		h.webhookError(w, action, err)
 		return
 	}
 	http.Redirect(w, r, dest, http.StatusSeeOther)

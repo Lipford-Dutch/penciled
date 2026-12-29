@@ -6,7 +6,9 @@
   <p class="hint">Customers cannot book {{.Label}}. To open it again, remove it under <a href="/admin/availability">Settings: Days off</a>.</p>
   {{else if .Confirm}}
   <h2 id="close-day-heading">Close {{.Label}}?</h2>
-  {{if .Appointments}}
+  {{if .Unknown}}
+  <p>Customers will not be able to book this day. We could not check for appointments already on it. Any there stay booked; reload this page to see them.</p>
+  {{else if .Appointments}}
   <p>Customers will not be able to book this day. These confirmed appointments are already on it and stay booked; move or cancel each one from its page:</p>
   <ul data-close-day-appointments>
     {{range .Appointments}}

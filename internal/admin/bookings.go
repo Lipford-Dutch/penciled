@@ -79,10 +79,7 @@ func (h *Handler) handleBookingsList(w http.ResponseWriter, r *http.Request) {
 	if tab != "past" {
 		tab = "upcoming"
 	}
-	crewFilter := strings.TrimSpace(r.URL.Query().Get("crew"))
-	if crewFilter != "" && cfg.CrewBySlug(crewFilter) == nil {
-		crewFilter = ""
-	}
+	crewFilter := crewFilterFor(r, cfg)
 	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
 	if page < 1 {
 		page = 1

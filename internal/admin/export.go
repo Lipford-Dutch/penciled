@@ -83,10 +83,7 @@ func parseExportFilter(r *http.Request, cfg *config.Config, loc *time.Location) 
 	if tab != "past" {
 		tab = "upcoming"
 	}
-	crew := strings.TrimSpace(q.Get("crew"))
-	if crew != "" && cfg.CrewBySlug(crew) == nil {
-		crew = ""
-	}
+	crew := crewFilterFor(r, cfg)
 	f := exportFilter{
 		Tab:      tab,
 		CrewSlug: crew,

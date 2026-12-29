@@ -152,6 +152,8 @@ func (h *Handler) handleCalendarsGet(w http.ResponseWriter, r *http.Request) {
 		d.Error = "Could not save the Google token on disk."
 	case "disconnect_failed":
 		d.Error = "Could not remove the Google token."
+	case "secret_left":
+		d.Error = "The calendar is removed, but its saved password or sign-in could not be deleted from the secrets folder. The log names the file; delete it by hand."
 	case "sync_failed":
 		d.Error = "Sync finished with errors. See each calendar's status below."
 	}
@@ -372,11 +374,26 @@ func (h *Handler) handleGoogleRemovePost(w http.ResponseWriter, r *http.Request)
 	if err := h.saveCalendarsConfig(w, r, &next, fh); err != nil {
 		return
 	}
-	_, _ = h.svc.Store.AbandonCalendarEvents(r.Context(), "google", "", "calendar removed")
-	_ = calendar.DeleteToken(h.svc.DataDir)
-	_ = os.Remove(filepath.Join(h.svc.DataDir, "secrets", "google_client_secret"))
+	h.finishCalendarRemoval(w, r, "google", "", "google_removed", calendar.TokenFile, "secrets/google_client_secret")
+}
+
+// finishCalendarRemoval drops the queued writes of a calendar already taken
+// out of config.toml, deletes the credential files penciled stored for it
+// (secrets, relative to the data folder) and goes back to the calendars page.
+// A credential that could not be deleted is reported there, not hidden.
+func (h *Handler) finishCalendarRemoval(w http.ResponseWriter, r *http.Request, provider, name, flash string, secrets ...string) {
+	if _, err := h.svc.Store.AbandonCalendarEvents(r.Context(), provider, name, "calendar removed"); err != nil {
+		h.logf("admin: drop queued %s calendar writes: %v", provider, err)
+	}
+	dest := "/admin/calendars?flash=" + flash
+	for _, rel := range secrets {
+		if err := os.Remove(filepath.Join(h.svc.DataDir, rel)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			h.logf("admin: delete the removed calendar's credentials: %v", err)
+			dest = "/admin/calendars?err=secret_left"
+		}
+	}
 	h.fireSync()
-	http.Redirect(w, r, "/admin/calendars?flash=google_removed", http.StatusSeeOther)
+	http.Redirect(w, r, dest, http.StatusSeeOther)
 }
 
 func (h *Handler) handleGoogleStartPost(w http.ResponseWriter, r *http.Request) {

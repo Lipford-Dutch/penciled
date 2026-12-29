@@ -62,16 +62,24 @@ type dayItem struct {
 	jobStatusView
 }
 
+// crewFilterFor returns the crew the page's crew filter picks, or "" for every
+// crew. A page without the filter (one crew, or meetings mode) never applies
+// one from the address, which would hide appointments with nothing saying so.
+func crewFilterFor(r *http.Request, cfg *config.Config) string {
+	slug := strings.TrimSpace(r.URL.Query().Get("crew"))
+	if !cfg.Business.ShowsVisits() || !cfg.MultiCrew() || cfg.CrewBySlug(slug) == nil {
+		return ""
+	}
+	return slug
+}
+
 func (h *Handler) handleDaySheetGet(w http.ResponseWriter, r *http.Request) {
 	cfg, err := config.LoadConfig(h.svc.DataDir)
 	if err != nil {
 		h.renderAuthError(w, http.StatusInternalServerError, "Could not load config", err.Error())
 		return
 	}
-	crewFilter := strings.TrimSpace(r.URL.Query().Get("crew"))
-	if crewFilter != "" && cfg.CrewBySlug(crewFilter) == nil {
-		crewFilter = ""
-	}
+	crewFilter := crewFilterFor(r, cfg)
 	sheet, err := h.svc.DayForCrew(r.Context(), r.URL.Query().Get("date"), crewFilter, h.now())
 	var ve *booking.ValidationError
 	if errors.As(err, &ve) {
