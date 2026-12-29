@@ -8,7 +8,7 @@ import (
 	"github.com/Lipford-Dutch/penciled/internal/config"
 )
 
-// Bug 6 of #61: with no base_url, the public address follows the address
+// With no base_url, the public address follows the address
 // serve listens on (here --addr), not the config default :3003.
 func TestServeDerivesBaseURLFromListenAddr(t *testing.T) {
 	t.Setenv(config.EnvBaseURL, "")

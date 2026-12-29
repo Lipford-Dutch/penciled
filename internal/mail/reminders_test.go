@@ -92,16 +92,23 @@ func (e *reminderEnv) reminders(t *testing.T, id int64) []store.Reminder {
 	return rs
 }
 
+func reminderSubject(raw []byte) string {
+	msg, err := netmail.ReadMessage(bytes.NewReader(raw))
+	if err != nil {
+		return ""
+	}
+	subj, _ := new(mime.WordDecoder).DecodeHeader(msg.Header.Get("Subject"))
+	if strings.HasPrefix(subj, "Reminder:") {
+		return subj
+	}
+	return ""
+}
+
 // sentReminders lists the subjects of reminder mails the server got.
 func (e *reminderEnv) sentReminders() []string {
 	var out []string
 	for _, m := range e.srv.Messages() {
-		msg, err := netmail.ReadMessage(bytes.NewReader(m.Raw))
-		if err != nil {
-			continue
-		}
-		subj, _ := new(mime.WordDecoder).DecodeHeader(msg.Header.Get("Subject"))
-		if strings.HasPrefix(subj, "Reminder:") {
+		if subj := reminderSubject(m.Raw); subj != "" {
 			out = append(out, subj)
 		}
 	}
@@ -485,12 +492,7 @@ func TestLockedReminderOmitsLinksAndShowsContact(t *testing.T) {
 	reminderBodies := func() []string {
 		var out []string
 		for _, m := range e.srv.Messages() {
-			msg, err := netmail.ReadMessage(bytes.NewReader(m.Raw))
-			if err != nil {
-				continue
-			}
-			subj, _ := new(mime.WordDecoder).DecodeHeader(msg.Header.Get("Subject"))
-			if strings.HasPrefix(subj, "Reminder:") {
+			if reminderSubject(m.Raw) != "" {
 				// Unwrap quoted-printable soft line breaks so token checks work.
 				body := strings.ReplaceAll(string(m.Raw), "=\r\n", "")
 				out = append(out, body)

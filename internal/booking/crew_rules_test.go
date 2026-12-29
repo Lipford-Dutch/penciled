@@ -35,7 +35,7 @@ func setupCustomShop(t *testing.T, configTOML, slug, typeTOML string) (*booking.
 	return &booking.Service{DataDir: dir, Store: st}, st, dir
 }
 
-// Bug 1: ReassignCrew must enforce crew hours, date overrides, window capacity, and travel.
+// ReassignCrew must enforce crew hours, date overrides, window capacity, and travel.
 func TestReassignCrewEnforcesAllRules(t *testing.T) {
 	t.Run("refuses closed date override on target crew", func(t *testing.T) {
 		cfg := `
@@ -255,7 +255,7 @@ mon = ["09:00-15:00"]
 	})
 }
 
-// Bug 2: Arrival windows must fit inside crew hours.
+// Arrival windows must fit inside crew hours.
 func TestArrivalWindowsRespectCrewHours(t *testing.T) {
 	cfg := `
 [business]
@@ -310,7 +310,7 @@ mon = ["08:00-17:00"]
 	}
 }
 
-// Bug 3: Crew hours intersect service hours, and date overrides intersect too.
+// Crew hours intersect service hours, and date overrides intersect too.
 func TestCrewHoursAndOverridesIntersectService(t *testing.T) {
 	cfg := `
 [business]
@@ -388,7 +388,7 @@ wed = ["09:00-12:00"]
 	}
 }
 
-// Bug 4: daily_cap counts across every crew, not per crew.
+// daily_cap counts across every crew, not per crew.
 func TestDailyCapCountsAcrossAllCrews(t *testing.T) {
 	svc, _, _ := setupMultiCrew(t, "", "daily_cap = 1\n")
 	ctx := t.Context()
@@ -416,7 +416,7 @@ func TestDailyCapCountsAcrossAllCrews(t *testing.T) {
 	}
 }
 
-// Bug 5: ReassignCrew queues a calendar update and a booking.reassigned webhook.
+// ReassignCrew queues a calendar update and a booking.reassigned webhook.
 func TestReassignCrewQueuesCalendarUpdateAndWebhook(t *testing.T) {
 	extraCfg := `
 [calendar.google]

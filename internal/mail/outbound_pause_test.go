@@ -2,78 +2,30 @@ package mail_test
 
 import (
 	"context"
-	"fmt"
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/Lipford-Dutch/penciled/internal/booking"
 	"github.com/Lipford-Dutch/penciled/internal/mail"
-	"github.com/Lipford-Dutch/penciled/internal/store"
 	"github.com/Lipford-Dutch/penciled/internal/testutil/fakesmtp"
 )
 
 func TestNotifierRespectsOutboundPause(t *testing.T) {
-	srv, err := fakesmtp.Start(fakesmtp.Options{Username: "shop", Password: "secret"})
+	srv, err := fakesmtp.Start(fakesmtp.Options{Username: "shop", Password: "secret-pass"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer srv.Close()
 
-	dir := t.TempDir()
-	if err := os.CopyFS(dir, os.DirFS(filepath.Join("..", "..", "testdata", "data"))); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(filepath.Join(dir, "secrets"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "secrets", "smtp_password"), []byte("secret\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	cfg := fmt.Sprintf(`[business]
-name = "Fixture Plumbing"
-time_zone = "America/New_York"
-
-[server]
-base_url = "https://book.example.com"
-
-[mail]
-host = "127.0.0.1"
-port = %d
-security = "none"
-username = "shop"
-password_file = "secrets/smtp_password"
-from = "Fixture Plumbing <bookings@example.com>"
-owner_to = "owner@example.com"
-`, srv.Port())
-	if err := os.WriteFile(filepath.Join(dir, "config.toml"), []byte(cfg), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
+	_, st, svc := setupMailFixture(t, srv.Port(), "Fixture Plumbing")
 	ctx := context.Background()
-	st, err := store.Open(ctx, dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer st.Close()
-
 	now := time.Date(2027, 3, 1, 12, 0, 0, 0, time.UTC)
 	if _, err := st.PauseOutbound(ctx, "restored backup", now); err != nil {
 		t.Fatal(err)
 	}
 
-	mn := &mail.Notifier{
-		DataDir: dir,
-		Store:   st,
-		Clock:   func() time.Time { return now },
-	}
-	svc := &booking.Service{
-		DataDir:   dir,
-		Store:     st,
-		Notifiers: []booking.Notifier{mn},
-		Logf:      func(string, ...any) {},
-	}
+	mn := svc.Notifiers[0].(*mail.Notifier)
+	mn.Clock = func() time.Time { return now }
 
 	// Book in sync mode while paused: outbox job must be enqueued and preserved,
 	// with ZERO SMTP messages sent.

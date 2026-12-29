@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 )
@@ -84,22 +85,10 @@ func TestSearchMatchesEachField(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%q: %v", c.q, err)
 		}
-		if g := ids(got); len(g) != len(c.want) || (len(g) > 0 && !equalIDs(g, c.want)) {
+		if g := ids(got); !slices.Equal(g, c.want) {
 			t.Errorf("Search(%q) = %v, want %v", c.q, g, c.want)
 		}
 	}
-}
-
-func equalIDs(a, b []int64) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
 }
 
 func TestByCustomer(t *testing.T) {
@@ -107,11 +96,11 @@ func TestByCustomer(t *testing.T) {
 	s := openTemp(t, t.TempDir())
 	bs := seedSearch(t, s)
 	got, err := s.ByCustomer(ctx, "Ann@Example.com", "")
-	if err != nil || !equalIDs(ids(got), []int64{bs[1].ID, bs[0].ID}) {
+	if err != nil || !slices.Equal(ids(got), []int64{bs[1].ID, bs[0].ID}) {
 		t.Fatalf("by email = %v, %v", ids(got), err)
 	}
 	got, err = s.ByCustomer(ctx, "", "555.123.4567")
-	if err != nil || !equalIDs(ids(got), []int64{bs[0].ID}) {
+	if err != nil || !slices.Equal(ids(got), []int64{bs[0].ID}) {
 		t.Fatalf("by phone = %v, %v", ids(got), err)
 	}
 	if got, _ := s.ByCustomer(ctx, "", ""); len(got) != 0 {

@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -42,19 +43,12 @@ func newDAVEnv(t *testing.T, busy, write bool, extra string) *davEnv {
 	srv := httptest.NewServer(fake.Handler())
 	t.Cleanup(srv.Close)
 	toml := "[[calendar.caldav]]\nname = \"icloud\"\nurl = \"" + srv.URL + path + "\"\nusername = \"" + davUser + "\"\n" +
-		"password_file = \"secrets/caldav_password\"\nbusy = " + boolStr(busy) + "\nwrite = " + boolStr(write) + "\n"
+		"password_file = \"secrets/caldav_password\"\nbusy = " + strconv.FormatBool(busy) + "\nwrite = " + strconv.FormatBool(write) + "\n"
 	e := newEnv(t, toml+extra)
 	if err := os.WriteFile(filepath.Join(e.dir, "secrets", "caldav_password"), []byte(davPass+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	return &davEnv{env: e, fake: fake, srv: srv, url: srv.URL + path, clock: now}
-}
-
-func boolStr(b bool) string {
-	if b {
-		return "true"
-	}
-	return "false"
 }
 
 func (d *davEnv) now() time.Time {

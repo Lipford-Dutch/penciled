@@ -38,7 +38,7 @@ func TestIsLocalOrigin(t *testing.T) {
 	}
 }
 
-// Bug 2 of #61: the first serve ran on the default address, then the owner set
+// The first serve ran on the default address, then the owner set
 // a real public address in Settings. That is first setup, not a restore.
 func TestReconcileDefaultToRealOriginDoesNotPause(t *testing.T) {
 	st := openInstanceStore(t)
@@ -72,7 +72,7 @@ func TestReconcileDefaultToRealOriginDoesNotPause(t *testing.T) {
 	}
 }
 
-// Bug 3 of #61: the desktop app's loopback port changes between launches.
+// The desktop app's loopback port changes between launches.
 func TestReconcileLoopbackPortChangesDoNotPause(t *testing.T) {
 	st := openInstanceStore(t)
 	ctx := context.Background()
@@ -116,7 +116,7 @@ func TestHeldOutboundEmpty(t *testing.T) {
 	}
 }
 
-// Review round 1 on #72: a production data folder copied onto a laptop and
+// A production data folder copied onto a laptop and
 // served on loopback is a restore, and must not send.
 func TestReconcileRealToLoopbackPauses(t *testing.T) {
 	for _, local := range []string{"http://127.0.0.1:3003", "http://localhost:3003", "http://127.0.0.1:51234"} {

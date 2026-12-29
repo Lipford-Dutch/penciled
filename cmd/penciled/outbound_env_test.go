@@ -31,7 +31,7 @@ func outboundStatus(t *testing.T, dir string) jsonOutboundStatus {
 	return snap
 }
 
-// Bug 1 of #61: commands run from a shell without the server's environment
+// Commands run from a shell without the server's environment
 // read instance_state and never pause a live server.
 func TestCLICommandsWithDifferentEnvDoNotPause(t *testing.T) {
 	srv, err := fakesmtp.Start(fakesmtp.Options{Username: "shop", Password: "test-pass"})
