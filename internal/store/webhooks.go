@@ -182,6 +182,7 @@ type WebhookJob struct {
 	ID                         int64
 	EventID, URL, Secret, Body string
 	Attempts                   int
+	leaseID                    string
 }
 
 // ClaimWebhook leases one row for longer than the HTTP timeout. A crashed
@@ -200,7 +201,8 @@ func (s *Store) ClaimWebhook(ctx context.Context, now time.Time) (WebhookJob, er
 		if err != nil {
 			return err
 		}
-		_, err = tx.q.ExecContext(ctx, "UPDATE webhook_deliveries SET next_attempt_at=? WHERE id=?", now.Unix()+60, j.ID)
+		j.leaseID = rand.Text()
+		_, err = tx.q.ExecContext(ctx, "UPDATE webhook_deliveries SET lease_id=?,next_attempt_at=? WHERE id=?", j.leaseID, now.Unix()+60, j.ID)
 		return err
 	})
 	if errors.Is(err, sql.ErrNoRows) {
@@ -219,6 +221,7 @@ func (s *Store) FinishWebhook(ctx context.Context, j WebhookJob, code int, reaso
 		status = "failed"
 	}
 	next := now.Add(time.Minute << j.Attempts)
-	return s.exec(ctx, `UPDATE webhook_deliveries SET status=?,attempts=attempts+1,next_attempt_at=?,last_status_code=?,last_error=?,delivered_at=?
- WHERE id=? AND event_id=? AND attempts=?`, status, next.Unix(), code, reason, delivered, j.ID, j.EventID, j.Attempts)
+	// A worker that reclaimed an expired lease may have the same attempt count.
+	return s.exec(ctx, `UPDATE webhook_deliveries SET lease_id='',status=?,attempts=attempts+1,next_attempt_at=?,last_status_code=?,last_error=?,delivered_at=?
+ WHERE id=? AND event_id=? AND status='pending' AND lease_id<>'' AND lease_id=?`, status, next.Unix(), code, reason, delivered, j.ID, j.EventID, j.leaseID)
 }

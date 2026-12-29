@@ -139,6 +139,132 @@ func TestFanoutPauseAndRetry(t *testing.T) {
 	}
 }
 
+func TestRetryDuringSend(t *testing.T) {
+	t.Setenv("PENCILED_ALLOW_LOCAL_WEBHOOKS", "1")
+	for _, mode := range []string{"retry", "retry all", "double retry"} {
+		t.Run(mode, func(t *testing.T) {
+			ctx := t.Context()
+			s, err := store.Open(ctx, t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer s.Close()
+			var hits atomic.Int32
+			// Keep the response open until a second worker has checked for work.
+			sink := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if hits.Add(1) != 1 {
+					return
+				}
+				if mode == "retry all" {
+					if n, err := s.RetryAllFailedDeliveries(ctx, time.Now()); err != nil || n != 0 {
+						t.Errorf("retry all changed %d rows: %v", n, err)
+					}
+				} else if changed, err := s.RetryDeliveryItem(ctx, store.DeliveryKindWebhook, 1, "", time.Now()); err != nil || changed {
+					t.Errorf("retry changed active delivery: %t, %v", changed, err)
+				}
+				if sent, err := deliver(ctx, s, client()); err != nil || sent {
+					t.Errorf("second worker sent=%t: %v", sent, err)
+				}
+			}))
+			defer sink.Close()
+			now := time.Now()
+			if _, err := s.CreateWebhook(ctx, "local", sink.URL, nil, now); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.QueueWebhookTest(ctx, 1, now); err != nil {
+				t.Fatal(err)
+			}
+			// Make an automatic retry due, or bring it forward with the first press.
+			failedAt := now.Add(-time.Minute)
+			wantAttempts := 2
+			if mode == "double retry" {
+				failedAt = now
+				wantAttempts = 1
+			}
+			job, err := s.ClaimWebhook(ctx, failedAt)
+			if err != nil || job.ID == 0 {
+				t.Fatal("initial claim", err)
+			}
+			if err := s.FinishWebhook(ctx, job, 503, "", failedAt); err != nil {
+				t.Fatal(err)
+			}
+			if mode == "double retry" {
+				if changed, err := s.RetryDeliveryItem(ctx, store.DeliveryKindWebhook, job.ID, "", now); err != nil || !changed {
+					t.Fatal("first retry", err)
+				}
+			}
+			if sent, err := deliver(ctx, s, client()); err != nil || !sent {
+				t.Fatal("expected delivery", err)
+			}
+			h, err := s.RecentDeliveries(ctx, 1)
+			if err != nil || len(h) != 1 || h[0].Status != "delivered" || h[0].Attempts != wantAttempts || hits.Load() != 1 {
+				t.Fatalf("got %d requests, history %+v, %v", hits.Load(), h, err)
+			}
+		})
+	}
+}
+
+func TestRestartBeforeRecordingWebhookResult(t *testing.T) {
+	t.Setenv("PENCILED_ALLOW_LOCAL_WEBHOOKS", "1")
+	ctx := t.Context()
+	dir := t.TempDir()
+	now := time.Now()
+	ids := make(chan string, 2)
+	sink := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ids <- r.Header.Get("webhook-id")
+	}))
+	defer sink.Close()
+	s, err := store.Open(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateWebhook(ctx, "local", sink.URL, nil, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.QueueWebhookTest(ctx, 1, now); err != nil {
+		t.Fatal(err)
+	}
+	first, err := s.ClaimWebhook(ctx, now)
+	if err != nil || first.ID == 0 {
+		t.Fatal("initial claim", err)
+	}
+	if code, reason := send(ctx, client(), first, now); code != 200 {
+		t.Fatal(code, reason)
+	}
+	// The receiver got the request, but the process died before FinishWebhook.
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, err = store.Open(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if j, err := s.ClaimWebhook(ctx, now.Add(59*time.Second)); err != nil || j.ID != 0 {
+		t.Fatal("reclaimed before expiry", err)
+	}
+	later := now.Add(time.Minute)
+	next, err := s.ClaimWebhook(ctx, later)
+	if err != nil || next.ID != first.ID {
+		t.Fatal("lease did not expire", err)
+	}
+	// A delayed result from the old worker cannot supersede its replacement.
+	if err := s.FinishWebhook(ctx, first, 503, "", later); err != nil {
+		t.Fatal(err)
+	}
+	code, reason := send(ctx, client(), next, later)
+	if code != 200 || <-ids != first.EventID || <-ids != first.EventID || first.EventID == "" {
+		t.Fatal("redelivery must carry the original webhook-id", code, reason)
+	}
+	if err := s.FinishWebhook(ctx, next, code, reason, later); err != nil {
+		t.Fatal(err)
+	}
+	h, err := s.RecentDeliveries(ctx, 1)
+	if err != nil || len(h) != 1 || h[0].Status != "delivered" || h[0].Attempts != 1 {
+		t.Fatal(h, err)
+	}
+}
+
 func TestWorkerRestartAndDisabledEndpoint(t *testing.T) {
 	t.Setenv("PENCILED_ALLOW_LOCAL_WEBHOOKS", "1")
 	ctx := t.Context()

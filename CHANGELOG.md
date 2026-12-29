@@ -6,6 +6,8 @@ Notable changes to penciled. Releases are tagged `vX.Y.Z` on GitHub.
 
 ### Fixed
 
+- **Retry and Retry all leave webhooks already being sent alone (#106).**
+  A retry can no longer send a second request while the first is in progress.
 - The admin explains save and sign-in failures, who can read a private note
   and what happened to each email and calendar update. Booking pages distinguish
   queued email from sent email and explain when to save the booking link.

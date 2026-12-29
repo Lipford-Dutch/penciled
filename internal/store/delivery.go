@@ -309,6 +309,11 @@ func (s *Store) FailedDeliveryCount(ctx context.Context) (int, error) {
 	return n, err
 }
 
+// Leave active leases alone. Expired leases are already due for ClaimWebhook.
+const retryWebhook = `UPDATE webhook_deliveries
+	SET status = 'pending', attempts = 0, next_attempt_at = ?, last_error = '', last_status_code = 0
+	WHERE lease_id = '' AND (status = 'failed' OR (status = 'pending' AND attempts > 0))`
+
 // RetryDeliveryItem resets one failed or retrying outbound item so the
 // background worker tries it again immediately.
 func (s *Store) RetryDeliveryItem(ctx context.Context, kind string, id int64, provider string, now time.Time) (bool, error) {
@@ -334,10 +339,7 @@ func (s *Store) RetryDeliveryItem(ctx context.Context, kind string, id int64, pr
 				WHERE booking_id = ? AND provider = ? AND state = ?`,
 				id, provider, EventPending)
 		case DeliveryKindWebhook:
-			res, err = tx.q.ExecContext(ctx, `UPDATE webhook_deliveries
-				SET status = 'pending', attempts = 0, next_attempt_at = ?, last_error = '', last_status_code = 0
-				WHERE id = ? AND status IN ('failed', 'pending')`,
-				now.Unix(), id)
+			res, err = tx.q.ExecContext(ctx, retryWebhook+" AND id = ?", now.Unix(), id)
 		default:
 			return nil
 		}
@@ -370,9 +372,7 @@ func (s *Store) RetryAllFailedDeliveries(ctx context.Context, now time.Time) (in
 			{`UPDATE calendar_events SET attempts = 0, next_attempt_at = '', last_error = ''
 				WHERE state = ? AND (attempts > 0 OR last_error <> '')`,
 				[]any{EventPending}},
-			{`UPDATE webhook_deliveries SET status = 'pending', attempts = 0, next_attempt_at = ?, last_error = '', last_status_code = 0
-				WHERE webhook_id IN (SELECT id FROM webhooks WHERE enabled = 1)
-				  AND (status = 'failed' OR (status = 'pending' AND attempts > 0))`,
+			{retryWebhook + " AND webhook_id IN (SELECT id FROM webhooks WHERE enabled = 1)",
 				[]any{now.Unix()}},
 		}
 		for _, st := range stmts {
