@@ -2,6 +2,7 @@ package booking
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"unicode"
@@ -75,7 +76,7 @@ func CheckAnswers(qs []config.Question, in map[string]string) ([]Answer, []Answe
 			out = append(out, Answer{QuestionID: q.ID, Label: q.Label, Kind: q.Kind, Value: v})
 			continue
 		case config.QuestionChoice:
-			if raw != "" && !contains(q.Options, raw) {
+			if raw != "" && !slices.Contains(q.Options, raw) {
 				fail(AnswerNotOption, "must be one of the options")
 				continue
 			}
@@ -123,13 +124,4 @@ func yesNo(s string) (string, bool) {
 		return AnswerYes, true
 	}
 	return "", false
-}
-
-func contains(xs []string, s string) bool {
-	for _, x := range xs {
-		if x == s {
-			return true
-		}
-	}
-	return false
 }

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 	"time"
 
@@ -190,54 +189,17 @@ func Load(dir string) (*Config, []*EventType, error) {
 	var allErrs Errors
 	allErrs = append(allErrs, cfgErrs...)
 
-	var defaultTZ string
-	var defaultLoc *time.Location
-	var crews []Crew
-	if cfg != nil {
-		defaultTZ = cfg.Business.TimeZone
-		defaultLoc = cfg.Business.Location
-		crews = cfg.Crews
-	}
-
-	typesDir := filepath.Join(dir, "types")
-	entries, err := os.ReadDir(typesDir)
+	types, err := loadTypes(dir, cfg, func(errs Errors) {
+		allErrs = append(allErrs, errs...)
+	})
 	if err != nil {
-		if !errors.Is(err, os.ErrNotExist) {
-			allErrs = append(allErrs, FieldError{File: "types", Key: "dir", Msg: err.Error()})
-		}
-		if len(allErrs) > 0 {
-			return nil, nil, allErrs
-		}
-		return cfg, []*EventType{}, nil
+		allErrs = append(allErrs, FieldError{File: "types", Key: "dir", Msg: err.Error()})
 	}
-
-	var names []string
-	for _, entry := range entries {
-		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".toml") {
-			continue
-		}
-		names = append(names, entry.Name())
-	}
-	sort.Strings(names)
-
-	types := make([]*EventType, 0, len(names))
-	for _, name := range names {
-		slug := strings.TrimSuffix(name, ".toml")
-		rel := "types/" + name
-		et, errs := loadEventTypeFile(filepath.Join(typesDir, name), rel, slug, defaultTZ, defaultLoc)
-		if len(errs) > 0 {
-			allErrs = append(allErrs, errs...)
-			continue
-		}
-		if crewErrs := validateEventTypeCrews(rel, et, crews); len(crewErrs) > 0 {
-			allErrs = append(allErrs, crewErrs...)
-			continue
-		}
-		types = append(types, et)
-	}
-
 	if len(allErrs) > 0 {
 		return nil, nil, allErrs
+	}
+	if types == nil {
+		types = []*EventType{}
 	}
 	return cfg, types, nil
 }
@@ -308,38 +270,47 @@ func LoadConfig(dir string) (*Config, error) {
 // whichever event types are valid alongside any per-file errors. One invalid
 // event-type file does not prevent the valid ones from loading.
 func LoadValidTypes(dir string, cfg *Config) ([]*EventType, []error) {
-	typesDir := filepath.Join(dir, "types")
-	entries, err := os.ReadDir(typesDir)
+	var errs []error
+	types, err := loadTypes(dir, cfg, func(fileErrs Errors) {
+		errs = append(errs, fileErrs)
+	})
 	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return nil, nil
-		}
 		return nil, []error{err}
 	}
-	var names []string
+	return types, errs
+}
+
+// loadTypes reports validation errors per file. Load also checks type files
+// when config.toml failed, in which case there may be no business defaults.
+func loadTypes(dir string, cfg *Config, report func(Errors)) ([]*EventType, error) {
+	typesDir := filepath.Join(dir, "types")
+	entries, err := os.ReadDir(typesDir) // sorted by filename
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if cfg == nil {
+		cfg = &Config{}
+	}
+	var types []*EventType
 	for _, entry := range entries {
-		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".toml") {
+		name := entry.Name()
+		if entry.IsDir() || !strings.HasSuffix(name, ".toml") {
 			continue
 		}
-		names = append(names, entry.Name())
-	}
-	sort.Strings(names)
-
-	var types []*EventType
-	var errs []error
-	for _, name := range names {
 		slug := strings.TrimSuffix(name, ".toml")
 		rel := "types/" + name
-		et, fErrs := loadEventTypeFile(filepath.Join(typesDir, name), rel, slug, cfg.Business.TimeZone, cfg.Business.Location)
-		if len(fErrs) > 0 {
-			errs = append(errs, Errors(fErrs))
-			continue
+		et, errs := loadEventTypeFile(filepath.Join(typesDir, name), rel, slug, cfg.Business.TimeZone, cfg.Business.Location)
+		if len(errs) == 0 {
+			errs = validateEventTypeCrews(rel, et, cfg.Crews)
 		}
-		if crewErrs := validateEventTypeCrews(rel, et, cfg.Crews); len(crewErrs) > 0 {
-			errs = append(errs, Errors(crewErrs))
+		if len(errs) > 0 {
+			report(errs)
 			continue
 		}
 		types = append(types, et)
 	}
-	return types, errs
+	return types, nil
 }

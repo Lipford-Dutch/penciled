@@ -18,7 +18,7 @@ func (h *Handler) clientKey(r *http.Request) string {
 	if cfg, err := config.LoadConfig(h.svc.DataDir); err == nil {
 		trusted = cfg.Server.TrustedProxies
 	}
-	return clientKeyFor(r, trusted)
+	return config.ClientIP(r.RemoteAddr, r.Header.Values("X-Forwarded-For"), trusted)
 }
 
 type signInData struct {

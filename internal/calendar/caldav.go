@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -16,7 +15,6 @@ import (
 	"time"
 
 	"github.com/Lipford-Dutch/penciled/internal/config"
-	"github.com/Lipford-Dutch/penciled/internal/netguard"
 	"github.com/Lipford-Dutch/penciled/internal/slots"
 )
 
@@ -43,22 +41,7 @@ var ErrNotCalendar = errors.New("that address is not a calendar; use the address
 // other non-public ranges are always refused, and environment proxies are
 // ignored).
 func NewCalDAVHTTPClient(timeout time.Duration, allowLocal bool) *http.Client {
-	dialer := &net.Dialer{
-		Timeout:   10 * time.Second,
-		KeepAlive: 30 * time.Second,
-		Control:   netguard.Control(allowLocal, ErrBlockedAddress),
-	}
-	return &http.Client{
-		Timeout: timeout,
-		Transport: &http.Transport{
-			DialContext:           dialer.DialContext,
-			ForceAttemptHTTP2:     true,
-			MaxIdleConns:          10,
-			IdleConnTimeout:       30 * time.Second,
-			TLSHandshakeTimeout:   10 * time.Second,
-			ExpectContinueTimeout: time.Second,
-		},
-	}
+	return &http.Client{Timeout: timeout, Transport: calendarTransport(allowLocal)}
 }
 
 func defaultCalDAVHTTPClient() *http.Client {

@@ -269,7 +269,7 @@ func cmdReschedule(gf globalFlags, args []string, stdout, stderr io.Writer) int 
 		return exitUsage
 	}
 	return withService(gf, "reschedule", stderr, func(ctx context.Context, svc *booking.Service, now time.Time) int {
-		b, err := svc.Reschedule(ctx, booking.ByID(id), start, now)
+		b, err := svc.RescheduleMeeting(ctx, booking.ByID(id), start, now, 0, nil)
 		if err != nil {
 			return fail(stderr, "reschedule", err)
 		}

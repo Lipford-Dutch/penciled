@@ -227,7 +227,7 @@ func (s *Service) Cancel(ctx context.Context, ref Ref, now time.Time) (Booking, 
 // CancelWithReason cancels a booking and stores an optional plain-text reason.
 // The reason is trimmed and capped at MaxCancelReason characters.
 func (s *Service) CancelWithReason(ctx context.Context, ref Ref, reason string, now time.Time) (Booking, error) {
-	reason = cleanCancelReason(reason)
+	reason = cleanNote(reason)
 	if utf8.RuneCountInString(reason) > MaxCancelReason {
 		return Booking{}, &ValidationError{Field: "reason", Msg: fmt.Sprintf("must be at most %d characters", MaxCancelReason)}
 	}
@@ -271,38 +271,9 @@ func (s *Service) CancelWithReason(ctx context.Context, ref Ref, reason string, 
 	return b, nil
 }
 
-func cleanCancelReason(s string) string {
-	s = strings.ReplaceAll(s, "\r\n", "\n")
-	s = strings.ReplaceAll(s, "\r", "\n")
-	s = strings.Map(func(r rune) rune {
-		if r == '\n' || r == '\t' {
-			return r
-		}
-		if unicode.IsControl(r) {
-			return -1
-		}
-		return r
-	}, s)
-	return strings.TrimSpace(s)
-}
-
-// Reschedule moves a confirmed booking (by id or reschedule token) to
-// newStart, which must be offered at now with the booking's own place freed.
-// The id, both tokens and the address stay the same; travel is checked again
-// from the address's zone.
-func (s *Service) Reschedule(ctx context.Context, ref Ref, newStart, now time.Time) (Booking, error) {
-	return s.RescheduleWithLimit(ctx, ref, newStart, now, 0)
-}
-
-// RescheduleWithLimit is Reschedule with an optional per-booking reschedule
-// cap (when maxReschedules > 0). Visitors cannot reschedule a booking after
-// it has ended.
-func (s *Service) RescheduleWithLimit(ctx context.Context, ref Ref, newStart, now time.Time, maxReschedules int) (Booking, error) {
-	return s.RescheduleMeeting(ctx, ref, newStart, now, maxReschedules, nil)
-}
-
-// RescheduleMeeting is RescheduleWithLimit that also changes the meeting
-// method when choice is not nil.
+// RescheduleMeeting moves a booking to an offered time, freeing the old
+// slot and rechecking travel. A positive maxReschedules caps moves. A nil
+// choice keeps the meeting method. The ID, tokens and address are unchanged.
 func (s *Service) RescheduleMeeting(ctx context.Context, ref Ref, newStart, now time.Time, maxReschedules int, choice *MeetingChoice) (Booking, error) {
 	cur, err := s.Get(ctx, ref)
 	if err != nil {
@@ -462,7 +433,7 @@ func validate(req Request) (Booking, error) {
 	return b, nil
 }
 
-// cleanNote makes a visitor's note safe to store and send on: line endings
+// cleanNote prepares notes and cancellation reasons for delivery. Line endings
 // become "\n" (a browser submits a textarea with "\r\n", and a carriage
 // return cannot go into a calendar invite), other control characters are
 // dropped, and the ends are trimmed.

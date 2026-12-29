@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/url"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/Lipford-Dutch/penciled/internal/config"
@@ -98,15 +99,10 @@ func buildPicker(et *config.EventType, open []slots.Slot, p pickerParams) picker
 
 	// Pick which month and day to display.
 	selectedDay := ""
+	viewMonth := firstMonth
 	if t, err := time.ParseInLocation("2006-01-02", p.DayParam, p.Loc); err == nil {
 		selectedDay = t.Format("2006-01-02")
-	}
-
-	viewMonth := firstMonth
-	if selectedDay != "" {
-		if t, err := time.ParseInLocation("2006-01-02", selectedDay, p.Loc); err == nil {
-			viewMonth = time.Date(t.Year(), t.Month(), 1, 0, 0, 0, 0, p.Loc)
-		}
+		viewMonth = time.Date(t.Year(), t.Month(), 1, 0, 0, 0, 0, p.Loc)
 	} else if t, err := time.ParseInLocation("2006-01", p.MonthParam, p.Loc); err == nil {
 		viewMonth = time.Date(t.Year(), t.Month(), 1, 0, 0, 0, 0, p.Loc)
 	} else if len(openDays) > 0 {
@@ -137,7 +133,7 @@ func buildPicker(et *config.EventType, open []slots.Slot, p pickerParams) picker
 	// Default selectedDay to the first open day in viewMonth if none requested.
 	monthPrefix := viewMonth.Format("2006-01-")
 	for _, d := range openDays {
-		if len(d) >= len(monthPrefix) && d[:len(monthPrefix)] == monthPrefix {
+		if strings.HasPrefix(d, monthPrefix) {
 			pv.MonthHasOpen = true
 			if selectedDay == "" {
 				selectedDay = d
@@ -224,7 +220,7 @@ func buildPicker(et *config.EventType, open []slots.Slot, p pickerParams) picker
 					opt.CapacityNote = fmt.Sprintf("%d spots left", sl.CapacityLeft)
 				}
 			} else {
-				opt.Label = formatClock(st, p.TimeFormat)
+				opt.Label = config.FormatClock(st, p.TimeFormat)
 			}
 			if opt.Checked {
 				pv.SelectedSlotText = opt.Label

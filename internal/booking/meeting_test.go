@@ -122,7 +122,7 @@ func TestRescheduleAndChangeMeeting(t *testing.T) {
 		t.Fatalf("moved = %+v", moved)
 	}
 	// A plain reschedule keeps the method.
-	again, err := s.Reschedule(ctx, ByID(b.ID), call930, now)
+	again, err := s.RescheduleMeeting(ctx, ByID(b.ID), call930, now, 0, nil)
 	if err != nil || again.Meeting.Method != config.MethodWeCall {
 		t.Fatalf("again = %+v, %v", again.Meeting, err)
 	}

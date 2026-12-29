@@ -78,7 +78,7 @@ func TestGoogleMeetCreateStoreRescheduleAndCancel(t *testing.T) {
 	}
 
 	// Reschedule keeps the same Meet link and sends conferenceDataVersion=1 on PATCH.
-	moved, err := svc.Reschedule(ctx, booking.ByID(b.ID), call10, now)
+	moved, err := svc.RescheduleMeeting(ctx, booking.ByID(b.ID), call10, now, 0, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -227,7 +227,7 @@ fri = ["09:00-17:00"]
 	}
 
 	// Reschedule the Meet booking: link must remain unchanged.
-	if _, err := svc.Reschedule(ctx, booking.ByID(b.ID), call10, now.Add(3*time.Minute)); err != nil {
+	if _, err := svc.RescheduleMeeting(ctx, booking.ByID(b.ID), call10, now.Add(3*time.Minute), 0, nil); err != nil {
 		t.Fatal(err)
 	}
 	evAfter := e.google.Events("primary")[id]

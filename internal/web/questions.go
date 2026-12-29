@@ -49,13 +49,10 @@ func readAnswers(r *http.Request, qs []config.Question) map[string]string {
 
 // checkAnswers adds a visitor-facing message per bad answer to errs, under
 // the field name booking uses ("answers.<id>").
-func checkAnswers(qs []config.Question, answers map[string]string, errs map[string]string) map[string]string {
+func checkAnswers(qs []config.Question, answers map[string]string, errs map[string]string) {
 	_, bad := booking.CheckAnswers(qs, answers)
 	if len(bad) == 0 {
-		return errs
-	}
-	if errs == nil {
-		errs = map[string]string{}
+		return
 	}
 	kinds := map[string]string{}
 	for _, q := range qs {
@@ -64,7 +61,6 @@ func checkAnswers(qs []config.Question, answers map[string]string, errs map[stri
 	for _, e := range bad {
 		errs[e.Field()] = answerMessage(e, kinds[e.QuestionID])
 	}
-	return errs
 }
 
 func answerMessage(e booking.AnswerError, kind string) string {

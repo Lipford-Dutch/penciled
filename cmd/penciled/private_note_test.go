@@ -80,7 +80,7 @@ func TestPrivateNoteNeverLeaks(t *testing.T) {
 	if _, err := svc.UpdateDetails(ctx, b.ID, booking.Details{Name: "Ann Lee-Park", Email: "ann@example.com", EmailCustomer: true}, now); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.Reschedule(ctx, booking.ByID(b.ID), time.Date(2027, 3, 12, 16, 0, 0, 0, time.UTC), now); err != nil {
+	if _, err := svc.RescheduleMeeting(ctx, booking.ByID(b.ID), time.Date(2027, 3, 12, 16, 0, 0, 0, time.UTC), now, 0, nil); err != nil {
 		t.Fatal(err)
 	}
 

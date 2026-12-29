@@ -151,6 +151,24 @@ func parseProxyEntry(s string) (netip.Prefix, error) {
 	return netip.PrefixFrom(addr.Unmap(), addr.Unmap().BitLen()), nil
 }
 
+// ClientIP is the address used for rate limits. Only a trusted peer may
+// supply the last entry in X-Forwarded-For. An invalid entry uses the peer.
+func ClientIP(remoteAddr string, forwardedFor, trustedProxies []string) string {
+	peer := remoteAddr
+	if host, _, err := net.SplitHostPort(peer); err == nil {
+		peer = host
+	}
+	if !IsTrustedProxy(peer, trustedProxies) {
+		return peer
+	}
+	hops := strings.Split(strings.Join(forwardedFor, ","), ",")
+	last := strings.TrimSpace(hops[len(hops)-1])
+	if fwd := net.ParseIP(last); fwd != nil {
+		return fwd.String()
+	}
+	return peer
+}
+
 // IsTrustedProxy reports whether peerIP is allowed to supply X-Forwarded-For.
 // Loopback peers are always trusted (local reverse proxy like Caddy or
 // cloudflared on the same host). Other peers are trusted only if they match

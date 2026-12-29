@@ -139,83 +139,49 @@ func cmdOutbound(gf globalFlags, args []string, stdout, stderr io.Writer) int {
 	dir := config.DataDir(gf.dataDir)
 	ctx := context.Background()
 
+	fail := func(err error) int {
+		fmt.Fprintf(stderr, "penciled: outbound %s: %v\n", sub, err)
+		return exitError
+	}
+	var baseURL string
 	switch sub {
-	case "status":
-		st, err := store.Open(ctx, dir)
-		if err != nil {
-			fmt.Fprintf(stderr, "penciled: outbound status: %v\n", err)
-			return exitError
-		}
-		defer st.Close()
-		inst, err := st.InstanceState(ctx)
-		if err != nil {
-			fmt.Fprintf(stderr, "penciled: outbound status: %v\n", err)
-			return exitError
-		}
-		snap, err := outboundSnapshot(ctx, dir, st, inst)
-		if err != nil {
-			fmt.Fprintf(stderr, "penciled: outbound status: %v\n", err)
-			return exitError
-		}
-		if gf.asJSON {
-			return writeJSON(stdout, stderr, snap)
-		}
-		printOutboundStatus(stdout, snap)
-		return exitOK
-
-	case "pause":
-		st, err := store.Open(ctx, dir)
-		if err != nil {
-			fmt.Fprintf(stderr, "penciled: outbound pause: %v\n", err)
-			return exitError
-		}
-		defer st.Close()
-		inst, err := st.PauseOutbound(ctx, reason, now)
-		if err != nil {
-			fmt.Fprintf(stderr, "penciled: outbound pause: %v\n", err)
-			return exitError
-		}
-		snap, err := outboundSnapshot(ctx, dir, st, inst)
-		if err != nil {
-			fmt.Fprintf(stderr, "penciled: outbound pause: %v\n", err)
-			return exitError
-		}
-		if gf.asJSON {
-			return writeJSON(stdout, stderr, snap)
-		}
-		printOutboundStatus(stdout, snap)
-		return exitOK
-
+	case "status", "pause":
 	case "resume":
+		// Refuse invalid config before opening or creating the database.
 		cfg, err := config.LoadConfig(dir)
 		if err != nil {
-			fmt.Fprintf(stderr, "penciled: outbound resume: %v\n", err)
-			return exitError
+			return fail(err)
 		}
-		st, err := store.Open(ctx, dir)
-		if err != nil {
-			fmt.Fprintf(stderr, "penciled: outbound resume: %v\n", err)
-			return exitError
-		}
-		defer st.Close()
-		inst, err := st.ResumeOutbound(ctx, cfg.Server.BaseURL, now)
-		if err != nil {
-			fmt.Fprintf(stderr, "penciled: outbound resume: %v\n", err)
-			return exitError
-		}
-		snap, err := outboundSnapshot(ctx, dir, st, inst)
-		if err != nil {
-			fmt.Fprintf(stderr, "penciled: outbound resume: %v\n", err)
-			return exitError
-		}
-		if gf.asJSON {
-			return writeJSON(stdout, stderr, snap)
-		}
-		printOutboundStatus(stdout, snap)
-		return exitOK
-
+		baseURL = cfg.Server.BaseURL
 	default:
 		fmt.Fprintln(stderr, outboundUsage)
 		return exitUsage
 	}
+	st, err := store.Open(ctx, dir)
+	if err != nil {
+		return fail(err)
+	}
+	defer st.Close()
+
+	var inst store.InstanceState
+	switch sub {
+	case "status":
+		inst, err = st.InstanceState(ctx)
+	case "pause":
+		inst, err = st.PauseOutbound(ctx, reason, now)
+	case "resume":
+		inst, err = st.ResumeOutbound(ctx, baseURL, now)
+	}
+	if err != nil {
+		return fail(err)
+	}
+	snap, err := outboundSnapshot(ctx, dir, st, inst)
+	if err != nil {
+		return fail(err)
+	}
+	if gf.asJSON {
+		return writeJSON(stdout, stderr, snap)
+	}
+	printOutboundStatus(stdout, snap)
+	return exitOK
 }

@@ -52,7 +52,7 @@ func TestWriteBackLifecycle(t *testing.T) {
 		t.Errorf("row = %+v", r)
 	}
 
-	if _, err := svc.Reschedule(ctx, booking.ByID(b.ID), call10, now); err != nil {
+	if _, err := svc.RescheduleMeeting(ctx, booking.ByID(b.ID), call10, now, 0, nil); err != nil {
 		t.Fatal(err)
 	}
 	if ev := e.google.Events("primary")[id]; ev.Start.DateTime != "2027-03-12T15:00:00Z" {
