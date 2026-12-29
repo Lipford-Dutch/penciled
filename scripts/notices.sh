@@ -13,25 +13,30 @@ targets="linux/amd64 linux/arm64 darwin/amd64 darwin/arm64"
 
 # modules prints "<path> <version>" for each module in the build, sorted.
 modules() {
+  set -o pipefail
+  local required
+  required="$(go mod edit -json | sed -n 's/^.*"Path": "\(.*\)",$/\1/p' | grep -v '^github.com/Lipford-Dutch/penciled$')" || return 1
   {
+    # shellcheck disable=SC2086 # go list takes one argument per required module.
     go list -m -f '{{if not .Main}}{{.Path}} {{.Version}}{{end}}' \
-      $(go mod edit -json | sed -n 's/^.*"Path": "\(.*\)",$/\1/p' | grep -v '^github.com/Lipford-Dutch/penciled$')
+      $required || return 1
     for t in $targets; do
       GOOS="${t%/*}" GOARCH="${t#*/}" CGO_ENABLED=0 go list -deps \
-        -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}}{{end}}{{end}}' ./cmd/penciled
+        -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}}{{end}}{{end}}' ./cmd/penciled || return 1
     done
   } | grep -v '^$' | sort -u
 }
 
+list="$(modules)"
 if [ "${1:-}" = "--check" ]; then
   missing=0
-  for m in $(modules | tr ' ' '@'); do
-    heading="### ${m%@*} ${m#*@}"
+  while read -r path ver; do
+    heading="### $path $ver"
     if ! grep -qxF "$heading" "$out"; then
       echo "notices: $out has no section '$heading'; run scripts/notices.sh" >&2
       missing=1
     fi
-  done
+  done <<< "$list"
   if [ "$missing" -ne 0 ]; then
     exit 1
   fi
@@ -66,7 +71,6 @@ fence() {
 
 copyright() { grep -m1 -i 'copyright' "$1" | sed 's/^[[:space:]]*//' || true; }
 
-list="$(modules)"
 {
   echo "# Third-party notices"
   echo
