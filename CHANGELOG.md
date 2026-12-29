@@ -11,8 +11,8 @@ Notable changes to penciled. Releases are tagged `vX.Y.Z` on GitHub.
 
 ### Changed
 
-- **The desktop app looks for its server in the installer's bundled
-  resources (#111).** It no longer searches unrelated folders for a fallback.
+- **The desktop app looks for its server only where its installer puts it
+  (#111).** It no longer searches other folders.
 
 ## v0.3.2 (2026-12-29)
 
