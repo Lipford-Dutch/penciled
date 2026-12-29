@@ -1,5 +1,5 @@
 // Package netguard checks outbound socket peer addresses against SSRF
-// targets (loopback, private, link-local, metadata, CGNAT, NAT64, and other
+// targets (loopback, private, link-local, metadata, CGNAT, NAT64, Teredo, and other
 // non-public ranges).
 package netguard
 
@@ -19,7 +19,9 @@ var (
 		netip.MustParsePrefix("240.0.0.0/4"),
 		netip.MustParsePrefix("64:ff9b::/96"),
 		netip.MustParsePrefix("64:ff9b:1::/48"),
+		netip.MustParsePrefix("2001::/32"), // Teredo: carries an IPv4 address, like 6to4
 		netip.MustParsePrefix("2002::/16"),
+		netip.MustParsePrefix("fec0::/10"), // site-local, the old private range
 		netip.MustParsePrefix("::/96"),
 	}
 )

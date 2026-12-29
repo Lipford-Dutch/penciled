@@ -5,7 +5,7 @@ mod profiles;
 
 use profiles::{
     evaluate_navigation, is_bundled_ui_url, plan_switch, NavigationDecision, ProfileStore,
-    RuntimeSnapshot, ServerMode, ServerProfile, SwitchPlan,
+    RemoteProfileRecord, RuntimeSnapshot, ServerMode, ServerProfile, SwitchPlan,
 };
 use serde::Serialize;
 use std::fs::{self, OpenOptions};
@@ -64,6 +64,10 @@ struct AppState {
 #[derive(Debug, Clone, Serialize)]
 struct DesktopStateSnapshot {
     profiles: Vec<ServerProfile>,
+    /// Saved servers with an address that is no longer accepted.
+    rejected_profiles: Vec<RemoteProfileRecord>,
+    /// The owner has still to choose a server: open on the list.
+    choice_pending: bool,
     active_profile_id: String,
     active_profile: ServerProfile,
     active_origin: Option<String>,
@@ -78,6 +82,8 @@ impl AppState {
         let active_profile = rt.store.active_profile();
         DesktopStateSnapshot {
             profiles: rt.store.all_profiles(),
+            rejected_profiles: rt.store.rejected_profiles.clone(),
+            choice_pending: rt.store.choice_pending,
             active_profile_id: active_profile.id.clone(),
             active_profile,
             active_origin: rt.active_origin.clone(),
@@ -833,12 +839,11 @@ fn remove_remote_profile(
 ) -> Result<DesktopStateSnapshot, String> {
     let (was_active, fallback_profile) = {
         let mut rt = state.runtime.lock().expect("runtime mutex poisoned");
-        let was_active = rt.store.remove_remote(&id)?;
+        let was_active = rt.store.remove_remote_and_save(&id, &state.config_path)?;
         if was_active {
             rt.allowed_origin = None;
             rt.active_origin = None;
         }
-        rt.store.save(&state.config_path)?;
         (was_active, rt.store.active_profile())
     };
     if was_active {
@@ -894,12 +899,12 @@ fn main() {
 
             let config_path = app_config_dir.join("server-profiles.json");
             let store = ProfileStore::load(&config_path);
-            let initial_profile = store.active_profile();
+            let startup_profile = store.startup_profile();
 
             let runtime = Arc::new(Mutex::new(RuntimeState {
                 store,
                 local_port: None,
-                allowed_origin: initial_profile.url.clone(),
+                allowed_origin: startup_profile.as_ref().and_then(|p| p.url.clone()),
                 active_origin: None,
                 generation: 0,
                 status_message: "Starting local Penciled server…".to_string(),
@@ -978,7 +983,11 @@ fn main() {
                 _ => {}
             });
 
-            activate_profile(handle, state, initial_profile);
+            // When the active server's address is no longer accepted, wait for
+            // the owner to choose instead of opening another one unasked.
+            if let Some(profile) = startup_profile {
+                activate_profile(handle, state, profile);
+            }
             Ok(())
         })
         .build(tauri::generate_context!())

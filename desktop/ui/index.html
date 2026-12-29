@@ -223,6 +223,7 @@
       user-select: text;
     }
     .form-error { color: var(--danger); margin-bottom: 12px; }
+    .rejected-note { color: var(--danger); font-size: 13px; }
     .footnote { margin-top: 8px; }
   </style>
 </head>
@@ -277,6 +278,7 @@
       <p class="lede">Use the local workspace on this computer, or connect to a self-hosted Penciled server.</p>
 
       <ul id="profiles" class="profiles"></ul>
+      <p id="list-error" class="form-error hidden" role="alert"></p>
 
       <div id="add-row" class="actions">
         <button id="btn-add" type="button">Add a server</button>
@@ -328,6 +330,7 @@
       var inputName = $("input-name");
       var inputUrl = $("input-url");
       var formError = $("form-error");
+      var listError = $("list-error");
       var btnSubmit = $("btn-form-submit");
       var btnSave = $("btn-form-save");
 
@@ -374,9 +377,10 @@
 
       function renderProfiles() {
         profilesEl.textContent = "";
+        showMessage(listError, "");
         if (!state || !Array.isArray(state.profiles)) return;
         state.profiles.forEach(function (profile) {
-          var active = profile.id === state.active_profile_id;
+          var active = !state.choice_pending && profile.id === state.active_profile_id;
           var li = document.createElement("li");
           li.className = "profile";
 
@@ -416,11 +420,38 @@
           li.appendChild(actions);
           profilesEl.appendChild(li);
         });
+        (state.rejected_profiles || []).forEach(function (profile) {
+          var li = document.createElement("li");
+          li.className = "profile";
+          var meta = document.createElement("div");
+          meta.className = "profile-meta";
+          [
+            ["profile-name", profile.name || "Saved server"],
+            ["profile-origin", profile.url],
+            ["rejected-note", "Penciled no longer accepts this address. Edit it to use this server again."],
+          ].forEach(function (line) {
+            var el = document.createElement("div");
+            el.className = line[0];
+            el.textContent = line[1];
+            meta.appendChild(el);
+          });
+          var actions = document.createElement("div");
+          actions.className = "profile-actions";
+          actions.appendChild(button("Edit", "small", function () { openForm(profile); }));
+          actions.appendChild(button("Remove", "danger small", function () { remove(profile.id); }));
+          li.appendChild(meta);
+          li.appendChild(actions);
+          profilesEl.appendChild(li);
+        });
+      }
+
+      function showMessage(el, msg) {
+        el.textContent = msg ? String(msg) : "";
+        el.classList.toggle("hidden", !msg);
       }
 
       function showFormError(msg) {
-        formError.textContent = msg ? String(msg) : "";
-        formError.classList.toggle("hidden", !msg);
+        showMessage(formError, msg);
       }
 
       function openForm(profile) {
@@ -513,7 +544,8 @@
           renderProfiles();
           setView("switcher");
         } catch (err) {
-          showFormError(err);
+          // The form is usually closed here, so say it by the list.
+          showMessage(listError, err);
         }
       }
 
@@ -572,7 +604,7 @@
           renderError(String(err));
           return;
         }
-        if (view === "switcher") {
+        if (view === "switcher" || (state && state.choice_pending)) {
           openSwitcher();
         } else if (state && state.last_error) {
           renderError(state.last_error);
