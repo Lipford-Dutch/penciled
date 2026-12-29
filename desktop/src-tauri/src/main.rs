@@ -137,43 +137,55 @@ fn find_free_port() -> Result<u16, String> {
     Ok(port)
 }
 
-fn resolve_penciled_binary(app: &AppHandle) -> Result<PathBuf, String> {
-    let mut candidates = Vec::new();
-
-    if let Ok(resource_dir) = app.path().resource_dir() {
-        candidates.push(resource_dir.join("resources").join("bin").join(BIN_NAME));
-        candidates.push(resource_dir.join("bin").join(BIN_NAME));
-    }
-
-    if let Ok(exe_path) = std::env::current_exe() {
-        if let Some(exe_dir) = exe_path.parent() {
-            candidates.push(exe_dir.join("resources").join("bin").join(BIN_NAME));
-            candidates.push(exe_dir.join("bin").join(BIN_NAME));
-            if let Some(parent) = exe_dir.parent() {
-                candidates.push(
-                    parent
-                        .join("Resources")
-                        .join("resources")
-                        .join("bin")
-                        .join(BIN_NAME),
-                );
-                candidates.push(parent.join("Resources").join("bin").join(BIN_NAME));
-            }
-        }
-    }
-
+// DMG, NSIS, deb and AppImage all preserve resources/bin below Tauri's resource dir.
+fn penciled_binary_paths(resource_dir: Option<PathBuf>) -> Vec<PathBuf> {
+    let roots = resource_dir.into_iter();
     #[cfg(debug_assertions)]
-    {
-        let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-        candidates.push(manifest_dir.join("resources").join("bin").join(BIN_NAME));
-    }
+    let roots = roots.chain([PathBuf::from(env!("CARGO_MANIFEST_DIR"))]);
 
+    roots
+        .map(|root| root.join("resources").join("bin").join(BIN_NAME))
+        .collect()
+}
+
+fn resolve_penciled_binary(app: &AppHandle) -> Result<PathBuf, String> {
+    let resource_dir = app.path().resource_dir().map_err(|err| err.to_string());
+    // Tauri rejects launcher paths containing symlinks on macOS.
+    let mac_exe = if cfg!(target_os = "macos") && resource_dir.is_err() {
+        std::env::current_exe().ok()
+    } else {
+        None
+    };
+    find_penciled_binary(resource_dir, mac_exe.as_deref())
+}
+
+fn find_penciled_binary(
+    resource_dir: Result<PathBuf, String>,
+    mac_exe: Option<&Path>,
+) -> Result<PathBuf, String> {
+    let root = match &resource_dir {
+        Ok(dir) => Some(dir.clone()),
+        Err(_) => mac_exe.and_then(|exe| {
+            let real = exe.canonicalize().ok()?;
+            let macos = real.parent()?;
+            if !macos.ends_with("Contents/MacOS") {
+                return None;
+            }
+            Some(macos.parent()?.join("Resources"))
+        }),
+    };
+    let candidates = penciled_binary_paths(root);
     for path in &candidates {
         if path.is_file() {
             return Ok(path.clone());
         }
     }
 
+    if let Err(err) = resource_dir {
+        return Err(format!(
+            "Could not locate the bundled {BIN_NAME} binary. Could not read the app's resource directory: {err}"
+        ));
+    }
     let searched = candidates
         .iter()
         .map(|p| p.display().to_string())
@@ -1001,6 +1013,43 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn finds_server_through_symlinked_mac_bundle() {
+        let dir = std::env::temp_dir().join(format!("penciled-bundle-{}", rand::random::<u64>()));
+        let bundle = dir.join("Penciled.app");
+        let link = dir.join("linked.app");
+        let launcher = "Contents/MacOS/penciled-desktop";
+        let server = bundle.join("Contents/Resources/resources/bin/penciled");
+        fs::create_dir_all(bundle.join("Contents/MacOS")).unwrap();
+        fs::create_dir_all(server.parent().unwrap()).unwrap();
+        fs::write(bundle.join(launcher), b"").unwrap();
+        fs::write(&server, b"").unwrap();
+        std::os::unix::fs::symlink(&bundle, &link).unwrap();
+
+        let result =
+            find_penciled_binary(Err("symlink in path".into()), Some(&link.join(launcher)));
+        let expected = server.canonicalize().unwrap();
+        fs::remove_dir_all(dir).unwrap();
+        assert_eq!(result, Ok(expected));
+    }
+
+    #[test]
+    fn server_search_only_uses_packaged_and_development_paths() {
+        let server = if cfg!(windows) {
+            "resources/bin/penciled.exe"
+        } else {
+            "resources/bin/penciled"
+        };
+        let root = PathBuf::from("bundle");
+        let mut expected = vec![root.join(server)];
+        if cfg!(debug_assertions) {
+            expected.push(Path::new(env!("CARGO_MANIFEST_DIR")).join(server));
+        }
+        assert_eq!(penciled_binary_paths(Some(root)), expected);
+        assert_eq!(penciled_binary_paths(None), expected[1..]);
+    }
 
     #[test]
     fn probe_remote_origin_detects_reachable_and_unreachable_http_servers() {
