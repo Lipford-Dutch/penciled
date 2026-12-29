@@ -13,7 +13,7 @@ Notable changes to penciled. Releases are tagged `vX.Y.Z` on GitHub.
   emails leave out the broken "Book again" link.
 - The schedules and Book anyway list identify appointments whose service
   was removed. Calendar updates for those appointments use the business
-  time zone. The day schedule uses the travel labels from Settings.
+  time zone. The day schedule uses the same travel labels as the forms.
   The delivery and appointment pages use the same email names and reminder
   times. Reminder and webhook statuses now start with a capital letter.
 
