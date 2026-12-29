@@ -2,8 +2,8 @@
 
 How penciled looks and talks, on the public booking pages, in the owner's
 admin, on the day sheet and in the CLI. Status: **active** (2026-12-03);
-`internal/web/static/penciled.css` now exists and its `:root` block is the
-source of truth for values. Keep this doc for the names, tokens and rules.
+the `:root` block of `internal/web/static/penciled.css` is the source of truth
+for values. Keep this doc for the names, tokens and rules.
 
 Visual direction: **Architectural Ledger / Shop Dispatch**. Cool architectural
 paper and graphite surfaces, crisp hairline rules, layered elevation, aligned
@@ -46,8 +46,11 @@ When the two pull apart, the visitor wins on the public pages.
 
 ## 3. Words
 
-- Use: event type, booking, slot (an exact time), arrival window, service
-  area, travel time, day sheet, calendar, busy time, owner, visitor.
+- On the owner's pages: service, appointment, schedule, customer. URLs, the
+  CLI, config keys, the API and this file say event type, booking, day sheet
+  and visitor for the same things.
+- Everywhere: slot (an exact time), arrival window, service area, travel time,
+  calendar, busy time, owner.
 - A booking is **confirmed** or **cancelled**. Nothing else.
 - An arrival window reads "8:00 to 10:00", with "to", never a dash. Say what
   it promises: "We will arrive between 8:00 and 10:00."
@@ -282,14 +285,14 @@ slot is at least `44px` tall. The admin may use `34px` buttons.
 
 - **Admin shell and header (M7):**
   - Desktop: a single-line `.admin-header` on `surface-subtle` with a `1px`
-    `line` bottom border. The brand wordmark clearly outranks the nav links in
-    size and weight. Nav links sit in order: `Day sheet`, `Bookings`,
-    `Event types`, `Calendars`, `Mail`, `Settings`. A business name too long
+    `line` bottom border. The business name clearly outranks the nav links in
+    size and weight. Nav links sit in order: `Today`, `Appointments`,
+    `Services`, `Calendars & email`, `Settings`. A business name too long
     for the bar is cut short with an ellipsis; Sign out always shows. The
     current section has a `2px` `brand` bottom underline.
-  - Narrow (`< 900px`): zero horizontal overflow. Use a compact two-row bar
-    (brand and sign-out on top, a horizontally scrollable single-line nav
-    strip below) so links stay easy to tap and never wrap into a crowded pile.
+  - Narrow (`< 900px`): zero horizontal overflow. The business name and
+    sign-out sit on top and the nav links below, wrapping onto more lines
+    rather than hiding in a strip that scrolls sideways.
   - Every admin view lives inside `.admin-main` (`max-width: 1040px`,
     centered).
 - **Day sheet (M6):**
@@ -370,135 +373,7 @@ slot is at least `44px` tall. The admin may use `34px` buttons.
 - `penciled day` prints the day sheet in the same order and with the same
   travel lines as the page.
 
-## 9. Starting penciled.css (M3)
-
-The `:root` block for `internal/web/static/penciled.css`, embedded in the
-binary. The component styles in the design system follow it. Load
-`Atkinson Hyperlegible Mono` only in the admin stylesheet or admin layout.
-
-```css
-:root {
-  color-scheme: light dark;
-
-  /* Surfaces */
-  --surface-canvas: #f4f6f8;
-  --surface-raised: #ffffff;
-  --surface-subtle: #edf0f3;
-  --surface-muted: #e3e7ec;
-
-  /* Borders & ink */
-  --line: #d8dde3;
-  --line-strong: #7d8690;
-  --ink: #14181c;
-  --ink-muted: #525b66;
-
-  /* Brand & semantic states */
-  --brand: #0c6b7d;
-  --brand-hover: #095867;
-  --brand-active: #074754;
-  --on-brand: #ffffff;
-  --brand-tint: #e0f1f4;
-
-  --confirmed: #2a6936;
-  --confirmed-tint: #e3f3e6;
-  --attention: #855600;
-  --attention-tint: #fdf1d6;
-  --danger: #b42318;
-  --danger-hover: #961c13;
-  --on-danger: #ffffff;
-  --danger-tint: #fde6e4;
-
-  /* Elevation */
-  --shadow-sheet: 0 1px 2px rgb(20 24 28 / 0.05), 0 8px 24px -12px rgb(20 24 28 / 0.12);
-  --shadow-card: 0 1px 2px rgb(20 24 28 / 0.04);
-
-  /* Typography */
-  --font-sans: "Atkinson Hyperlegible Next", system-ui, sans-serif;
-  --font-mono: "Atkinson Hyperlegible Mono", ui-monospace, monospace; /* Admin file paths & tokens only */
-
-  --text-display: 650 clamp(1.75rem, 3vw, 2.25rem)/1.15 var(--font-sans);
-  --text-title: 650 1.25rem/1.3 var(--font-sans);
-  --text-body: 400 1rem/1.5 var(--font-sans);
-  --text-sm: 400 0.875rem/1.43 var(--font-sans);
-  --text-xs: 500 0.8125rem/1.38 var(--font-sans);
-
-  /* Space & shape */
-  --space-1: 4px;
-  --space-2: 8px;
-  --space-3: 12px;
-  --space-4: 16px;
-  --space-5: 20px;
-  --space-6: 24px;
-  --space-8: 32px;
-
-  --radius-sm: 4px;
-  --radius-md: 8px;
-  --radius-lg: 12px;
-
-  /* Motion */
-  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --duration-fast: 150ms;
-  --duration-base: 200ms;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --surface-canvas: #0f1113;
-    --surface-raised: #171a1d;
-    --surface-subtle: #1e2226;
-    --surface-muted: #282d32;
-
-    --line: #2b3137;
-    --line-strong: #6c757f;
-    --ink: #edf0f2;
-    --ink-muted: #9ba4ae;
-
-    --brand: #5cc8dc;
-    --brand-hover: #7ad4e4;
-    --brand-active: #47b7cc;
-    --on-brand: #06262d;
-    --brand-tint: #133842;
-
-    --confirmed: #6fcf87;
-    --confirmed-tint: #183322;
-    --attention: #e8b34a;
-    --attention-tint: #382a0e;
-    --danger: #f97066;
-    --danger-hover: #fa8a82;
-    --on-danger: #2a0b08;
-    --danger-tint: #3b1d1a;
-
-    --shadow-sheet: inset 0 1px 0 rgb(255 255 255 / 0.04);
-    --shadow-card: none;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
-}
-
-@font-face {
-  font-family: "Atkinson Hyperlegible Next";
-  src: url("/static/fonts/AtkinsonHyperlegibleNext-Variable.woff2") format("woff2");
-  font-weight: 200 800;
-  font-display: swap;
-}
-
-/* Load only on admin pages (internal/admin layout), never on public booking pages: */
-@font-face {
-  font-family: "Atkinson Hyperlegible Mono";
-  src: url("/static/fonts/AtkinsonHyperlegibleMono-Variable.woff2") format("woff2");
-  font-weight: 200 800;
-  font-display: swap;
-}
-```
-
-## 10. Still open
+## 9. Still open
 
 - Owner accent color and logo: resolved by `[brand]` in `config.toml` (see
   [config.md](config.md#brand-optional)). The accent replaces `brand`,

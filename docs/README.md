@@ -23,7 +23,7 @@ For developers:
 | Document | What is in it |
 |---|---|
 | [PLAN.md](PLAN.md) | Goal, feature matrix, architecture, CLI and HTTP contract, milestones, decisions |
-| [DESIGN.md](DESIGN.md) | Visual design system and words; [design/](design/) holds the staged assets |
+| [DESIGN.md](DESIGN.md) | Visual design system and words; [design/](design/) holds the logos, app icon and fonts |
 | [RESEARCH.md](RESEARCH.md) | Background research, and what was and was not checked |
 
 Elsewhere in the repository: `deploy/penciled.service` (systemd unit),
