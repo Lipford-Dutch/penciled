@@ -309,9 +309,22 @@ func (s *Store) FailedDeliveryCount(ctx context.Context) (int, error) {
 	return n, err
 }
 
+// Allow the clock to step back during a send. Only Retry uses this margin.
+// Workers still reclaim interrupted sends after the original minute.
+const maxWebhookLeaseAhead = webhookLease + 5*time.Minute
+
+// An older server can leave a lease ID on a failed row. A large clock
+// correction can leave a stale deadline far in the future.
+// Zero-attempt pending rows include status updates still held for undo.
+const retryWebhook = `UPDATE webhook_deliveries
+	SET status = 'pending', attempts = 0, next_attempt_at = ?1, lease_id = '', last_error = '', last_status_code = 0
+	WHERE (status = 'failed' OR (status = 'pending' AND attempts > 0
+		AND (lease_id = '' OR next_attempt_at <= ?1 OR next_attempt_at > ?2)))`
+
 // RetryDeliveryItem resets one failed or retrying outbound item so the
 // background worker tries it again immediately.
 func (s *Store) RetryDeliveryItem(ctx context.Context, kind string, id int64, provider string, now time.Time) (bool, error) {
+	started := time.Now()
 	var updated bool
 	err := s.WithTx(ctx, func(tx *Tx) error {
 		ts := formatTime(now)
@@ -334,10 +347,8 @@ func (s *Store) RetryDeliveryItem(ctx context.Context, kind string, id int64, pr
 				WHERE booking_id = ? AND provider = ? AND state = ?`,
 				id, provider, EventPending)
 		case DeliveryKindWebhook:
-			res, err = tx.q.ExecContext(ctx, `UPDATE webhook_deliveries
-				SET status = 'pending', attempts = 0, next_attempt_at = ?, last_error = '', last_status_code = 0
-				WHERE id = ? AND status IN ('failed', 'pending')`,
-				now.Unix(), id)
+			// A worker may have claimed the row while we waited for the write lock.
+			res, err = tx.q.ExecContext(ctx, retryWebhook+" AND id = ?", now.Unix(), now.Add(time.Since(started)+maxWebhookLeaseAhead).Unix(), id)
 		default:
 			return nil
 		}
@@ -354,8 +365,10 @@ func (s *Store) RetryDeliveryItem(ctx context.Context, kind string, id int64, pr
 // RetryAllFailedDeliveries resets every failed or retrying outbound item so
 // the background workers try them again immediately.
 func (s *Store) RetryAllFailedDeliveries(ctx context.Context, now time.Time) (int64, error) {
+	started := time.Now()
 	var total int64
 	err := s.WithTx(ctx, func(tx *Tx) error {
+		total = 0
 		ts := formatTime(now)
 		stmts := []struct {
 			q    string
@@ -370,10 +383,8 @@ func (s *Store) RetryAllFailedDeliveries(ctx context.Context, now time.Time) (in
 			{`UPDATE calendar_events SET attempts = 0, next_attempt_at = '', last_error = ''
 				WHERE state = ? AND (attempts > 0 OR last_error <> '')`,
 				[]any{EventPending}},
-			{`UPDATE webhook_deliveries SET status = 'pending', attempts = 0, next_attempt_at = ?, last_error = '', last_status_code = 0
-				WHERE webhook_id IN (SELECT id FROM webhooks WHERE enabled = 1)
-				  AND (status = 'failed' OR (status = 'pending' AND attempts > 0))`,
-				[]any{now.Unix()}},
+			{retryWebhook + " AND webhook_id IN (SELECT id FROM webhooks WHERE enabled = 1)",
+				[]any{now.Unix(), now.Add(time.Since(started) + maxWebhookLeaseAhead).Unix()}},
 		}
 		for _, st := range stmts {
 			res, err := tx.q.ExecContext(ctx, st.q, st.args...)

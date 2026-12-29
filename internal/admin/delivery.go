@@ -45,7 +45,11 @@ func (h *Handler) handleDeliveryGet(w http.ResponseWriter, r *http.Request) {
 	case "retried":
 		d.Flash = "Item queued to retry now."
 	case "retried_all":
-		d.Flash = "All failed items queued to retry now."
+		d.Flash = "Failed items queued to retry now. Webhooks already being sent were left alone."
+	case "no_retry":
+		d.Flash = "Nothing to retry. The item is already being sent or no longer needs a retry."
+	case "no_retry_all":
+		d.Flash = "Nothing to retry. Items are already being sent or no longer need a retry."
 	}
 
 	loc := time.UTC
@@ -118,9 +122,14 @@ func (h *Handler) handleDeliveryRetryPost(w http.ResponseWriter, r *http.Request
 		h.renderAuthError(w, http.StatusBadRequest, "Invalid delivery item", "Reload the page and try again.")
 		return
 	}
-	if _, err := h.svc.Store.RetryDeliveryItem(r.Context(), kind, id, provider, h.now()); err != nil {
+	changed, err := h.svc.Store.RetryDeliveryItem(r.Context(), kind, id, provider, h.now())
+	if err != nil {
 		h.logf("admin: retry delivery %s/%d: %v", kind, id, err)
 		h.renderAuthError(w, http.StatusInternalServerError, "Could not retry item", "Please try again.")
+		return
+	}
+	if !changed {
+		http.Redirect(w, r, "/admin/delivery?flash=no_retry", http.StatusSeeOther)
 		return
 	}
 	h.wakeDelivery(kind)
@@ -128,9 +137,14 @@ func (h *Handler) handleDeliveryRetryPost(w http.ResponseWriter, r *http.Request
 }
 
 func (h *Handler) handleDeliveryRetryAllPost(w http.ResponseWriter, r *http.Request) {
-	if _, err := h.svc.Store.RetryAllFailedDeliveries(r.Context(), h.now()); err != nil {
+	count, err := h.svc.Store.RetryAllFailedDeliveries(r.Context(), h.now())
+	if err != nil {
 		h.logf("admin: retry all deliveries: %v", err)
 		h.renderAuthError(w, http.StatusInternalServerError, "Could not retry failed items", "Please try again.")
+		return
+	}
+	if count == 0 {
+		http.Redirect(w, r, "/admin/delivery?flash=no_retry_all", http.StatusSeeOther)
 		return
 	}
 	h.wakeDelivery("")
