@@ -258,12 +258,16 @@
       {{if .Email}}<li>{{icon "mail"}}<a href="mailto:{{.Email}}">{{.Email}}</a></li>{{end}}
     </ul>
     {{end}}
+    {{if .CanDownload}}
     <div class="confirmation__actions">
       <a class="button button--primary" href="/b/{{.Token}}/booking.ics" download="booking.ics">{{icon "calendar"}} Add to calendar</a>
     </div>
+    {{end}}
     {{else if or .CanReschedule .CanCancel}}
     <div class="confirmation__actions">
+      {{if .CanDownload}}
       <a class="button button--primary" href="/b/{{.Token}}/booking.ics" download="booking.ics">{{icon "calendar"}} Add to calendar</a>
+      {{end}}
       {{if .CanReschedule}}
       <a class="button" href="/b/{{.Token}}?action=reschedule{{if .Embed}}&amp;embed=1{{end}}">Reschedule</a>
       {{end}}

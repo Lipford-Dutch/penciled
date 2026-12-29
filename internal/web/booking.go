@@ -46,6 +46,7 @@ type bookingPageData struct {
 	// change the booking online and is told how to reach the owner. The same
 	// when the cutoff cannot be read (CutoffUnknown).
 	Locked, CutoffUnknown bool
+	CanDownload           bool // the .ics needs config.toml
 
 	CutoffNote string // the rule, shown while changes are still open
 	Phone      string
@@ -275,8 +276,7 @@ func (s *Server) renderBookingPage(
 	lengthLabel := ""
 	var et *config.EventType
 
-	cfg, loaded, typeErr := config.LoadType(s.svc.DataDir, b.EventType)
-	if typeErr == nil {
+	if cfg, loaded, err := config.LoadType(s.svc.DataDir, b.EventType); err == nil {
 		bizCfg = cfg
 		bizName = cfg.Business.Name
 		timeFormat = cfg.Business.TimeFormat
@@ -303,8 +303,12 @@ func (s *Server) renderBookingPage(
 	now := s.now()
 	isConfirmed := b.Status == booking.StatusConfirmed
 	isEnded := isOver(b, now)
-	cutoffUnknown := isConfirmed && !isEnded && cutoffUnreadable(typeErr)
-	locked := cutoffUnknown || isConfirmed && !isEnded && booking.CutoffPassed(et, b.Start, now)
+	locked, cutoffUnknown := false, false
+	if isConfirmed && !isEnded {
+		var cutoffErr error
+		locked, cutoffErr = s.lockedByCutoff(b, now)
+		cutoffUnknown = cutoffErr != nil
+	}
 	canCancel := isConfirmed && !isEnded && !locked
 	canReschedule := isConfirmed && !isEnded && !locked && et != nil && et.Enabled && !et.Archived
 	showCancel := canCancel && action == "cancel"
@@ -387,6 +391,7 @@ func (s *Server) renderBookingPage(
 		Carry:         hiddenFields(prefill{}.carry(isEmbed(r), false)),
 		Locked:        locked,
 		CutoffUnknown: cutoffUnknown,
+		CanDownload:   bizCfg != nil,
 	}
 	if canCancel || canReschedule {
 		data.CutoffNote = cutoffNote(et)
@@ -411,27 +416,37 @@ func isOver(b booking.Booking, now time.Time) bool {
 	return !b.End.After(now) || !b.CompletedAt.IsZero()
 }
 
-// cutoffUnreadable reports whether err, from config.LoadType, hides a
-// cutoff. A type that is gone has none; one whose file is there but does not
-// load may have one.
-func cutoffUnreadable(err error) bool {
-	return err != nil && !errors.Is(err, config.ErrNotFound)
+// lockedByCutoff reports whether the cutoff closes online changes to b at
+// now. It reads the cutoff alone, so an error in some other setting does not
+// matter here. A type that is gone has no cutoff. When the cutoff itself
+// cannot be read it returns true and the reason.
+func (s *Server) lockedByCutoff(b booking.Booking, now time.Time) (bool, error) {
+	cutoff, err := config.LoadCancelCutoff(s.svc.DataDir, b.EventType)
+	if err != nil && !errors.Is(err, config.ErrNotFound) {
+		return true, err
+	}
+	return booking.InsideCutoff(cutoff, b.Start, now), nil
 }
 
 // changeRefused returns the status and banner for a visitor who may not do
 // what ("cancel" or "reschedule") to b online at now, and "" when they may.
-// Online changes stay closed while the cutoff cannot be read.
+// Moving a booking also needs every setting its new time depends on.
 func (s *Server) changeRefused(b booking.Booking, what string, now time.Time) (int, string) {
 	if b.Status != booking.StatusConfirmed || isOver(b, now) {
 		return 0, ""
 	}
-	_, et, err := config.LoadType(s.svc.DataDir, b.EventType)
-	if cutoffUnreadable(err) {
-		s.logf("web: %s booking %d: event type %q did not load, so its cancel_cutoff is unknown: %v", what, b.ID, b.EventType, err)
-		return http.StatusServiceUnavailable, "We cannot " + what + " this booking online right now. Please contact us directly."
-	}
-	if booking.CutoffPassed(et, b.Start, now) {
+	locked, err := s.lockedByCutoff(b, now)
+	if locked && err == nil {
 		return http.StatusForbidden, lockedMessage(what)
+	}
+	if err == nil && what == "reschedule" {
+		if _, _, terr := config.LoadType(s.svc.DataDir, b.EventType); !errors.Is(terr, config.ErrNotFound) {
+			err = terr
+		}
+	}
+	if err != nil {
+		s.logf("web: %s booking %d refused, settings for %q did not load: %v", what, b.ID, b.EventType, err)
+		return http.StatusServiceUnavailable, "We cannot " + what + " this booking online right now. Please contact us directly."
 	}
 	return 0, ""
 }

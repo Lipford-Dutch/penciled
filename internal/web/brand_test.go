@@ -3,6 +3,7 @@ package web
 import (
 	"bytes"
 	"context"
+	"errors"
 	"image"
 	"image/png"
 	"net/http"
@@ -339,50 +340,103 @@ func TestCancelCutoffLocksSelfService(t *testing.T) {
 	}
 }
 
-// A type file that does not load may hold a cutoff, so the visitor cannot
-// change the booking online until it loads again. A type that is gone has none.
-func TestUnreadableCutoffLocksSelfService(t *testing.T) {
-	for _, broken := range []string{"types/intro-call.toml", "config.toml"} {
-		t.Run(broken, func(t *testing.T) {
-			env := newTestEnv(t)
-			env.prependType(t, "intro-call", `cancel_cutoff = "48h"`)
-			b := bookIntro(t, env, "2027-03-02T14:00:00Z")
-			path := filepath.Join(env.dataDir, broken)
-			good, err := os.ReadFile(path)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(path, append([]byte("not toml\n"), good...), 0o644); err != nil {
-				t.Fatal(err)
-			}
-
-			page := env.get("/b/" + b.CancelToken).Body.String()
-			wantAll(t, "page", page, "You cannot cancel or reschedule online right now", "Add to calendar")
-			wantNone(t, "page", page, "?action=cancel", "?action=reschedule", "too close to the start")
-			for action, form := range map[string]url.Values{"cancel": {}, "reschedule": {"start": {"2027-03-12T15:00:00Z"}}} {
-				rec := env.postForm("/b/"+b.CancelToken+"/"+action, form)
-				if rec.Code != http.StatusServiceUnavailable {
-					t.Errorf("%s = %d, want 503", action, rec.Code)
-				}
-				wantAll(t, action, rec.Body.String(), "We cannot "+action+" this booking online right now")
-			}
-			got, err := env.svc.Get(context.Background(), booking.ByID(b.ID))
-			if err != nil || got.Status != booking.StatusConfirmed || !got.Start.Equal(b.Start) {
-				t.Fatalf("booking changed: %+v %v", got, err)
-			}
-			if !strings.Contains(env.logText(), "cancel_cutoff is unknown") {
-				t.Error("nothing in the log tells the owner")
-			}
-		})
-	}
-
-	env := newTestEnv(t)
-	b := bookIntro(t, env, "2027-03-02T14:00:00Z")
-	if err := os.Remove(filepath.Join(env.dataDir, "types", "intro-call.toml")); err != nil {
+// breakFile puts line at the top of a settings file.
+func (e *testEnv) breakFile(t *testing.T, name, line string) {
+	t.Helper()
+	path := filepath.Join(e.dataDir, name)
+	good, err := os.ReadFile(path)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if rec := env.postForm("/b/"+b.CancelToken+"/cancel", url.Values{}); rec.Code != http.StatusSeeOther {
-		t.Errorf("cancel with the type gone = %d, want 303", rec.Code)
+	if err := os.WriteFile(path, append([]byte(line+"\n"), good...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Cancelling depends on the service's own cutoff and nothing else, so an
+// error in another setting neither blocks it nor lifts the cutoff. Moving a
+// booking needs every setting. The booking is 26 hours away.
+func TestCutoffWhileSettingsHaveErrors(t *testing.T) {
+	const intro = "types/intro-call.toml"
+	unreadable := func(t *testing.T, env *testEnv) { // a folder in the file's place
+		path := filepath.Join(env.dataDir, intro)
+		if err := errors.Join(os.Remove(path), os.Mkdir(path, 0o755)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	line := func(file, text string) func(*testing.T, *testEnv) {
+		return func(t *testing.T, env *testEnv) { env.breakFile(t, file, text) }
+	}
+	for _, c := range []struct {
+		name, cutoff       string // cutoff "" leaves the key out
+		damage             func(*testing.T, *testEnv)
+		cancel, reschedule int
+	}{
+		{"no cutoff, settings broken", "", line("config.toml", "not toml"), 303, 503},
+		{"no cutoff, service setting broken", "", line(intro, `archived = "maybe"`), 303, 503},
+		{"zero, settings broken", "0m", line("config.toml", "not toml"), 303, 503},
+		{"zero, service setting broken", "0m", line(intro, "unknown_key = 1"), 303, 503},
+		{"outside, settings broken", "24h", line("config.toml", "not toml"), 303, 503},
+		{"outside, service setting broken", "24h", line(intro, "unknown_key = 1"), 303, 503},
+		{"inside, settings broken", "48h", line("config.toml", "not toml"), 403, 403},
+		{"inside, service setting broken", "48h", line(intro, "unknown_key = 1"), 403, 403},
+		{"malformed duration", "", line(intro, `cancel_cutoff = "two days"`), 503, 503},
+		{"malformed type", "", line(intro, "cancel_cutoff = 48"), 503, 503},
+		{"over the maximum", "", line(intro, `cancel_cutoff = "721h"`), 503, 503},
+		{"file is not TOML", "48h", line(intro, "not toml"), 503, 503},
+		{"file cannot be read", "", unreadable, 503, 503},
+		{"service is gone", "48h", func(t *testing.T, env *testEnv) {
+			if err := os.Remove(filepath.Join(env.dataDir, intro)); err != nil {
+				t.Fatal(err)
+			}
+		}, 303, 500},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			env := newTestEnv(t)
+			if c.cutoff != "" {
+				env.prependType(t, "intro-call", `cancel_cutoff = "`+c.cutoff+`"`)
+			}
+			b := bookIntro(t, env, "2027-03-02T14:00:00Z")
+			c.damage(t, env)
+			link := "/b/" + b.CancelToken
+
+			page := env.get(link).Body.String()
+			wantNone(t, "page", page, "?action=reschedule")
+			if got := strings.Contains(page, "?action=cancel"); got != (c.cancel == 303) {
+				t.Errorf("page offers cancel = %v, but posting it gives %d", got, c.cancel)
+			}
+			if got := strings.Contains(page, "too close to the start"); got != (c.cancel == 403) {
+				t.Errorf("page says too close = %v", got)
+			}
+			if got := strings.Contains(page, "You cannot cancel or reschedule online right now"); got != (c.cancel == 503) {
+				t.Errorf("page says changes are off = %v", got)
+			}
+			// The calendar file is offered exactly when it can be made.
+			ics := env.get(link + "/booking.ics").Code
+			if got := strings.Contains(page, "/booking.ics"); got != (ics == http.StatusOK) {
+				t.Errorf("page offers the calendar file = %v, but it answers %d", got, ics)
+			}
+
+			rec := env.postForm(link+"/reschedule", url.Values{"start": {"2027-03-12T15:00:00Z"}})
+			if rec.Code != c.reschedule {
+				t.Errorf("reschedule = %d, want %d", rec.Code, c.reschedule)
+			}
+			if c.reschedule == 503 {
+				wantAll(t, "reschedule", rec.Body.String(), "We cannot reschedule this booking online right now")
+			}
+			rec = env.postForm(link+"/cancel", url.Values{})
+			if rec.Code != c.cancel {
+				t.Errorf("cancel = %d, want %d", rec.Code, c.cancel)
+			}
+			if c.cancel == 503 {
+				wantAll(t, "cancel", rec.Body.String(), "We cannot cancel this booking online right now")
+				wantAll(t, "log", env.logText(), "cancel booking", "did not load")
+			}
+			got, err := env.svc.Get(context.Background(), booking.ByID(b.ID))
+			if err != nil || !got.Start.Equal(b.Start) || (got.Status == booking.StatusCancelled) != (c.cancel == 303) {
+				t.Errorf("stored booking: %+v %v", got, err)
+			}
+		})
 	}
 }
 

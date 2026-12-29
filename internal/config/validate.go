@@ -262,11 +262,9 @@ func parseEventTypeBytes(data []byte, rel, slug, defaultTZ string, defaultLoc *t
 	if msg != "" {
 		errs = append(errs, FieldError{File: rel, Key: "how_far_ahead", Msg: msg})
 	}
-	cancelCutoff, msg := parseDurationMinutes(raw.CancelCutoff, false)
+	cancelCutoff, msg := parseCancelCutoff(raw.CancelCutoff)
 	if msg != "" {
 		errs = append(errs, FieldError{File: rel, Key: "cancel_cutoff", Msg: msg})
-	} else if cancelCutoff > MaxCancelCutoff {
-		errs = append(errs, FieldError{File: rel, Key: "cancel_cutoff", Msg: "must be at most 720h (30 days)"})
 	}
 	meetings, meetErrs := parseMeetings(rel, raw.Meetings, raw.NeedsAddress)
 	errs = append(errs, meetErrs...)
