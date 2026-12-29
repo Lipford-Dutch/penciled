@@ -242,9 +242,19 @@ func TestConfirmStepsForDestructiveActions(t *testing.T) {
 	}
 }
 
-func TestDeliveryRetryDuringWebhookSend(t *testing.T) {
-	env := newTestEnv(t, true)
-	csrf := env.signIn(t, "owner-secret-pass-123")
+func retryLocation(t *testing.T, env *testEnv, csrf, action, kind string, id int64) string {
+	t.Helper()
+	rec := env.postForm("/admin/delivery/"+action, url.Values{
+		"csrf_token": {csrf}, "kind": {kind}, "id": {fmt.Sprint(id)},
+	})
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("%s: status %d", action, rec.Code)
+	}
+	return rec.Header().Get("Location")
+}
+
+func claimWebhookAfterFailures(t *testing.T, env *testEnv, failures int, at time.Time) store.WebhookJob {
+	t.Helper()
 	ctx := t.Context()
 	if _, err := env.st.CreateWebhook(ctx, "sink", "https://example.test", nil, env.now); err != nil {
 		t.Fatal(err)
@@ -252,41 +262,115 @@ func TestDeliveryRetryDuringWebhookSend(t *testing.T) {
 	if err := env.st.QueueWebhookTest(ctx, 1, env.now); err != nil {
 		t.Fatal(err)
 	}
-	first, err := env.st.ClaimWebhook(ctx, env.now.Add(-time.Minute))
-	if err != nil || first.ID == 0 {
-		t.Fatal("initial claim", err)
-	}
-	if err := env.st.FinishWebhook(ctx, first, 503, "", env.now.Add(-time.Minute)); err != nil {
-		t.Fatal(err)
-	}
-	// After a clock correction an interrupted retry has four minutes left.
-	job, err := env.st.ClaimWebhook(ctx, env.now.Add(3*time.Minute))
-	if err != nil || job.Attempts != 1 {
-		t.Fatal("automatic retry", err)
-	}
-	post := func(action string) string {
-		t.Helper()
-		rec := env.postForm("/admin/delivery/"+action, url.Values{
-			"csrf_token": {csrf}, "kind": {store.DeliveryKindWebhook}, "id": {fmt.Sprint(first.ID)},
-		})
-		if rec.Code != http.StatusSeeOther {
-			t.Fatalf("%s: status %d", action, rec.Code)
+	// Leave enough time for the automatic backoff before the final claim.
+	for i := 0; i < failures; i++ {
+		now := at.Add(-time.Duration(failures-i) * 2 * time.Hour)
+		job, err := env.st.ClaimWebhook(ctx, now)
+		if err != nil || job.ID == 0 {
+			t.Fatalf("claim %d: %v", i, err)
 		}
-		return env.get(rec.Header().Get("Location")).Body.String()
+		if err := env.st.FinishWebhook(ctx, job, 503, "", now); err != nil {
+			t.Fatal(err)
+		}
 	}
-	for _, action := range []string{"retry", "retry-all"} {
-		body := post(action)
-		wantNone(t, action, body, "queued to retry now", "no longer need", "already being sent")
-		wantAll(t, action, body, "Nothing was queued.", "may be in the middle of a send.", "within a few minutes.")
+	job, err := env.st.ClaimWebhook(ctx, at)
+	if err != nil || job.ID == 0 || job.Attempts != failures {
+		t.Fatalf("claim after %d failures: got %d attempts, %v", failures, job.Attempts, err)
 	}
-	if err := env.st.FinishWebhook(ctx, job, 200, "", env.now); err != nil {
+	return job
+}
+
+func TestDeliveryRetryDuringWebhookSend(t *testing.T) {
+	for _, tc := range []struct {
+		failures, code int
+		state          string
+	}{
+		{1, 200, ""},
+		{3, 503, "Retrying"},
+		{7, 503, "Failed"},
+	} {
+		t.Run(fmt.Sprintf("%d prior failures", tc.failures), func(t *testing.T) {
+			env := newTestEnv(t, true)
+			csrf := env.signIn(t, "owner-secret-pass-123")
+			claimAt := env.now
+			if tc.code == 200 {
+				// After a clock correction an interrupted retry has four minutes left.
+				claimAt = env.now.Add(3 * time.Minute)
+			}
+			job := claimWebhookAfterFailures(t, env, tc.failures, claimAt)
+			var locations []string
+			for _, action := range []string{"retry", "retry-all"} {
+				loc := retryLocation(t, env, csrf, action, store.DeliveryKindWebhook, job.ID)
+				locations = append(locations, loc)
+				body := env.get(loc).Body.String()
+				wantNone(t, action, body, "queued to retry now", "no longer need", "will try again by itself")
+				wantAll(t, action, body, "Nothing was queued.", "may be in the middle of a send.", "Check this page again in a few minutes.")
+			}
+			if err := env.st.FinishWebhook(t.Context(), job, tc.code, "", env.now); err != nil {
+				t.Fatal(err)
+			}
+			for _, loc := range locations {
+				body := env.get(loc).Body.String()
+				wantNone(t, loc, body, "middle of a send", "queued to retry now", "no longer need")
+				if tc.state == "" {
+					wantAll(t, loc, body, "already queued, being sent or finished.")
+				} else {
+					wantAll(t, loc, body, tc.state, "Nothing was queued. Check the status below.")
+				}
+			}
+		})
+	}
+}
+
+func TestDeliveryRetryAlreadyQueued(t *testing.T) {
+	env := newTestEnv(t, true)
+	csrf := env.signIn(t, "owner-secret-pass-123")
+	job := claimWebhookAfterFailures(t, env, 7, env.now)
+	if err := env.st.FinishWebhook(t.Context(), job, 503, "", env.now); err != nil {
 		t.Fatal(err)
 	}
-	for _, action := range []string{"retry", "retry-all"} {
-		body := post(action)
-		wantAll(t, action, body, "no longer need")
-		wantNone(t, action, body, "middle of a send", "queued to retry now")
+	retry := func() string {
+		return retryLocation(t, env, csrf, "retry", store.DeliveryKindWebhook, job.ID)
 	}
+	wantAll(t, "first retry", env.get(retry()).Body.String(), "Item queued to retry now.")
+	loc := retry()
+	body := env.get(loc).Body.String()
+	wantAll(t, "queued", body, "already queued, being sent or finished.")
+	wantNone(t, "queued", body, "no longer need")
+	if _, err := env.st.PauseOutbound(t.Context(), "test", env.now); err != nil {
+		t.Fatal(err)
+	}
+	body = env.get(loc).Body.String()
+	wantAll(t, "paused", body, "Held", "Nothing was queued. Check the status below.")
+	wantNone(t, "paused", body, "no longer need")
+}
+
+func TestDeliveryRetryWhileReminderSending(t *testing.T) {
+	env := newTestEnv(t, true)
+	csrf := env.signIn(t, "owner-secret-pass-123")
+	b := bookVisit(t, env)
+	ctx := t.Context()
+	if err := env.st.WithTx(ctx, func(tx *store.Tx) error {
+		return tx.ScheduleReminders(ctx, b.ID, b.Start, []time.Duration{time.Hour}, env.now)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	rems, err := env.st.Reminders(ctx, b.ID)
+	if err != nil || len(rems) != 1 {
+		t.Fatalf("reminders = %v, %v", rems, err)
+	}
+	id := rems[0].ID
+	if ok, err := env.st.ClaimReminder(ctx, id, env.now); err != nil || !ok {
+		t.Fatal("claim reminder", err)
+	}
+	// A webhook with the same numeric ID must not determine the reminder's message.
+	if job := claimWebhookAfterFailures(t, env, 1, env.now); job.ID != id {
+		t.Fatalf("wanted matching IDs, got webhook %d and reminder %d", job.ID, id)
+	}
+	loc := retryLocation(t, env, csrf, "retry", store.DeliveryKindReminder, id)
+	body := env.get(loc).Body.String()
+	wantAll(t, "sending", body, "already queued, being sent or finished.")
+	wantNone(t, "sending", body, "no longer need", "middle of a send")
 }
 
 func TestDeliveryOffersRetryForInterruptedFirstSend(t *testing.T) {
