@@ -2,7 +2,6 @@ package mail_test
 
 import (
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,59 +16,18 @@ import (
 
 func TestJobStatusEmailsAndOutboundPauseGating(t *testing.T) {
 	ctx := t.Context()
-	smtpSrv, err := fakesmtp.Start(fakesmtp.Options{Username: "shop", Password: "secret"})
+	smtpSrv, err := fakesmtp.Start(fakesmtp.Options{Username: "shop", Password: "secret-pass"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer smtpSrv.Close()
 
-	dir := t.TempDir()
-	if err := os.CopyFS(dir, os.DirFS(filepath.Join("..", "..", "testdata", "data"))); err != nil {
-		t.Fatal(err)
-	}
+	dir, st, svc := setupMailFixture(t, smtpSrv.Port(), "Fixture Plumbing")
 	makeVisit(t, dir, "estimate-visit")
-	if err := os.MkdirAll(filepath.Join(dir, "secrets"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "secrets", "smtp_password"), []byte("secret\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	cfg := fmt.Sprintf(`[business]
-name = "Fixture Plumbing"
-time_zone = "America/New_York"
-
-[server]
-base_url = "https://book.example.com"
-
-[mail]
-host = "127.0.0.1"
-port = %d
-security = "none"
-username = "shop"
-password_file = "secrets/smtp_password"
-from = "Fixture Plumbing <bookings@example.com>"
-owner_to = "owner@example.com"
-`, smtpSrv.Port())
-	if err := os.WriteFile(filepath.Join(dir, "config.toml"), []byte(cfg), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	st, err := store.Open(ctx, dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { st.Close() })
-
 	now := time.Date(2027, 3, 10, 9, 0, 0, 0, time.UTC)
-	notif := mail.NewNotifier(dir, st)
+	notif := svc.Notifiers[0].(*mail.Notifier)
 	notif.Clock = func() time.Time { return now }
-
-	svc := &booking.Service{
-		DataDir:     dir,
-		Store:       st,
-		Notifiers:   []booking.Notifier{notif},
-		AsyncNotify: true,
-	}
+	svc.AsyncNotify = true
 
 	slot := time.Date(2027, 3, 12, 13, 0, 0, 0, time.UTC) // 08:00 in New York
 	b, err := svc.Book(ctx, booking.Request{

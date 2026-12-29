@@ -11,7 +11,7 @@ import (
 	"github.com/Lipford-Dutch/penciled/internal/config"
 )
 
-// Bug 4 of #61: the owner resumes paused sending from the admin, through a
+// The owner resumes paused sending from the admin, through a
 // confirm page and a CSRF-protected POST, and the configured origin is stored.
 func TestAdminResumeOutboundWithConfirmAndCSRF(t *testing.T) {
 	t.Setenv(config.EnvBaseURL, "")
@@ -81,7 +81,7 @@ func TestAdminResumeOutboundWithConfirmAndCSRF(t *testing.T) {
 	}
 }
 
-// Bug 2 of #61: on a fresh install the first serve ran on the default
+// On a fresh install the first serve ran on the default
 // address; setting the public address in Settings does not pause sending.
 func TestAdminSettingPublicAddressOnFreshInstallDoesNotPause(t *testing.T) {
 	t.Setenv(config.EnvBaseURL, "")

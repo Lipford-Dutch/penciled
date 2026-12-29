@@ -155,19 +155,24 @@ owner_to = "owner@example.com"
 	if err := os.WriteFile(filepath.Join(dir, "config.toml"), []byte(cfgText), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	svc := openMailService(t, dir)
+	return dir, svc.Store, svc
+}
+
+func openMailService(t *testing.T, dir string) *booking.Service {
+	t.Helper()
 	st, err := store.Open(context.Background(), dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
 
-	svc := &booking.Service{
+	return &booking.Service{
 		DataDir:   dir,
 		Store:     st,
 		Notifiers: []booking.Notifier{mail.NewNotifier(dir, st)},
 		Logf:      func(string, ...any) {},
 	}
-	return dir, st, svc
 }
 
 func TestFullLifecycleWindowAndExact(t *testing.T) {

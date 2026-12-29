@@ -13,8 +13,6 @@ import (
 	"github.com/Lipford-Dutch/penciled/internal/config"
 )
 
-// Fixes from the first skeptical review (docs/PLAN.md §10).
-
 // A huge ?page= must give an empty page, not an overflowed index and a panic.
 func TestBookingsHugePageIsNotAPanic(t *testing.T) {
 	env := newTestEnv(t, true)
@@ -98,24 +96,6 @@ func TestClearingBaseURL(t *testing.T) {
 	}
 }
 
-// Admin forms, the open sign-in and setup pages included, refuse a body
-// over the cap instead of reading all of it.
-func TestAdminBodyLimit(t *testing.T) {
-	env := newTestEnv(t, true)
-	tok := extractCSRF(t, env.get("/admin/sign-in").Body.String())
-	big := url.Values{"csrf_token": {tok}, "password": {strings.Repeat("x", 2<<20)}}
-	// Send enough oversized forms to exhaust the five-attempt limit if counted.
-	for range 5 {
-		if rec := env.postForm("/admin/sign-in", big); rec.Code != http.StatusRequestEntityTooLarge {
-			t.Fatalf("2 MB sign-in: status %d, want 413", rec.Code)
-		}
-	}
-	// A refused oversized body is not a failed password: the next real attempt is still allowed.
-	if rec := env.postForm("/admin/sign-in", url.Values{"csrf_token": {tok}, "password": {"owner-secret-pass-123"}}); rec.Code != http.StatusSeeOther {
-		t.Fatalf("sign-in after an oversized body: %d", rec.Code)
-	}
-}
-
 // Behind a reverse proxy on this machine every request comes from 127.0.0.1.
 // Wrong passwords from one visitor must not lock out the owner.
 func TestRateLimitBehindLocalProxy(t *testing.T) {
@@ -190,8 +170,6 @@ func TestSetupNeedsGeneratedCodeByDefault(t *testing.T) {
 	}
 }
 
-// Round 2 (macOS, PR #34).
-
 // Two saves made from the same copy of a file: one wins, the other is told
 // the file changed.
 func TestConcurrentSavesOneConflicts(t *testing.T) {
@@ -222,12 +200,16 @@ func TestConcurrentSavesOneConflicts(t *testing.T) {
 func TestOversizedFormIs413(t *testing.T) {
 	env := newTestEnv(t, true)
 	tok := extractCSRF(t, env.get("/admin/sign-in").Body.String())
-	rec := env.postForm("/admin/sign-in", url.Values{"csrf_token": {tok}, "password": {strings.Repeat("x", 2<<20)}})
-	if rec.Code != http.StatusRequestEntityTooLarge || !strings.Contains(rec.Body.String(), "too large") {
-		t.Fatalf("2 MB sign-in: %d\n%s", rec.Code, rec.Body.String())
+	big := url.Values{"csrf_token": {tok}, "password": {strings.Repeat("x", 2<<20)}}
+	// Five oversized requests would exhaust the limit if counted as bad passwords.
+	for range 5 {
+		rec := env.postForm("/admin/sign-in", big)
+		if rec.Code != http.StatusRequestEntityTooLarge || !strings.Contains(rec.Body.String(), "too large") {
+			t.Fatalf("2 MB sign-in: %d\n%s", rec.Code, rec.Body.String())
+		}
 	}
 	csrf := env.signIn(t, "owner-secret-pass-123")
-	rec = env.postForm("/admin/business", url.Values{"csrf_token": {csrf}, "business_name": {strings.Repeat("x", 2<<20)}})
+	rec := env.postForm("/admin/business", url.Values{"csrf_token": {csrf}, "business_name": {strings.Repeat("x", 2<<20)}})
 	if rec.Code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("2 MB business form: %d", rec.Code)
 	}

@@ -18,7 +18,7 @@ func setupPage(env *testEnv, path, remote string, hdr map[string]string) string 
 	return env.do(req).Body.String()
 }
 
-// Bug 5 of #61: the desktop app's first-run page arrives with its setup code
+// The desktop app's first-run page arrives with its setup code
 // filled in. Every other case behaves as before: nothing is filled in.
 func TestSetupCodePrefillOnlyForDesktopLoopback(t *testing.T) {
 	env := newTestEnv(t, false)

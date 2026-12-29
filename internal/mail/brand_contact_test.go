@@ -11,6 +11,7 @@ import (
 	netmail "net/mail"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -61,7 +62,7 @@ base_url = "https://book.acme.test"
 
 [mail]
 host = "127.0.0.1"
-port = ` + itoa(srv.Port()) + `
+port = ` + strconv.Itoa(srv.Port()) + `
 security = "none"
 from = "Bookings <bookings@acme.test>"
 owner_to = "` + ownerTo + `"
@@ -84,14 +85,8 @@ fri = ["09:00-17:00"]
 		if err := os.WriteFile(filepath.Join(dir, "types", "intro-call.toml"), []byte(et), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		st, err := store.Open(context.Background(), dir)
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { st.Close() })
-		n := mail.NewNotifier(dir, st)
-		n.Clock = func() time.Time { return now }
-		svc := &booking.Service{DataDir: dir, Store: st, Notifiers: []booking.Notifier{n}}
+		svc := openMailService(t, dir)
+		svc.Notifiers[0].(*mail.Notifier).Clock = func() time.Time { return now }
 		_, err = svc.Book(context.Background(), booking.Request{
 			Type:  "intro-call",
 			Start: time.Date(2027, 3, 12, 14, 0, 0, 0, time.UTC),
@@ -354,20 +349,4 @@ func TestCancelReasonRoutingAndBookAgain(t *testing.T) {
 	if !strings.Contains(custOwnerCancel.HTML, `href="`+wantBookAgain+`"`) {
 		t.Errorf("customer owner-cancel email missing Book again link")
 	}
-}
-
-func itoa(n int) string {
-	return strings.TrimSpace(time.Duration(n).String())[:0] + func() string {
-		var buf [20]byte
-		i := len(buf)
-		if n == 0 {
-			return "0"
-		}
-		for n > 0 {
-			i--
-			buf[i] = byte('0' + n%10)
-			n /= 10
-		}
-		return string(buf[i:])
-	}()
 }
