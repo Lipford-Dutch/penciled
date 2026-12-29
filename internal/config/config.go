@@ -154,6 +154,15 @@ type EventType struct {
 	Crews         []string        // optional crew slugs eligible for this type; empty means all active crews
 }
 
+// DisplayName returns an empty name if the service has been removed.
+// Each page or email supplies its own wording for that case.
+func (et *EventType) DisplayName() string {
+	if et == nil {
+		return ""
+	}
+	return et.Name
+}
+
 // FieldError records one validation or parse fault with its file and key.
 type FieldError struct {
 	File string

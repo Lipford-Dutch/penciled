@@ -292,6 +292,8 @@ func TestCancelCutoffLocksSelfService(t *testing.T) {
 
 	page := env.get("/b/" + near.RescheduleToken)
 	body := page.Body.String()
+	wantAll(t, "locked", body, "Bookmark it or copy the link to view your booking again.")
+	wantNone(t, "locked", body, "view, change or cancel")
 	for _, want := range []string{"too close to the start to cancel or reschedule online", "Add to calendar"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("locked page lacks %q", want)

@@ -295,6 +295,10 @@ func (s *Server) renderPicker(
 		CheckedCode:  postal,
 		ShowPicker:   !et.NeedsAddress || postal != "",
 	}
+	if len(data.ErrorLinks) == 1 && data.ErrorLinks[0].Href == "" {
+		data.BannerError = data.ErrorLinks[0].Msg
+		data.ErrorLinks = nil
+	}
 	if bannerErr != "" {
 		data.Title = "Error: " + data.Title
 	}

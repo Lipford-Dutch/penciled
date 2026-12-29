@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"html/template"
@@ -193,6 +194,31 @@ type calEventRow struct {
 	Error      string
 }
 
+var mailKinds = map[string]string{
+	store.MailKindConfirmation: "Confirmation",
+	"reschedule":               "Appointment update",
+	"cancellation":             "Cancellation",
+	store.MailKindOnTheWay:     "On the way",
+	store.MailKindCompleted:    "Visit completed",
+	store.MailKindMeetingLink:  "Meeting link",
+}
+
+var mailRecipients = map[string]string{
+	store.MailRoleVisitor: "Customer",
+	store.MailRoleOwner:   "Owner",
+}
+
+var mailStatuses = map[string]string{
+	store.MailStatusSent:   "Sent",
+	store.MailStatusFailed: "Failed",
+}
+
+var calendarStates = map[string]string{
+	store.EventPending:   "Waiting to sync",
+	store.EventDone:      "Up to date",
+	store.EventAbandoned: "Calendar removed",
+}
+
 type mailLogRow struct {
 	When      string
 	Kind      string
@@ -255,7 +281,7 @@ func reminderStatus(r store.Reminder) string {
 	case store.ReminderSending:
 		return "sending"
 	case store.ReminderSent:
-		return "sent"
+		return "Sent"
 	case store.ReminderFailed:
 		return "failed"
 	case store.ReminderCancelled:
@@ -263,7 +289,7 @@ func reminderStatus(r store.Reminder) string {
 	case store.ReminderSkipped:
 		return "skipped"
 	}
-	return r.Status
+	return "Unknown"
 }
 
 func (h *Handler) bookingID(w http.ResponseWriter, r *http.Request) (int64, bool) {
@@ -302,12 +328,7 @@ func (h *Handler) renderBookingDetail(w http.ResponseWriter, r *http.Request, id
 		h.renderAuthError(w, http.StatusInternalServerError, "Could not load config", err.Error())
 		return
 	}
-	eventName := b.EventType
-	var et *config.EventType
-	if _, loaded, lerr := config.LoadType(h.svc.DataDir, b.EventType); lerr == nil {
-		et = loaded
-		eventName = loaded.Name
-	}
+	_, et, _ := config.LoadType(h.svc.DataDir, b.EventType)
 
 	loc := cfg.Business.Location
 	st, en := b.Start.In(loc), b.End.In(loc)
@@ -316,7 +337,7 @@ func (h *Handler) renderBookingDetail(w http.ResponseWriter, r *http.Request, id
 	d := bookingDetailData{
 		shellData:     h.newShell(r, fmt.Sprintf("Appointment #%d", b.ID), "appointments"),
 		Booking:       b,
-		EventName:     eventName,
+		EventName:     et.DisplayName(),
 		CrewName:      crewNameFor(cfg, b.CrewSlug),
 		ShowCrew:      cfg.MultiCrew() || b.CrewSlug != "",
 		MultiCrew:     cfg.MultiCrew(),
@@ -379,9 +400,9 @@ func (h *Handler) renderBookingDetail(w http.ResponseWriter, r *http.Request, id
 			at := m.At.In(loc)
 			d.MailLogs = append(d.MailLogs, mailLogRow{
 				When:      at.Format("2006-01-02") + " " + config.FormatClock(at, cfg.Business.TimeFormat),
-				Kind:      m.Kind,
-				Recipient: m.RecipientRole,
-				Status:    m.Status,
+				Kind:      cmp.Or(mailKinds[m.Kind], "Email"),
+				Recipient: cmp.Or(mailRecipients[m.RecipientRole], "Unknown"),
+				Status:    cmp.Or(mailStatuses[m.Status], "Unknown"),
 				Error:     m.Error,
 			})
 		}
@@ -403,7 +424,7 @@ func (h *Handler) renderBookingDetail(w http.ResponseWriter, r *http.Request, id
 	for _, p := range []struct{ provider, label string }{{"google", "Google Calendar"}, {"caldav", "CalDAV calendar"}} {
 		if ce, ok, err := h.svc.Store.CalendarEvent(r.Context(), b.ID, p.provider); err == nil && ok {
 			d.HasCalEvent = true
-			d.CalEvents = append(d.CalEvents, calEventRow{Label: p.label, CalendarID: ce.CalendarID, State: ce.State, Error: ce.LastError})
+			d.CalEvents = append(d.CalEvents, calEventRow{Label: p.label, CalendarID: ce.CalendarID, State: cmp.Or(calendarStates[ce.State], "Unknown"), Error: ce.LastError})
 			if p.provider == "google" && b.Meeting.Method == config.MethodGoogleMeet && b.Meeting.URL == "" && ce.LastError != "" {
 				d.MeetLinkError = ce.LastError
 			}

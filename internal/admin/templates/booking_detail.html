@@ -2,7 +2,7 @@
 <div class="page-heading">
   <div>
     <h1>Appointment #{{.Booking.ID}}</h1>
-    <p>{{.EventName}} · {{.DateLabel}} · {{.WhenLabel}} ({{.TimeZone}})</p>
+    <p>{{or .EventName "Appointment"}} · {{.DateLabel}} · {{.WhenLabel}} ({{.TimeZone}})</p>
   </div>
   <div class="actions">
     {{if .IsConfirmed}}
@@ -33,7 +33,7 @@
     {{end}}
     <div class="detail-row">
       <dt>Service</dt>
-      <dd>{{.EventName}} (<span class="mono">{{.Booking.EventType}}</span>)</dd>
+      <dd>{{or .EventName "Appointment"}} (<span class="mono">{{.Booking.EventType}}</span>)</dd>
     </div>
     {{if and .ShowCrew .ShowVisits}}
     <div class="detail-row">
@@ -92,7 +92,7 @@
 
 <section class="admin-card" id="private-note">
   <h2>Private note</h2>
-  <p class="hint">Only you see this note, here and on the schedule. It is never sent to the customer, put on a calendar event, sent to webhooks or exported.</p>
+  <p class="hint">This note appears here and on the schedule. Apps you give admin access can also read it. It stays out of customer messages, calendar events, webhooks and CSV exports.</p>
   <form class="form-stack" method="post" action="/admin/bookings/{{.Booking.ID}}/private-note">
     <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
     <div class="field">
@@ -162,7 +162,7 @@
 {{else if .ShowCancel}}
 <section class="cancel-confirm" id="cancel" aria-labelledby="cancel-heading">
   <h2 id="cancel-heading">Cancel this appointment</h2>
-  <p>You are cancelling {{.EventName}} for {{.Booking.Name}} on {{.DateLabel}} ({{.WhenLabel}}). This releases the time.{{if .MailOn}} {{.Booking.Email}} gets an email.{{else}} Email is off, so tell the customer yourself.{{end}}{{if .HasCalEvent}} The calendar event is removed.{{end}}</p>
+  <p>You are cancelling {{or .EventName "the appointment"}} for {{.Booking.Name}} on {{.DateLabel}} ({{.WhenLabel}}). This releases the time.{{if .MailOn}} {{.Booking.Email}} gets an email.{{else}} Email is off, so tell the customer yourself.{{end}}{{if .HasCalEvent}} The calendar event is removed.{{end}}</p>
   <form class="form-stack" method="post" action="/admin/bookings/{{.Booking.ID}}/cancel">
     <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
     <div class="field">

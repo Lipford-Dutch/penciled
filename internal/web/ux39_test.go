@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"html"
 	"net/http"
 	"net/url"
 	"os"
@@ -209,8 +210,8 @@ func TestConfirmationSaysEmailedOnlyWhenItIsSo(t *testing.T) {
 	env.svc.AsyncNotify = true // queue the mail; nothing is sent in this test
 
 	loc := env.postForm("/service-visit", visitForm(sv8, "32101")).Header().Get("Location")
-	page := func() string { return env.get(loc).Body.String() }
-	wantAll(t, "mail off", page(), "Save this page")
+	page := func() string { return html.UnescapeString(env.get(loc).Body.String()) }
+	wantAll(t, "mail off", page(), "Save this page", "Bookmark it or copy the link: you need it to view, change or cancel your booking.")
 	wantNone(t, "mail off", page(), "We've emailed")
 
 	// Turning mail on later does not mean this booking was mailed.
@@ -228,14 +229,14 @@ func TestConfirmationSaysEmailedOnlyWhenItIsSo(t *testing.T) {
 	write(withMail)
 	wantNone(t, "mail on after", page(), "We've emailed")
 
-	// Queued with mail on: said. Mail turned off before it went: not said.
+	// A queued email has not been sent yet.
 	form := visitForm(sv8, "32101")
 	form.Set("email", "two@example.com")
 	loc = env.postForm("/service-visit", form).Header().Get("Location")
-	wantAll(t, "queued", page(), "We've emailed these details to two@example.com")
-	wantNone(t, "queued", page(), "Save this page")
+	wantAll(t, "queued", page(), "We will try to email two@example.com about this booking.")
+	wantNone(t, "queued", page(), "We've emailed")
 	write(orig)
-	wantNone(t, "queued, then off", page(), "We've emailed")
+	wantNone(t, "queued, then off", page(), "We've emailed", "We will try to email")
 	write(withMail)
 
 	// A delivery that failed is not said; one that went out is.
@@ -257,9 +258,45 @@ func TestConfirmationSaysEmailedOnlyWhenItIsSo(t *testing.T) {
 		t.Fatal(err)
 	}
 	record(store.MailStatusFailed)
-	wantAll(t, "failed", page(), "Save this page")
+	wantAll(t, "failed", page(), "Save this page", "you need it to view, change or cancel your booking.")
 	record(store.MailStatusSent)
-	wantAll(t, "sent", page(), "We've emailed")
+	wantAll(t, "sent", page(), "We've emailed you about this booking.")
+	wantNone(t, "sent", page(), "with links to change or cancel")
+}
+
+func TestUnknownBookingFieldDoesNotExposeKey(t *testing.T) {
+	env := newTestEnv(t)
+	// The handler reads the clock after parsing the form and before Book
+	// reloads the service. Add a required question between those reads.
+	now := env.srv.nowFn
+	env.srv.nowFn = func() time.Time {
+		env.srv.nowFn = now
+		addQuestions(t, env.dataDir, "intro-call")
+		return fixedNow
+	}
+	rec := env.postForm("/intro-call", url.Values{
+		"start": {"2027-03-12T14:00:00Z"}, "name": {"Ann"}, "email": {"ann@example.com"},
+	})
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("changed form returned %d", rec.Code)
+	}
+	wantAll(t, "changed form", rec.Body.String(), "The booking form may have changed. Reload the page and try again.")
+	wantNone(t, "changed form", rec.Body.String(), "answers.pets", "Check these fields")
+}
+
+func TestMissingServiceHidesSlugOnBookingAndDownload(t *testing.T) {
+	env := newEnvFrom(t, "service")
+	loc := env.postForm("/service-visit", visitForm(sv8, "32101")).Header().Get("Location")
+	if err := os.Remove(filepath.Join(env.dataDir, "types", "service-visit.toml")); err != nil {
+		t.Fatal(err)
+	}
+	wantAll(t, "cancel only", env.get(loc).Body.String(), "you need it to view or cancel your booking.")
+	wantAll(t, "cancel", env.get(loc+"?action=cancel").Body.String(), "You are cancelling your appointment on")
+	for _, path := range []string{loc, loc + "/booking.ics"} {
+		body := env.get(path).Body.String()
+		wantAll(t, path, body, "Appointment")
+		wantNone(t, path, body, "service-visit", "only way to change", "Change or cancel:")
+	}
 }
 
 func TestBookingICSDownload(t *testing.T) {

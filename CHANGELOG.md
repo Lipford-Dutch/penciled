@@ -4,6 +4,14 @@ Notable changes to penciled. Releases are tagged `vX.Y.Z` on GitHub.
 
 ## Unreleased
 
+### Fixed
+
+- The admin explains save and sign-in failures, who can read a private note
+  and what happened to each email and calendar update. Booking pages distinguish
+  queued email from sent email and explain when to save the booking link.
+  If a service is removed, customers see "Appointment" and cancellation
+  emails leave out the broken "Book again" link.
+
 ### Documentation
 
 - The install guide lists the desktop downloads for Windows, macOS and

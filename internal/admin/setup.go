@@ -212,7 +212,7 @@ func (h *Handler) handleSetupPost(w http.ResponseWriter, r *http.Request) {
 
 	if _, err := h.createSession(r.Context(), w, h.secureCookies(r)); err != nil {
 		h.logf("admin: create session after setup: %v", err)
-		h.renderAuthError(w, http.StatusInternalServerError, "Something went wrong", "Please sign in.")
+		h.renderAuthError(w, http.StatusInternalServerError, "Setup is complete", "We could not sign you in automatically. Sign in with the password you just chose.")
 		return
 	}
 	http.Redirect(w, r, "/admin?setup=done", http.StatusSeeOther)

@@ -24,7 +24,7 @@ func newBookingRow(r *http.Request, cfg *config.Config, loc *time.Location, type
 	when := appointmentTime(st, en, b.Kind, cfg.Business.TimeFormat, " to ")
 	evName := typeNames[b.EventType]
 	if evName == "" {
-		evName = b.EventType
+		evName = "Appointment (" + b.EventType + ")"
 	}
 	return bookingRow{
 		ID:           b.ID,

@@ -36,13 +36,13 @@
   {{end}}
 
   {{if and .IsConfirmed (not .IsPast) (not .ShowCancel) (not .ShowResched)}}
-  <div class="notice{{if .Emailed}} notice--confirmed{{end}}">
-    {{if .Emailed}}
+  <div class="notice{{if .MailNotice}} notice--confirmed{{end}}">
+    {{if .MailNotice}}
     {{icon "mail"}}
-    <span>We've emailed these details to {{.Booking.Email}}, with links to change or cancel.</span>
+    <span>{{.MailNotice}}</span>
     {{else}}
     {{icon "link"}}
-    <span><strong>Save this page.</strong> Its address is the only way to change or cancel your booking, so bookmark it or copy the link.</span>
+    <span><strong>Save this page.</strong> Bookmark it or copy the link{{if .CanReschedule}}: you need it to view, change or cancel your booking.{{else if .CanCancel}}: you need it to view or cancel your booking.{{else}} to view your booking again.{{end}}</span>
     {{end}}
   </div>
   {{end}}
@@ -52,7 +52,7 @@
     <div class="summary__when">{{.DateLabel}} · {{.TimeLabel}}</div>
     <div class="summary__row">
       {{if .IsWindow}}{{icon "calendar-clock"}}{{else}}{{icon "clock"}}{{end}}
-      <span>{{.EventName}}{{if .LengthLabel}} · {{.LengthLabel}}{{if .IsWindow}} on site{{end}}{{end}}</span>
+      <span>{{or .EventName "Appointment"}}{{if .LengthLabel}} · {{.LengthLabel}}{{if .IsWindow}} on site{{end}}{{end}}</span>
     </div>
     <div class="summary__row">
       {{icon "globe"}}
@@ -98,7 +98,7 @@
     {{if .ShowCancel}}
     <div class="cancel-confirm" role="region" aria-label="Cancel booking confirmation">
       <h2>Cancel this booking</h2>
-      <p class="small">You are cancelling {{.EventName}} on {{.DateLabel}} ({{.TimeLabel}}). We will release this time.</p>
+      <p class="small">You are cancelling {{or .EventName "your appointment"}} on {{.DateLabel}} ({{.TimeLabel}}). We will release this time.</p>
       <form class="form" method="post" action="/b/{{.Token}}/cancel">
         {{if .Embed}}<input type="hidden" name="embed" value="1">{{end}}
         <div class="field">

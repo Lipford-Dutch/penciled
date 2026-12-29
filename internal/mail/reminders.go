@@ -122,10 +122,7 @@ func (n *Notifier) sendReminder(ctx context.Context, b booking.Booking, now time
 	if cfg.Mail == nil {
 		return errMailOff
 	}
-	eventName := b.EventType
-	if et != nil {
-		eventName = et.Name
-	}
+	eventName := et.DisplayName()
 	password, err := cfg.Mail.Password(n.DataDir)
 	if err != nil {
 		return err

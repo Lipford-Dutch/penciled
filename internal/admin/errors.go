@@ -119,7 +119,7 @@ func (h *Handler) setConfigError(sh *shellData, err error) {
 		addFieldError(sh, fieldIDForKey(fe.Key), config.FieldLabel(fe.Key), fe.Msg)
 		return
 	}
-	sh.Error = "Could not save settings. Check your entries and try again."
+	sh.Error = "Could not save settings. Check the server log for details and try again."
 }
 
 // fieldErr returns the inline error message for fieldID, or "".
