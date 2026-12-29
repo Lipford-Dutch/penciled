@@ -9,8 +9,8 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/Lipford-Dutch/penciled/internal/api"
 	"github.com/Lipford-Dutch/penciled/internal/config"
+	"github.com/Lipford-Dutch/penciled/internal/ops"
 	"github.com/Lipford-Dutch/penciled/internal/store"
 )
 
@@ -54,7 +54,7 @@ func cmdTokens(gf globalFlags, args []string, stdout, stderr io.Writer) int {
 	fs.BoolVar(&gf.asJSON, "json", gf.asJSON, "JSON output")
 	if sub == "create" {
 		fs.StringVar(&name, "name", "", "what the token is for, such as the agent that uses it")
-		fs.StringVar(&scopeFlag, "scope", api.ScopeRead, "comma-separated scopes: read, book, admin")
+		fs.StringVar(&scopeFlag, "scope", ops.ScopeRead, "comma-separated scopes: read, book, admin")
 	}
 	pos, err := parseInterspersed(fs, rest)
 	if err != nil {
@@ -73,13 +73,13 @@ func cmdTokens(gf globalFlags, args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr, tokensUsage)
 			return exitUsage
 		}
-		scopes, err := api.ParseScopes(scopeFlag)
+		scopes, err := ops.ParseScopes(scopeFlag)
 		if err != nil {
 			fmt.Fprintf(stderr, "penciled: tokens create: %v\n", err)
 			return exitUsage
 		}
 		run = func(ctx context.Context, st *store.Store) int {
-			token, t, err := api.CreateToken(ctx, st, name, scopes, now)
+			token, t, err := ops.CreateToken(ctx, st, name, scopes, now)
 			if err != nil {
 				fmt.Fprintf(stderr, "penciled: tokens create: %v\n", err)
 				return exitError

@@ -55,13 +55,6 @@ func (s *Syncer) Trigger() {
 	}
 }
 
-// Run syncs at once and then every [calendar] refresh until ctx is done.
-// A failed sync is logged and tried again on the next tick.
-func (s *Syncer) Run(ctx context.Context) error {
-	s.syncLogged(ctx)
-	return s.Loop(ctx)
-}
-
 // Loop waits one [calendar] refresh (or until Trigger is called), syncs, and
 // repeats until ctx is done. Use it after a first SyncOnce of your own.
 func (s *Syncer) Loop(ctx context.Context) error {

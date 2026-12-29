@@ -6,6 +6,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/Lipford-Dutch/penciled/internal/ops"
 )
 
 func TestSkillMDAuthAndContent(t *testing.T) {
@@ -22,7 +24,7 @@ func TestSkillMDAuthAndContent(t *testing.T) {
 	wantProblem(t, rec, http.StatusUnauthorized, CodeUnauthorized)
 
 	// Valid bearer token returns markdown onboarding with Cache-Control: no-store.
-	tok := e.token(ScopeRead, ScopeBook)
+	tok := e.token(ops.ScopeRead, ops.ScopeBook)
 	rec = e.do("GET", "/api/skill.md", tok, "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /api/skill.md: %d %s", rec.Code, rec.Body.String())
@@ -60,7 +62,7 @@ func TestSkillMDAuthAndContent(t *testing.T) {
 	wantProblem(t, rec, http.StatusMethodNotAllowed, CodeMethodNotAllowed)
 
 	// Revoked token is immediately rejected.
-	stored, err := e.svc.Store.APITokenByHash(context.Background(), HashToken(tok))
+	stored, err := e.svc.Store.APITokenByHash(context.Background(), ops.HashToken(tok))
 	if err != nil {
 		t.Fatal(err)
 	}

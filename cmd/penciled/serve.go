@@ -59,12 +59,8 @@ func cmdServe(gf globalFlags, args []string, stdout, stderr io.Writer) int {
 	return exitOK
 }
 
-// serve starts the HTTP server on addrFlag (or [server] addr from config) and
+// serveWithRestore starts the HTTP server on addrFlag (or [server] addr from config) and
 // shuts down gracefully when ctx is cancelled.
-func serve(ctx context.Context, addrFlag, dataDir string, nowFn func() time.Time, stderr io.Writer, onReady func(addr string)) error {
-	return serveWithRestore(ctx, addrFlag, dataDir, false, nowFn, stderr, onReady)
-}
-
 func serveWithRestore(ctx context.Context, addrFlag, dataDir string, restoreFlag bool, nowFn func() time.Time, stderr io.Writer, onReady func(addr string)) error {
 	dir := config.DataDir(dataDir)
 	if err := ensureStarterConfig(dir, stderr); err != nil {

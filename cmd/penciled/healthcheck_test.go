@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"context"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -64,28 +63,12 @@ func TestLocalAddr(t *testing.T) {
 // /healthz, which is what a container with an empty volume does.
 func TestServeStarterConfig(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "data")
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	addrCh := make(chan string, 1)
-	errCh := make(chan error, 1)
-	var stderr bytes.Buffer
-	go func() {
-		errCh <- serve(ctx, "127.0.0.1:0", dir, nil, &stderr, func(addr string) { addrCh <- addr })
-	}()
-	var addr string
-	select {
-	case addr = <-addrCh:
-	case err := <-errCh:
-		t.Fatalf("serve exited early: %v\n%s", err, stderr.String())
-	case <-time.After(5 * time.Second):
-		t.Fatal("timed out waiting for server to listen")
-	}
+	base, stderr, stop := runTestServer(t, dir, false, nil, 5*time.Second, 0)
 	var out, errOut bytes.Buffer
-	if got := run([]string{"healthcheck", "--url", "http://" + addr + "/healthz"}, &out, &errOut); got != exitOK {
+	if got := run([]string{"healthcheck", "--url", base + "/healthz"}, &out, &errOut); got != exitOK {
 		t.Fatalf("healthcheck exit %d: %s", got, errOut.String())
 	}
-	cancel()
-	<-errCh
+	_ = stop()
 	body, err := os.ReadFile(filepath.Join(dir, "config.toml"))
 	if err != nil {
 		t.Fatal(err)

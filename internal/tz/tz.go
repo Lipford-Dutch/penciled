@@ -254,25 +254,3 @@ func Groups(extra ...string) []Group {
 		{Label: "All other time zones", Options: rest},
 	}
 }
-
-// All returns all canonical IANA time zone names (plus any extra) in sorted
-// order.
-func All(extra ...string) []string {
-	seen := make(map[string]bool, len(ianaZones)+len(extra))
-	out := make([]string, 0, len(ianaZones)+len(extra))
-	for _, z := range ianaZones {
-		if !seen[z] {
-			seen[z] = true
-			out = append(out, z)
-		}
-	}
-	for _, z := range extra {
-		z = strings.TrimSpace(z)
-		if z != "" && !seen[z] {
-			seen[z] = true
-			out = append(out, z)
-		}
-	}
-	sort.Strings(out)
-	return out
-}

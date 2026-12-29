@@ -233,8 +233,8 @@ func TestHealthzAndStatic(t *testing.T) {
 		t.Errorf("GET /healthz body = %q", rec.Body.String())
 	}
 
-	env.srv.RegisterHealthCheck(func() (string, bool, string) {
-		return "calendar", false, "sync failed"
+	env.srv.RegisterStatusCheck(func() (string, string, string) {
+		return "calendar", HealthDegraded, "sync failed"
 	})
 	rec2 := env.get("/healthz")
 	if rec2.Code != http.StatusOK {

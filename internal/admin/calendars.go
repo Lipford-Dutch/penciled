@@ -512,7 +512,6 @@ func (h *Handler) handleCalendarsSyncPost(w http.ResponseWriter, r *http.Request
 		DataDir:   h.svc.DataDir,
 		Store:     h.svc.Store,
 		Endpoints: h.googleEndpoints(),
-		CalDAV:    h.caldavHTTP,
 		Now:       h.now,
 		Logf:      h.logf,
 	}

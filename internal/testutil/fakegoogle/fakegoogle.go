@@ -108,9 +108,6 @@ func (f *Fake) WriteQueries() []string {
 // SetPrimaryID sets the real calendar ID returned for GET /calendars/primary.
 func (f *Fake) SetPrimaryID(id string) { f.mu.Lock(); f.primaryID = id; f.mu.Unlock() }
 
-// SetPageSize sets how many items a listing page holds at most.
-func (f *Fake) SetPageSize(n int) { f.mu.Lock(); f.pageSize = n; f.mu.Unlock() }
-
 // Revoke invalidates every refresh and access token, as when the owner
 // removes access or a Testing-status token expires.
 func (f *Fake) Revoke() {

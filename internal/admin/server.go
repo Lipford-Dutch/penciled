@@ -18,6 +18,7 @@ import (
 	"crypto/rand"
 	"encoding/base32"
 	"errors"
+
 	"github.com/Lipford-Dutch/penciled/internal/booking"
 	"github.com/Lipford-Dutch/penciled/internal/calendar"
 	"github.com/Lipford-Dutch/penciled/internal/config"
@@ -43,9 +44,6 @@ type Options struct {
 	// TriggerSync wakes the background calendar sync loop after calendar
 	// settings change or Google OAuth completes.
 	TriggerSync func()
-	// CalDAVHTTP is the HTTP client for CalDAV calendars; nil means the
-	// default (local addresses only with PENCILED_ALLOW_LOCAL_FEEDS=1).
-	CalDAVHTTP *http.Client
 	// SetupCode is the code first-run setup asks for; nil means the
 	// PENCILED_SETUP_CODE environment variable. Whenever it gives "", a code
 	// made at start (see Handler.SetupCode) is asked for instead: setup is
@@ -68,7 +66,6 @@ type Handler struct {
 	assets      Assets
 	googleEP    calendar.Endpoints
 	triggerSync func()
-	caldavHTTP  *http.Client
 	setupCode   func() string
 	ownerCode   func() string // PENCILED_SETUP_CODE (or Options.SetupCode) only, never the generated one
 	limiter     *rateLimiter
@@ -122,7 +119,6 @@ func New(svc *booking.Service, opts Options) (*Handler, error) {
 		assets:      opts.Assets,
 		googleEP:    opts.GoogleEndpoints,
 		triggerSync: opts.TriggerSync,
-		caldavHTTP:  opts.CalDAVHTTP,
 		setupCode:   setupCode,
 		ownerCode:   ownerCode,
 		limiter:     newRateLimiter(),

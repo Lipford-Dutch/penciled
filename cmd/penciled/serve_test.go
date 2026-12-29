@@ -1,8 +1,6 @@
 package main
 
 import (
-	"bytes"
-	"context"
 	"io"
 	"net/http"
 	"strings"
@@ -12,29 +10,8 @@ import (
 
 func TestServeHealthz(t *testing.T) {
 	dir := fixtureCopy(t)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
-	addrCh := make(chan string, 1)
-	errCh := make(chan error, 1)
-	var stderr bytes.Buffer
-
-	go func() {
-		errCh <- serve(ctx, "127.0.0.1:0", dir, nil, &stderr, func(addr string) {
-			addrCh <- addr
-		})
-	}()
-
-	var addr string
-	select {
-	case addr = <-addrCh:
-	case err := <-errCh:
-		t.Fatalf("serve exited early: %v\n%s", err, stderr.String())
-	case <-time.After(5 * time.Second):
-		t.Fatal("timed out waiting for server to listen")
-	}
-
-	resp, err := http.Get("http://" + addr + "/healthz")
+	base, stderr, stop := runTestServer(t, dir, false, nil, 5*time.Second, 5*time.Second)
+	resp, err := http.Get(base + "/healthz")
 	if err != nil {
 		t.Fatalf("GET /healthz: %v", err)
 	}
@@ -52,14 +29,7 @@ func TestServeHealthz(t *testing.T) {
 	if strings.Contains(stderr.String(), "calendar") {
 		t.Errorf("serve without calendars logged calendar work:\n%s", stderr.String())
 	}
-
-	cancel()
-	select {
-	case err := <-errCh:
-		if err != nil {
-			t.Fatalf("serve shutdown error: %v", err)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("timed out waiting for server shutdown")
+	if err := stop(); err != nil {
+		t.Fatalf("serve shutdown: %v", err)
 	}
 }
