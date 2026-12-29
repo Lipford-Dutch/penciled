@@ -49,10 +49,7 @@
 
     {{if or .Phone .Email}}
     <div class="booking-rail__contact">
-      <ul class="contact-lines" aria-label="Contact us">
-        {{if .Phone}}<li>{{icon "phone"}}{{if .PhoneURI}}<a href="{{.PhoneURI}}">{{.Phone}}</a>{{else}}{{.Phone}}{{end}}</li>{{end}}
-        {{if .Email}}<li>{{icon "mail"}}<a href="mailto:{{.Email}}">{{.Email}}</a></li>{{end}}
-      </ul>
+      {{template "contact-lines" .}}
     </div>
     {{end}}
   </aside>
@@ -137,50 +134,7 @@
 
     {{if .ShowPicker}}
     <section class="month" id="month" aria-label="Choose a date">
-      <div class="month__head">
-        <h2>{{.Picker.MonthLabel}}</h2>
-        <div class="month__nav">
-          {{if .Picker.PrevMonthHref}}
-          <a class="button button--small button--quiet" href="{{.Picker.PrevMonthHref}}" aria-label="Previous month">{{icon "chevron-left"}}</a>
-          {{else}}
-          <button class="button button--small button--quiet" type="button" disabled aria-label="Previous month">{{icon "chevron-left"}}</button>
-          {{end}}
-          {{if .Picker.NextMonthHref}}
-          <a class="button button--small button--quiet" href="{{.Picker.NextMonthHref}}" aria-label="Next month">{{icon "chevron-right"}}</a>
-          {{else}}
-          <button class="button button--small button--quiet" type="button" disabled aria-label="Next month">{{icon "chevron-right"}}</button>
-          {{end}}
-        </div>
-      </div>
-
-      <div class="month__grid" role="group" aria-label="{{.Picker.MonthLabel}}">
-        <span class="month__weekday" aria-hidden="true">Mon</span>
-        <span class="month__weekday" aria-hidden="true">Tue</span>
-        <span class="month__weekday" aria-hidden="true">Wed</span>
-        <span class="month__weekday" aria-hidden="true">Thu</span>
-        <span class="month__weekday" aria-hidden="true">Fri</span>
-        <span class="month__weekday" aria-hidden="true">Sat</span>
-        <span class="month__weekday" aria-hidden="true">Sun</span>
-
-        {{range .Picker.Days}}
-          {{if .Blank}}
-          <span aria-hidden="true"></span>
-          {{else if .HasOpen}}
-          <a class="day day--open{{if .IsToday}} day--today{{end}}" href="{{.Href}}"{{if .Selected}} aria-current="date"{{end}} aria-label="{{.AriaLabel}}">{{.Number}}</a>
-          {{else}}
-          <span class="day{{if .IsToday}} day--today{{end}}"><span aria-hidden="true">{{.Number}}</span><span class="sr-only">{{.AriaLabel}}</span></span>
-          {{end}}
-        {{end}}
-      </div>
-
-      {{if not .Picker.MonthHasOpen}}
-      <div class="month-empty">
-        <span>No openings in {{.Picker.MonthLabel}}.</span>
-        {{if .Picker.NextAvailableHref}}
-        <a class="month-empty__next" href="{{.Picker.NextAvailableHref}}">Next available: {{.Picker.NextAvailableText}}</a>
-        {{end}}
-      </div>
-      {{end}}
+      {{template "month-calendar" .}}
     </section>
 
     <form class="form" id="booking-form" method="post" action="/{{.EventType.Slug}}" novalidate>
@@ -204,16 +158,7 @@
         {{if .Picker.Slots}}
         <fieldset class="slots{{if .IsWindow}} windows{{end}}"{{if index .FieldErrors "start"}} aria-describedby="err-start"{{end}}>
           <legend>{{if .IsWindow}}Arrival windows{{else}}Open times{{end}}</legend>
-          {{range .Picker.Slots}}
-          <label class="slot{{if $.IsWindow}} window{{end}}">
-            <input type="radio" name="start" value="{{.Value}}"{{if .Checked}} checked{{end}}>
-            {{if $.IsWindow}}
-            <span>{{.Label}} <em>{{.CapacityNote}}</em></span>
-            {{else}}
-            <span>{{.Label}}</span>
-            {{end}}
-          </label>
-          {{end}}
+          {{template "slot-options" .}}
         </fieldset>
         {{else}}
         <p class="small muted">No open times on this day. Pick another day above.</p>
@@ -223,11 +168,7 @@
         <div class="field--error"><p class="hint" id="err-start">{{.}}</p></div>
         {{end}}
 
-        <div class="zone-note">
-          {{icon "globe"}}
-          <span>Times are shown in {{.Picker.TimeZoneLabel}}.</span>
-          {{if .ShowZone}}<a href="#change-zone">Change</a>{{end}}
-        </div>
+        {{template "zone-note" .}}
       </div>
 
       <h2>Your details</h2>
@@ -332,19 +273,7 @@
       {{else if .Picker.MonthParam}}
       <input type="hidden" name="month" value="{{.Picker.MonthParam}}">
       {{end}}
-      <div class="field">
-        <label for="tz-select">Time zone</label>
-        <select class="input" id="tz-select" name="tz">
-          {{range .Picker.ZoneGroups}}
-          <optgroup label="{{.Label}}">
-            {{range .Options}}
-            <option value="{{.Value}}"{{if eq .Value $.Picker.TimeZone}} selected{{end}}>{{.Label}}</option>
-            {{end}}
-          </optgroup>
-          {{end}}
-        </select>
-      </div>
-      <button class="button" type="submit">Change time zone</button>
+      {{template "zone-select" .}}
     </form>
     {{end}}
     {{if .DetectZone}}

@@ -19,19 +19,7 @@
     </div>
     {{if $f.Questions}}
     <div class="field-grid">
-      {{range $f.Questions}}
-      {{if eq .Kind "checkbox"}}
-      <label class="checkbox-row"><input type="checkbox" name="{{.Name}}" value="yes"{{if .Checked}} checked{{end}}{{if .Required}} required{{end}}> <span>{{.Label}}</span></label>
-      {{else if eq .Kind "choice"}}
-      {{$v := .Value}}
-      <label class="field">{{.Label}}{{if not .Required}} (optional){{end}}<select class="input" name="{{.Name}}"{{if .Required}} required{{end}}>
-        <option value="">Choose one</option>
-        {{range .Options}}<option value="{{.}}"{{if eq . $v}} selected{{end}}>{{.}}</option>{{end}}
-      </select></label>
-      {{else}}
-      <label class="field">{{.Label}}{{if not .Required}} (optional){{end}}<input class="input" name="{{.Name}}" maxlength="500" value="{{.Value}}"{{if .Required}} required{{end}}></label>
-      {{end}}
-      {{end}}
+      {{template "question-inputs" $f.Questions}}
     </div>
     {{end}}
     {{if $f.CanEmail}}
