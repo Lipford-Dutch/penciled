@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/Lipford-Dutch/penciled/internal/store"
 )
@@ -44,7 +45,52 @@ func TestMissingServiceOnAppointments(t *testing.T) {
 	detail := env.get(fmt.Sprintf("/admin/bookings/%d?action=cancel", b.ID)).Body.String()
 	wantAll(t, "detail", detail, `Appointment (<span class="mono">estimate-visit</span>)`, "You are cancelling the appointment for Cy")
 	wantAll(t, "list", env.get("/admin/bookings").Body.String(), "Appointment (estimate-visit)")
+	day := env.get("/admin/day?date=2027-03-08&action=close").Body.String()
+	wantAll(t, "day", day, "Cy</a> · Appointment (estimate-visit)", "Cy · Appointment (estimate-visit)</a>")
+	wantAll(t, "week", env.get("/admin/week?date=2027-03-08").Body.String(), "Appointment (estimate-visit)")
 	wantAll(t, "CSV", env.get("/admin/bookings/export?tab=upcoming").Body.String(), ",estimate-visit,")
+}
+
+func TestDeliveryLabelsMatchAppointment(t *testing.T) {
+	env := newTestEnv(t, true)
+	env.signIn(t, "owner-secret-pass-123")
+	b := bookMorningVisit(t, env)
+	ctx := t.Context()
+	kinds := []string{"confirmation", "reschedule", "cancellation", "on_the_way", "completed", "meeting_link"}
+	if err := env.st.WithTx(ctx, func(tx *store.Tx) error {
+		for _, kind := range kinds {
+			if _, err := tx.EnqueueMail(ctx, store.MailOutboxJob{
+				BookingID: b.ID, Kind: kind, CreatedAt: env.now, NextTryAt: env.now.Add(time.Hour),
+			}); err != nil {
+				return err
+			}
+		}
+		return tx.ScheduleReminders(ctx, b.ID, b.Start, []time.Duration{48 * time.Hour, 90 * time.Minute}, env.now)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, kind := range kinds {
+		if err := env.st.RecordMail(ctx, store.MailLog{
+			BookingID: b.ID, Kind: kind, RecipientRole: store.MailRoleVisitor, Status: store.MailStatusFailed, At: env.now,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rems, err := env.st.Reminders(ctx, b.ID)
+	if err != nil || len(rems) != 2 {
+		t.Fatalf("reminders = %v, %v", rems, err)
+	}
+	for _, rem := range rems {
+		if err := env.st.FinishReminder(ctx, rem.ID, store.ReminderFailed, 1, time.Time{}, "", env.now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, path := range []string{"/admin/delivery", fmt.Sprintf("/admin/bookings/%d", b.ID)} {
+		body := env.get(path).Body.String()
+		wantAll(t, path, body, ">Confirmation<", ">Appointment update<", ">Cancellation<", ">On the way<",
+			">Visit completed<", ">Meeting link<", ">48h before<", ">90m before<", ">Failed<")
+		wantNone(t, path, body, ">2880m before<", ">failed<")
+	}
 }
 
 func TestSetupFinishedWhenAutomaticSignInFails(t *testing.T) {

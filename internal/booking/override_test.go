@@ -3,6 +3,8 @@ package booking
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -56,6 +58,21 @@ func TestBookAnywayIgnoresPublicRules(t *testing.T) {
 	r.End = far.Add(time.Hour)
 	if _, err := s.Book(ctx, r, now); !errors.Is(err, ErrOutsideArea) {
 		t.Fatalf("outside the area = %v, want ErrOutsideArea", err)
+	}
+}
+
+func TestConflictsAfterServiceRemoval(t *testing.T) {
+	s := newService(t, serviceDir(t))
+	start := mustTime("2027-03-12T14:00:00Z")
+	if _, err := s.Book(t.Context(), req("intro-call", start, "Pat"), now); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(s.DataDir, "types", "intro-call.toml")); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Conflicts(t.Context(), "service-visit", start, start.Add(time.Hour), "")
+	if err != nil || len(got) != 1 || got[0].What != "Pat · Appointment (intro-call)" {
+		t.Fatalf("conflicts = %+v, %v", got, err)
 	}
 }
 

@@ -51,7 +51,7 @@ func (h *Handler) closeDay(r *http.Request, cfg *config.Config, sheet booking.Da
 			ID:      j.ID,
 			When:    config.FormatClock(j.Start.In(sheet.Location), cfg.Business.TimeFormat),
 			Name:    j.Name,
-			Service: j.EventName,
+			Service: scheduleServiceName(j),
 		})
 	}
 	return v

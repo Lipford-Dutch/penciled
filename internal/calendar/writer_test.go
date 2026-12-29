@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Lipford-Dutch/penciled/internal/booking"
+	"github.com/Lipford-Dutch/penciled/internal/config"
 	"github.com/Lipford-Dutch/penciled/internal/store"
 	"github.com/Lipford-Dutch/penciled/internal/testutil/fakegoogle"
 )
@@ -66,6 +67,25 @@ func TestWriteBackLifecycle(t *testing.T) {
 	}
 	if r := row(t, e, b.ID); r.State != store.EventDone {
 		t.Errorf("row after cancel = %+v", r)
+	}
+}
+
+func TestWriteBackWindowAfterServiceRemoval(t *testing.T) {
+	e := newEnv(t, "")
+	w := Writer{DataDir: e.dir}
+	b := store.Booking{EventType: "service-visit", Name: "Pat", Kind: "window", Start: call9, End: call9.Add(2 * time.Hour)}
+	cfg, err := config.LoadConfig(e.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	summary, desc, _ := w.eventText(b, cfg, func(s string) string { return s })
+	if summary != "Appointment: Pat (arrival 9:00 AM to 11:00 AM)" ||
+		!strings.Contains(desc, "Arrival window 9:00 AM to 11:00 AM America/New_York.") {
+		t.Errorf("missing service: %q, %q", summary, desc)
+	}
+	ev := w.event(b, "test", cfg)
+	if ev.Start.TimeZone != "America/New_York" || ev.End.TimeZone != "America/New_York" || ev.Start.DateTime != "2027-03-12T14:00:00Z" {
+		t.Errorf("wrong event times: %+v to %+v", ev.Start, ev.End)
 	}
 }
 

@@ -118,9 +118,10 @@ Without `--postal`, `slots` uses the flat `travel_buffer` and says so.
 ## 4. Your schedule (day sheet)
 
 The schedule (**Today** in the admin, `penciled day` on the command line)
-lists one day's confirmed appointments in order: window or time,
-customer, phone, address, note, and between two visits the travel allowed for and
-whether it came from the zone table or the flat buffer.
+lists the day's confirmed appointments in order, with the window or time,
+customer, phone, address and note. Between visits, the admin shows the
+travel time and where it came from, either **Travel table** in Settings
+or **Fallback travel time** on the service form.
 
 ```bash
 penciled day                 # today

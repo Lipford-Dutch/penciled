@@ -13,6 +13,15 @@ import (
 	"github.com/Lipford-Dutch/penciled/internal/web"
 )
 
+func TestTravelTextUsesSettingsLabels(t *testing.T) {
+	if got := travelText(booking.DayJob{TravelSource: booking.TravelBuffer}); got != "0 min · Fallback travel time" {
+		t.Errorf("fallback travel: %q", got)
+	}
+	if got := travelText(booking.DayJob{TravelSource: booking.TravelTable, Travel: 45 * time.Minute}); got != "45 min · Travel table" {
+		t.Errorf("travel table: %q", got)
+	}
+}
+
 // With a crew filter the confirm step reads the whole day again. When that
 // read fails it must not say the day is empty.
 func TestCloseDayConfirmAfterFailedLookup(t *testing.T) {

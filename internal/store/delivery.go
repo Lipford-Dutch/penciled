@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"slices"
 	"time"
 )
@@ -25,10 +24,11 @@ const (
 type DeliveryItem struct {
 	Kind      string
 	ID        int64
-	Provider  string // "google" or "caldav" for calendar items
-	SubKind   string // mail kind, reminder lead, calendar id, or webhook event
-	BookingID int64  // 0 when not tied to a single appointment
-	State     string // "failed", "retrying" or "held"
+	Provider  string        // "google" or "caldav" for calendar items
+	SubKind   string        // mail kind, calendar id, or webhook event
+	Lead      time.Duration // reminder only
+	BookingID int64         // 0 when not tied to a single appointment
+	State     string        // "failed", "retrying" or "held"
 	Attempts  int
 	Error     string
 	At        time.Time
@@ -170,7 +170,7 @@ func (s *Store) deliveryReminderItems(ctx context.Context, paused bool, now time
 		out = append(out, DeliveryItem{
 			Kind:      DeliveryKindReminder,
 			ID:        id,
-			SubKind:   fmt.Sprintf("%dm before", leadMin),
+			Lead:      time.Duration(leadMin) * time.Minute,
 			BookingID: bid,
 			State:     state,
 			Attempts:  attempts,
