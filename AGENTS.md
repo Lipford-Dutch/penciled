@@ -10,8 +10,9 @@ service areas, travel time, crews) is one option, chosen by `[business] mode`.
 `scripts/accept.sh` on Linux and macOS.
 
 ## Status
-M0 to M8 (#1 to #9) and the work since are merged and released; what shipped
-is in `CHANGELOG.md`, not here. Still to check before v1: re-run #16 against a
+M0 to M8 (#1 to #9) and the work since, up to v0.3.2, are released.
+`CHANGELOG.md` says what each release has; a merge after the latest tag is not
+released yet. Still to check before v1: re-run #16 against a
 real Google account, and try first-run setup in Docker.
 
 ## GoC agent workflow

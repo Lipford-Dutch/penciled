@@ -98,7 +98,8 @@ internal/ops/        the owner's operation contract over internal/booking: token
 internal/api/        the owner's REST API at /api/v1: the HTTP edge of internal/ops, problem+json
 internal/mcp/        the MCP server over HTTP and stdio: another edge of internal/ops
 internal/webhook/    outbound webhook delivery
-internal/netguard/   refuses outbound calls to private and other non-public addresses
+internal/netguard/   refuses outbound calls to non-public addresses; private ones can be allowed for
+                     calendars (PENCILED_ALLOW_LOCAL_FEEDS=1) and webhooks (PENCILED_ALLOW_LOCAL_WEBHOOKS=1)
 internal/tz/         time zone names for people
 internal/testutil/   fakes for tests: ICS, Google, CalDAV, SMTP
 testdata/data/       fixture data folder: config.toml and types/*.toml
@@ -130,7 +131,9 @@ Rules:
   error, which `booking` returns as `ErrUnavailable`: no slot is offered and no
   booking taken, and the pages answer 503 "Online booking is paused". A source
   that fails later keeps its last busy time. Calendar write-back is a `Notifier` that marks the
-  booking's event pending, tries once, and is retried on each sync; event ids
+  booking's event pending, tries once, and is retried by `serve` and on each
+  sync. A CalDAV write that failed first waits out its backoff (30 seconds, up
+  to 15 minutes); a new change to the booking tries at once. Event ids
   are chosen by penciled so a retry never duplicates an event.
 - Event-type files and the config file are the source of truth for settings; the
   database is the source of truth for bookings. The web admin edits those files
@@ -276,7 +279,7 @@ GET  /static/logo                   the owner's logo ([brand] logo), re-checked 
 Exit codes: 0 ok, 1 error, 2 usage, 3 not found, 4 slot no longer open.
 Global flags: `--data <dir>`, `--json`, and `--now <RFC3339>` (a testing aid that
 pins the clock on `slots`, `book`, `bookings`, `cancel`, `reschedule`, `serve`,
-`sync`, `check`, `day` and `tokens`). Config
+`sync`, `check`, `day`, `tokens`, `mcp` and `outbound`). Config
 precedence: flag > env > file > default (`--data` > `PENCILED_DATA` > `./data`;
 `serve --addr` > `PENCILED_ADDR` > `server.addr`; `PENCILED_BASE_URL` >
 `server.base_url`). `serve` on a data folder without `config.toml` writes a
