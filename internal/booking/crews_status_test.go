@@ -227,7 +227,19 @@ func TestMultiCrewCalendarFailure(t *testing.T) {
 		t.Fatalf("one calendar down: got %q, %v; want truck-2", b.CrewSlug, err)
 	}
 
+	// Truck 2 is booked at 09:00. Truck 1's failed calendar must not
+	// make that time appear available, but 10:00 is still open.
+	from, to := req.Start, req.Start.Add(2*time.Hour)
+	open, err := svc.Open(t.Context(), req.Type, from, to, now)
+	if err != nil || len(open) != 1 || !open[0].Start.Equal(from.Add(time.Hour)) {
+		t.Errorf("one calendar down: got %v, %v; want only 10:00", open, err)
+	}
+
 	busy.errBy["truck-2"] = unavailable
+	open, err = svc.Open(t.Context(), req.Type, from, to, now)
+	if !errors.Is(err, unavailable) || len(open) != 0 {
+		t.Errorf("both calendars down: got %v, %v; want no times and calendar error", open, err)
+	}
 	req.Start = req.Start.Add(time.Hour)
 	if _, err := svc.Book(t.Context(), req, now); !errors.Is(err, unavailable) {
 		t.Fatalf("both calendars down: got %v, want calendar error", err)
