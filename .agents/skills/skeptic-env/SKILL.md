@@ -6,8 +6,8 @@ description: "How a skeptical reviewer builds, runs, seeds and attacks penciled.
 # skeptic-env — penciled
 
 Self-hosted booking: one Go binary serving public booking pages and an owner
-admin, reading busy time from Google Calendar and ICS feeds, storing bookings
-in SQLite. "Done" for v1 is every row marked v1 in `docs/PLAN.md` §3 passing
+admin, reading busy time from Google Calendar, CalDAV and ICS feeds, storing
+bookings in SQLite. "Done" for v1 is every row marked v1 in `docs/PLAN.md` §3 passing
 `scripts/accept.sh` on Linux and macOS.
 
 ## Stack and commands
@@ -33,9 +33,10 @@ live install at penciled.kodade.com. `--now <RFC3339>` pins the clock on
 `slots`, `book`, `bookings`, `cancel`, `reschedule`, `serve`, `sync`, `check`
 and `day`; the fixtures are dated around 2027-03-12.
 
-Calendars and mail are never real. The fakes are `internal/testutil/fakeics`
-and `internal/testutil/fakegoogle` (each has a tiny server under `server/`);
-`scripts/accept.sh` shows how to start them and the SMTP sink. No Google
+Calendars and mail are never real. The fakes are in `internal/testutil/`:
+`fakeics` and `fakegoogle` (each has a tiny server under `server/`),
+`fakecaldav` (a handler for tests) and `fakesmtp` (the SMTP sink).
+`scripts/accept.sh` shows how to start the feed server and the sink. No Google
 account, real feed or real mailbox may be contacted.
 
 ## Platforms

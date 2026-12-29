@@ -105,7 +105,7 @@ is free, and booking assigns an available crew inside the booking transaction.
 
 ### `[server]` (optional)
 
-Used by the web server (from M3) and for links in pages and mail.
+Used by the web server and for links in pages and mail.
 
 ```toml
 [server]
@@ -429,7 +429,7 @@ settings, store it in `secrets/smtp_password` (or an environment variable via
 
 ## `types/<slug>.toml`
 
-The file name without `.toml` is the event type's slug and URL path. It must match `[a-z0-9][a-z0-9-]*`. The slugs `b`, `static`, `healthz` and `admin` are reserved and rejected by `penciled check`.
+The file name without `.toml` is the event type's slug and URL path. It must match `[a-z0-9][a-z0-9-]*`. The slugs `b`, `static`, `healthz`, `admin`, `api` and `mcp` are reserved and rejected by `penciled check`.
 
 | Key | Required | Default | Description |
 |---|---|---|---|

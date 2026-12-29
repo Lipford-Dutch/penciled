@@ -114,8 +114,8 @@ so two requests for the last place cannot both win. Mail and calendar
 write-back follow as for any booking.
 
 **Meeting methods.** An event type lists the `meetings` it offers, by key
-(`address`, `office`, `we_call`, `you_call`, `video`, `other`); always
-present, maybe empty. When it lists more than one, the create body names
+(`address`, `office`, `we_call`, `you_call`, `video`, `google_meet`, `other`);
+always present, maybe empty. When it lists more than one, the create body names
 one in `"meeting"`; `we_call` also needs `phone`. A missing or unknown method
 is `422 invalid_field` with `field` set to `meeting`. Every booking with a
 method comes back with a `meeting` object:
@@ -125,7 +125,8 @@ method comes back with a `meeting` object:
             "url": "https://zoom.us/j/1234567890", "note": "The room opens five minutes early."}
 ```
 
-`url` is the join link (`video`), `phone` the number to dial (the owner's for
+`url` is the join link (`video`, and `google_meet` once Google has made it),
+`phone` the number to dial (the owner's for
 `you_call`, the customer's for `we_call`), `address` the office (`office`) or
 the customer's address (`address`), and `note` the owner's instructions or
 the text of `other`. A booking whose service has no methods has no `meeting`.
