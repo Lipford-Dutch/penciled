@@ -13,31 +13,35 @@ on:
         type: string
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-desktop-${{ github.ref }}
   cancel-in-progress: false
 
+env:
+  NODE_VERSION: '22.24.0'
+  TAURI_CLI_VERSION: '2.13.1'
+
 jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
   macos:
     name: macOS (arm64 signed & notarized)
     runs-on: macos-latest
+    needs: checks
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: go.mod
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: '22'
-
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-apple-darwin
+          node-version: ${{ env.NODE_VERSION }}
 
       - name: Resolve tag
         id: meta
@@ -60,7 +64,7 @@ jobs:
           echo "release_tag=${RELEASE_TAG}" >> "$GITHUB_OUTPUT"
 
       - name: Install Tauri CLI v2
-        run: npm install -g @tauri-apps/cli@2
+        run: npm install -g "@tauri-apps/cli@${{ env.TAURI_CLI_VERSION }}"
 
       - name: Build penciled Go binary
         env:
@@ -75,7 +79,7 @@ jobs:
 
       - name: Build Tauri macOS app bundle
         working-directory: desktop
-        run: tauri build --target aarch64-apple-darwin --bundles app
+        run: tauri build --target aarch64-apple-darwin --bundles app -- --locked
 
       - name: Import signing certificate, sign, package DMG, and notarize
         env:
@@ -163,7 +167,7 @@ jobs:
           security delete-keychain "$KEYCHAIN_PATH" || true
 
       - name: Upload workflow artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: penciled-desktop-macos-${{ steps.meta.outputs.tag }}
           path: dist-desktop/*.dmg
@@ -172,23 +176,22 @@ jobs:
   windows:
     name: Windows (x64 signed NSIS)
     runs-on: windows-latest
+    needs: checks
     timeout-minutes: 45
     env:
       AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
       AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
       AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: go.mod
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: '22'
-
-      - uses: dtolnay/rust-toolchain@stable
+          node-version: ${{ env.NODE_VERSION }}
 
       - name: Resolve tag
         id: meta
@@ -213,7 +216,7 @@ jobs:
 
       - name: Install Tauri CLI v2
         shell: pwsh
-        run: npm install -g @tauri-apps/cli@2
+        run: npm install -g "@tauri-apps/cli@${{ env.TAURI_CLI_VERSION }}"
 
       - name: Build penciled Go binary
         shell: pwsh
@@ -229,7 +232,7 @@ jobs:
       - name: Build Tauri Windows NSIS installer
         working-directory: desktop
         shell: pwsh
-        run: tauri build --bundles nsis
+        run: tauri build --bundles nsis -- --locked
 
       - name: Stage NSIS installer
         shell: pwsh
@@ -255,7 +258,7 @@ jobs:
             --allow-no-subscriptions
 
       - name: Sign Windows installer with Azure Artifact Signing
-        uses: azure/artifact-signing-action@v2
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
         with:
           endpoint: https://eus.codesigning.azure.net/
           trusted-signing-account-name: kodade-signing
@@ -279,7 +282,7 @@ jobs:
           }
 
       - name: Upload workflow artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: penciled-desktop-windows-${{ steps.meta.outputs.tag }}
           path: dist-desktop/Penciled-*-Windows-x64-setup.exe
@@ -288,19 +291,18 @@ jobs:
   linux:
     name: Linux (x64 deb & AppImage)
     runs-on: ubuntu-latest
+    needs: checks
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: go.mod
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: '22'
-
-      - uses: dtolnay/rust-toolchain@stable
+          node-version: ${{ env.NODE_VERSION }}
 
       - name: Resolve tag
         id: meta
@@ -338,7 +340,7 @@ jobs:
             patchelf
 
       - name: Install Tauri CLI v2
-        run: npm install -g @tauri-apps/cli@2
+        run: npm install -g "@tauri-apps/cli@${{ env.TAURI_CLI_VERSION }}"
 
       - name: Build penciled Go binary
         env:
@@ -355,7 +357,7 @@ jobs:
         working-directory: desktop
         env:
           NO_STRIP: 'true'
-        run: tauri build --bundles deb,appimage
+        run: tauri build --bundles deb,appimage -- --locked
 
       - name: Stage Linux bundles
         env:
@@ -372,7 +374,7 @@ jobs:
           ls -lh dist-desktop/
 
       - name: Upload workflow artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: penciled-desktop-linux-${{ steps.meta.outputs.tag }}
           path: |
@@ -383,6 +385,8 @@ jobs:
   publish:
     name: Publish Desktop Assets
     needs: [macos, windows, linux]
+    permissions:
+      contents: write
     if: github.event_name == 'push' || inputs.release_tag != ''
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -402,19 +406,19 @@ jobs:
           echo "release_tag=${RELEASE_TAG}" >> "$GITHUB_OUTPUT"
 
       - name: Download macOS artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: penciled-desktop-macos-${{ steps.meta.outputs.release_tag }}
           path: dist-desktop
 
       - name: Download Windows artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: penciled-desktop-windows-${{ steps.meta.outputs.release_tag }}
           path: dist-desktop
 
       - name: Download Linux artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: penciled-desktop-linux-${{ steps.meta.outputs.release_tag }}
           path: dist-desktop
