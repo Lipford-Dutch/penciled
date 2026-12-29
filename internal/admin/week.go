@@ -98,10 +98,7 @@ func (h *Handler) handleWeekGet(w http.ResponseWriter, r *http.Request) {
 		items := make([]weekItem, 0, len(wd.Jobs))
 		for _, j := range wd.Jobs {
 			st, en := j.Start.In(sheet.Location), j.End.In(sheet.Location)
-			when := config.FormatClock(st, tf)
-			if j.Kind == "window" {
-				when = config.FormatClock(st, tf) + "–" + config.FormatClock(en, tf)
-			}
+			when := appointmentTime(st, en, j.Kind, tf, "–")
 			items = append(items, weekItem{
 				When:      when,
 				Name:      j.Name,

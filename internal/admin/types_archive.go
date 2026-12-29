@@ -8,14 +8,14 @@ import (
 )
 
 func (h *Handler) handleTypeArchivePost(w http.ResponseWriter, r *http.Request) {
-	h.setTypeArchived(w, r, true)
+	h.mutateType(w, r, "archive")
 }
 
 func (h *Handler) handleTypeRestorePost(w http.ResponseWriter, r *http.Request) {
-	h.setTypeArchived(w, r, false)
+	h.mutateType(w, r, "restore")
 }
 
-func (h *Handler) setTypeArchived(w http.ResponseWriter, r *http.Request, archived bool) {
+func (h *Handler) mutateType(w http.ResponseWriter, r *http.Request, action string) {
 	slug := r.PathValue("slug")
 	_, et, err := config.LoadType(h.svc.DataDir, slug)
 	if errors.Is(err, config.ErrNotFound) {
@@ -23,26 +23,39 @@ func (h *Handler) setTypeArchived(w http.ResponseWriter, r *http.Request, archiv
 		return
 	}
 	if err != nil {
+		if action == "toggle" {
+			h.renderAuthError(w, http.StatusInternalServerError, "Could not load service", err.Error())
+			return
+		}
 		h.logf("admin: load type %q for archive: %v", slug, err)
 		h.renderAuthError(w, http.StatusInternalServerError, "Could not load service", "Please try again.")
 		return
 	}
 	fh := r.FormValue("file_hash")
-	et.Archived = archived
+	var success string
+	switch action {
+	case "toggle":
+		et.Enabled = !et.Enabled
+		success = "saved=1"
+	case "archive":
+		et.Archived = true
+		success = "flash=archived"
+	case "restore":
+		et.Archived = false
+		success = "flash=restored"
+	}
 	if _, err := config.SaveEventType(h.svc.DataDir, et, fh); err != nil {
 		if errors.Is(err, config.ErrStale) {
 			http.Redirect(w, r, "/admin/event-types?err=stale", http.StatusSeeOther)
 			return
 		}
-		h.logf("admin: save archived=%t for %q: %v", archived, slug, err)
+		if action != "toggle" {
+			h.logf("admin: save archived=%t for %q: %v", et.Archived, slug, err)
+		}
 		http.Redirect(w, r, "/admin/event-types?err=save_failed", http.StatusSeeOther)
 		return
 	}
-	if archived {
-		http.Redirect(w, r, "/admin/event-types?flash=archived", http.StatusSeeOther)
-		return
-	}
-	http.Redirect(w, r, "/admin/event-types?flash=restored", http.StatusSeeOther)
+	http.Redirect(w, r, "/admin/event-types?"+success, http.StatusSeeOther)
 }
 
 func (h *Handler) handleTypeDeletePost(w http.ResponseWriter, r *http.Request) {

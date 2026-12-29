@@ -70,11 +70,6 @@ func (h *Handler) handleOutboundResumePost(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	h.logf("admin: outbound delivery resumed from the admin")
-	if h.svc.WakeNotify != nil {
-		h.svc.WakeNotify()
-	}
-	if h.triggerSync != nil {
-		h.triggerSync()
-	}
+	h.wakeDelivery("")
 	http.Redirect(w, r, "/admin?outbound=resumed", http.StatusSeeOther)
 }

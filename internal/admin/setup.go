@@ -87,21 +87,19 @@ func (h *Handler) handleSetupPost(w http.ResponseWriter, r *http.Request) {
 		d.Error = msg
 		h.render(w, status, "setup.html", d)
 	}
+	renderErrors := func(status int, sh shellData) {
+		d.Error, d.FieldErrors, d.ErrorItems = sh.Error, sh.FieldErrors, sh.ErrorItems
+		h.render(w, status, "setup.html", d)
+	}
 	failField := func(status int, fieldID, label, msg string) {
 		var sh shellData
 		addFieldError(&sh, fieldID, label, msg)
-		d.Error = sh.Error
-		d.FieldErrors = sh.FieldErrors
-		d.ErrorItems = sh.ErrorItems
-		h.render(w, status, "setup.html", d)
+		renderErrors(status, sh)
 	}
 	failConfig := func(status int, err error) {
 		var sh shellData
 		h.setConfigError(&sh, err)
-		d.Error = sh.Error
-		d.FieldErrors = sh.FieldErrors
-		d.ErrorItems = sh.ErrorItems
-		h.render(w, status, "setup.html", d)
+		renderErrors(status, sh)
 	}
 
 	h.setupMu.Lock()
@@ -125,13 +123,11 @@ func (h *Handler) handleSetupPost(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Setup always needs the code: the owner's, or the one in the server log.
-	{
-		gotSum := sha256.Sum256([]byte(strings.TrimSpace(r.FormValue("setup_code"))))
-		wantSum := sha256.Sum256([]byte(h.setupCode()))
-		if subtle.ConstantTimeCompare(gotSum[:], wantSum[:]) != 1 {
-			failField(http.StatusForbidden, "setup_code", "Setup code", "does not match. It is in the log penciled wrote when it started, on the line that mentions /admin/setup.")
-			return
-		}
+	gotSum := sha256.Sum256([]byte(strings.TrimSpace(r.FormValue("setup_code"))))
+	wantSum := sha256.Sum256([]byte(h.setupCode()))
+	if subtle.ConstantTimeCompare(gotSum[:], wantSum[:]) != 1 {
+		failField(http.StatusForbidden, "setup_code", "Setup code", "does not match. It is in the log penciled wrote when it started, on the line that mentions /admin/setup.")
+		return
 	}
 	refund()
 
@@ -162,7 +158,7 @@ func (h *Handler) handleSetupPost(w http.ResponseWriter, r *http.Request) {
 	// Refuse to silently overwrite existing settings that cannot be read.
 	cfg, err := config.LoadConfig(h.svc.DataDir)
 	if err != nil {
-		if _, statErr := os.Stat(filepath.Join(h.svc.DataDir, "config.toml")); statErr == nil || !errors.Is(statErr, os.ErrNotExist) {
+		if _, statErr := os.Stat(filepath.Join(h.svc.DataDir, "config.toml")); !errors.Is(statErr, os.ErrNotExist) {
 			h.logf("admin: setup: existing config.toml: %v", err)
 			fail(http.StatusInternalServerError, "penciled's existing settings could not be read. Fix or remove them (see the server log), then finish setup.")
 			return

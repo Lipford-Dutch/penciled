@@ -147,30 +147,10 @@ func (h *Handler) handleTokensCreatePost(w http.ResponseWriter, r *http.Request)
 			scopes = append(scopes, sc)
 		}
 	}
-	// Reject any unknown scope value sent in the form.
-	for _, sc := range rawScopes {
-		if !slices.Contains(ops.Scopes, sc) {
-			d, err := h.buildTokensData(r)
-			if err != nil {
-				h.logf("admin: tokens list: %v", err)
-				h.renderAuthError(w, http.StatusInternalServerError, "Could not load API tokens", "Please try again.")
-				return
-			}
-			d.Name = name
-			d.ScopeRead = slices.Contains(scopes, ops.ScopeRead)
-			d.ScopeBook = slices.Contains(scopes, ops.ScopeBook)
-			d.ScopeAdmin = slices.Contains(scopes, ops.ScopeAdmin)
-			d.Error = "Unknown scope selected."
-			h.render(w, http.StatusUnprocessableEntity, "tokens.html", d)
-			return
-		}
-	}
-
-	rawToken, tok, err := ops.CreateToken(r.Context(), h.svc.Store, name, scopes, h.now())
-	if err != nil {
-		d, listErr := h.buildTokensData(r)
-		if listErr != nil {
-			h.logf("admin: tokens list: %v", listErr)
+	renderError := func(createErr error) {
+		d, err := h.buildTokensData(r)
+		if err != nil {
+			h.logf("admin: tokens list: %v", err)
 			h.renderAuthError(w, http.StatusInternalServerError, "Could not load API tokens", "Please try again.")
 			return
 		}
@@ -178,14 +158,27 @@ func (h *Handler) handleTokensCreatePost(w http.ResponseWriter, r *http.Request)
 		d.ScopeRead = slices.Contains(scopes, ops.ScopeRead)
 		d.ScopeBook = slices.Contains(scopes, ops.ScopeBook)
 		d.ScopeAdmin = slices.Contains(scopes, ops.ScopeAdmin)
-		if name == "" {
+		if createErr == nil {
+			d.Error = "Unknown scope selected."
+		} else if name == "" {
 			addFieldError(&d.shellData, "token_name", "Token name", "must not be empty")
 		} else if len(scopes) == 0 {
 			addFieldError(&d.shellData, "token_scopes", "Scopes", "choose at least one scope")
 		} else {
-			d.Error = err.Error()
+			d.Error = createErr.Error()
 		}
 		h.render(w, http.StatusUnprocessableEntity, "tokens.html", d)
+	}
+	for _, sc := range rawScopes {
+		if !slices.Contains(ops.Scopes, sc) {
+			renderError(nil)
+			return
+		}
+	}
+
+	rawToken, tok, err := ops.CreateToken(r.Context(), h.svc.Store, name, scopes, h.now())
+	if err != nil {
+		renderError(err)
 		return
 	}
 

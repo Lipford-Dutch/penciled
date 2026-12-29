@@ -87,8 +87,8 @@ func (h *Handler) handleMailPost(w http.ResponseWriter, r *http.Request) {
 		}
 
 		// Write-only password: empty on save keeps what is already configured.
-		// Validate and save config.toml BEFORE writing the secret file so a
-		// refused save (400 or 409) leaves any existing secret byte-identical.
+		// Validation and the first stale check precede the secret write.
+		// SaveConfig then checks the hash again before writing config.toml.
 		pw := r.FormValue("password")
 		if pw != "" {
 			m.PasswordFile = "secrets/smtp_password"
@@ -106,17 +106,19 @@ func (h *Handler) handleMailPost(w http.ResponseWriter, r *http.Request) {
 		h.render(w, http.StatusBadRequest, "mail.html", d)
 		return
 	}
+	renderStale := func(fresh string) {
+		d := parseMailForm(r, h.newShell(r, "Email", "connect/mail"), cfg)
+		d.FileHash = fresh
+		d.StaleConflict = true
+		if cur, lerr := config.LoadConfig(h.svc.DataDir); lerr == nil {
+			d.CurrentOnDisk = string(config.FormatConfig(cur))
+		}
+		d.Error = "These settings changed since you opened this page. Review the current settings below and save again to overwrite them."
+		h.render(w, http.StatusConflict, "mail.html", d)
+	}
 	if fh != "" {
 		if curHash, herr := config.ConfigHash(h.svc.DataDir); herr == nil && curHash != fh {
-			fresh, _ := config.ConfigHash(h.svc.DataDir)
-			d := parseMailForm(r, h.newShell(r, "Email", "connect/mail"), cfg)
-			d.FileHash = fresh
-			d.StaleConflict = true
-			if cur, lerr := config.LoadConfig(h.svc.DataDir); lerr == nil && cur != nil {
-				d.CurrentOnDisk = string(config.FormatConfig(cur))
-			}
-			d.Error = "These settings changed since you opened this page. Review the current settings below and save again to overwrite them."
-			h.render(w, http.StatusConflict, "mail.html", d)
+			renderStale(curHash)
 			return
 		}
 	}
@@ -134,14 +136,7 @@ func (h *Handler) handleMailPost(w http.ResponseWriter, r *http.Request) {
 	_, err = config.SaveConfig(h.svc.DataDir, &next, fh)
 	if errors.Is(err, config.ErrStale) {
 		fresh, _ := config.ConfigHash(h.svc.DataDir)
-		d := parseMailForm(r, h.newShell(r, "Email", "connect/mail"), cfg)
-		d.FileHash = fresh
-		d.StaleConflict = true
-		if cur, lerr := config.LoadConfig(h.svc.DataDir); lerr == nil && cur != nil {
-			d.CurrentOnDisk = string(config.FormatConfig(cur))
-		}
-		d.Error = "These settings changed since you opened this page. Review the current settings below and save again to overwrite them."
-		h.render(w, http.StatusConflict, "mail.html", d)
+		renderStale(fresh)
 		return
 	}
 	if err != nil {

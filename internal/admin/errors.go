@@ -25,11 +25,6 @@ var (
 // or "" if there is no single input for that key.
 func fieldIDForKey(key string) string {
 	key = strings.TrimPrefix(key, "service_area.")
-	if row := rowKeyRe.FindStringSubmatch(key); row != nil {
-		prefix := map[string]string{"windows": "win_", "zones": "zone_", "travel": "travel_"}[row[1]]
-		field := strings.TrimPrefix(row[3], "postal_")
-		return prefix + field + "_" + row[2]
-	}
 	if m := qIndexedRe.FindStringSubmatch(key); m != nil {
 		return "q_" + m[2] + "_" + m[1]
 	}
@@ -50,6 +45,20 @@ func fieldIDForKey(key string) string {
 		}
 		return field
 	}
+	if table, _, dotted := strings.Cut(key, "."); dotted && (table == "override" || strings.HasPrefix(table, "override[") || strings.HasPrefix(table, "crews[")) {
+		return ""
+	}
+	return formFieldID(key)
+}
+
+// Plain messages use the original field names. Structured errors above also
+// know the IDs for indexed questions and calendar settings.
+func formFieldID(key string) string {
+	if row := rowKeyRe.FindStringSubmatch(key); row != nil {
+		prefix := map[string]string{"windows": "win_", "zones": "zone_", "travel": "travel_"}[row[1]]
+		field := strings.TrimPrefix(row[3], "postal_")
+		return prefix + field + "_" + row[2]
+	}
 	table, field, dotted := strings.Cut(key, ".")
 	switch {
 	case !dotted:
@@ -62,10 +71,6 @@ func fieldIDForKey(key string) string {
 		return "password"
 	case table == "embed":
 		return "allowed_origins"
-	case table == "override" || strings.HasPrefix(key, "override["):
-		return ""
-	case strings.HasPrefix(key, "crews["):
-		return ""
 	}
 	return field
 }

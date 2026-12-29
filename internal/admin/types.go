@@ -412,27 +412,7 @@ func (h *Handler) saveTypePost(w http.ResponseWriter, r *http.Request, isNew boo
 }
 
 func (h *Handler) handleTypeTogglePost(w http.ResponseWriter, r *http.Request) {
-	slug := r.PathValue("slug")
-	_, et, err := config.LoadType(h.svc.DataDir, slug)
-	if errors.Is(err, config.ErrNotFound) {
-		h.renderAuthError(w, http.StatusNotFound, "Service not found", "No service with that link name exists.")
-		return
-	}
-	if err != nil {
-		h.renderAuthError(w, http.StatusInternalServerError, "Could not load service", err.Error())
-		return
-	}
-	fh := r.FormValue("file_hash")
-	et.Enabled = !et.Enabled
-	if _, err := config.SaveEventType(h.svc.DataDir, et, fh); err != nil {
-		if errors.Is(err, config.ErrStale) {
-			http.Redirect(w, r, "/admin/event-types?err=stale", http.StatusSeeOther)
-			return
-		}
-		http.Redirect(w, r, "/admin/event-types?err=save_failed", http.StatusSeeOther)
-		return
-	}
-	http.Redirect(w, r, "/admin/event-types?saved=1", http.StatusSeeOther)
+	h.mutateType(w, r, "toggle")
 }
 
 func eventTypeToForm(sh shellData, cfg *config.Config, et *config.EventType, hash string) typeFormData {
@@ -735,10 +715,6 @@ func buildEventTypeFromForm(d *typeFormData, cfg *config.Config, isNew bool, dat
 		Questions:     questions,
 		Crews:         d.SelectedCrews,
 	}
-}
-
-func hoursToRows(h [7][]config.TimeRange) []dayHoursRow {
-	return hoursToRowsForFormat(h, config.TimeFormat24h)
 }
 
 func hoursToRowsForFormat(h [7][]config.TimeRange, tf string) []dayHoursRow {
