@@ -23,7 +23,14 @@ and nothing to pay for.
 
 ## Quick start
 
-Download the archive for your computer from the Releases page, then:
+**Desktop app.** Download the Windows x64 installer, Apple silicon Mac
+disk image or Linux x86-64 package from [Releases](https://github.com/Lipford-Dutch/penciled/releases/latest).
+Open Penciled to set up a local workspace with the setup code filled in.
+To use an existing server, choose **Workspace → Switch Server / Workspace…**.
+
+**Self-hosted server.** For a booking page that stays available when you
+quit the desktop app, run penciled on a computer that stays on. Download
+the Linux or macOS archive for that computer from Releases, then run:
 
 ```console
 $ tar -xzf penciled_<version>_<os>_<arch>.tar.gz
@@ -70,8 +77,9 @@ In version 1:
   or move the appointment.
 - **A web admin** for all of it, on a phone or a computer, and the same
   settings as plain text files and a command line for those who prefer them.
-- One program for Linux and macOS (Intel and ARM), a Docker image recipe and
-  a systemd unit.
+- A desktop app for Windows, macOS and Linux, plus standalone server
+  downloads for Linux and macOS (Intel and ARM), a Docker image recipe
+  and a systemd unit.
 
 Payments and SMS need a paid service, so they are not in version 1.
 
