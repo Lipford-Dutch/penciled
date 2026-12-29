@@ -154,7 +154,7 @@ func (h *Handler) handleNewBooking(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, fmt.Sprintf("/admin/bookings/%d?flash=created", b.ID), http.StatusSeeOther)
 			return
 		}
-		status, d.Error = http.StatusBadRequest, bookErrorText(d.Selected, err)
+		status, d.Error = http.StatusBadRequest, plainBookingError(d.Selected, err)
 		if errors.Is(err, booking.ErrSlotTaken) {
 			status = http.StatusConflict
 		}
@@ -177,11 +177,6 @@ func (h *Handler) handleNewBooking(w http.ResponseWriter, r *http.Request) {
 		d.Slots = append(d.Slots, reschedOption{Value: sl.Start.Format(time.RFC3339), Label: label})
 	}
 	render(status, d.Error)
-}
-
-// bookErrorText is what the owner is told when Book refuses.
-func bookErrorText(et *config.EventType, err error) string {
-	return plainBookingError(et, err)
 }
 
 // questionLabel is the label of question id on et, or the id.

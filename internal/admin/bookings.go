@@ -6,7 +6,6 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -82,7 +81,7 @@ func (h *Handler) handleBookingsList(w http.ResponseWriter, r *http.Request) {
 
 	now := h.now()
 	query := searchQuery(r)
-	var all, filtered []booking.Booking
+	var filtered []booking.Booking
 	if query != "" {
 		found, err := h.svc.Store.Search(r.Context(), query)
 		if err != nil {
@@ -90,28 +89,13 @@ func (h *Handler) handleBookingsList(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		filtered = keepCrew(found, crewFilter)
-	} else if all, err = h.svc.List(r.Context(), booking.Filter{IncludeCancelled: true, CrewSlug: crewFilter}); err != nil {
-		h.renderAuthError(w, http.StatusInternalServerError, "Could not load appointments", err.Error())
-		return
-	}
-	for _, b := range all {
-		if tab == "past" {
-			if !b.End.After(now) {
-				filtered = append(filtered, b)
-			}
-		} else {
-			if b.End.After(now) {
-				filtered = append(filtered, b)
-			}
+	} else {
+		all, err := h.svc.List(r.Context(), booking.Filter{IncludeCancelled: true, CrewSlug: crewFilter})
+		if err != nil {
+			h.renderAuthError(w, http.StatusInternalServerError, "Could not load appointments", err.Error())
+			return
 		}
-	}
-	if tab == "past" && query == "" {
-		sort.Slice(filtered, func(i, j int) bool {
-			if !filtered[i].Start.Equal(filtered[j].Start) {
-				return filtered[i].Start.After(filtered[j].Start)
-			}
-			return filtered[i].ID > filtered[j].ID
-		})
+		filtered = filterBookingsForExport(all, exportFilter{Tab: tab}, now)
 	}
 
 	total := len(filtered)
@@ -282,10 +266,22 @@ func reminderStatus(r store.Reminder) string {
 	return r.Status
 }
 
-func (h *Handler) handleBookingDetailGet(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) bookingID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id <= 0 {
-		h.renderAuthError(w, http.StatusNotFound, "Appointment not found", "No appointment with that ID exists.")
+		h.appointmentNotFound(w)
+		return 0, false
+	}
+	return id, true
+}
+
+func (h *Handler) appointmentNotFound(w http.ResponseWriter) {
+	h.renderAuthError(w, http.StatusNotFound, "Appointment not found", "No appointment with that ID exists.")
+}
+
+func (h *Handler) handleBookingDetailGet(w http.ResponseWriter, r *http.Request) {
+	id, ok := h.bookingID(w, r)
+	if !ok {
 		return
 	}
 	h.renderBookingDetail(w, r, id, http.StatusOK, "")
@@ -294,7 +290,7 @@ func (h *Handler) handleBookingDetailGet(w http.ResponseWriter, r *http.Request)
 func (h *Handler) renderBookingDetail(w http.ResponseWriter, r *http.Request, id int64, status int, errMsg string) {
 	b, err := h.svc.Get(r.Context(), booking.ByID(id))
 	if errors.Is(err, booking.ErrNotFound) {
-		h.renderAuthError(w, http.StatusNotFound, "Appointment not found", "No appointment with that ID exists.")
+		h.appointmentNotFound(w)
 		return
 	}
 	if err != nil {
@@ -315,10 +311,7 @@ func (h *Handler) renderBookingDetail(w http.ResponseWriter, r *http.Request, id
 
 	loc := cfg.Business.Location
 	st, en := b.Start.In(loc), b.End.In(loc)
-	when := config.FormatClock(st, cfg.Business.TimeFormat)
-	if b.Kind == "window" {
-		when = config.FormatClock(st, cfg.Business.TimeFormat) + " to " + config.FormatClock(en, cfg.Business.TimeFormat)
-	}
+	when := appointmentTime(st, en, b.Kind, cfg.Business.TimeFormat, " to ")
 
 	d := bookingDetailData{
 		shellData:     h.newShell(r, fmt.Sprintf("Appointment #%d", b.ID), "appointments"),
@@ -423,10 +416,7 @@ func (h *Handler) renderBookingDetail(w http.ResponseWriter, r *http.Request, id
 		if open, err := h.svc.OpenForMove(r.Context(), b, now, to, now); err == nil {
 			for _, sl := range open {
 				sst, sen := sl.Start.In(loc), sl.End.In(loc)
-				lbl := sst.Format("2006-01-02") + " · " + config.FormatClock(sst, cfg.Business.TimeFormat)
-				if b.Kind == "window" {
-					lbl = sst.Format("2006-01-02") + " · " + config.FormatClock(sst, cfg.Business.TimeFormat) + " to " + config.FormatClock(sen, cfg.Business.TimeFormat)
-				}
+				lbl := sst.Format("2006-01-02") + " · " + appointmentTime(sst, sen, b.Kind, cfg.Business.TimeFormat, " to ")
 				day := sst.Format("Monday 2006-01-02")
 				if n := len(d.OpenSlots); n == 0 || d.OpenSlots[n-1].Label != day {
 					d.OpenSlots = append(d.OpenSlots, reschedGroup{Label: day})
@@ -444,16 +434,15 @@ func (h *Handler) renderBookingDetail(w http.ResponseWriter, r *http.Request, id
 }
 
 func (h *Handler) handleBookingCancelPost(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || id <= 0 {
-		h.renderAuthError(w, http.StatusNotFound, "Appointment not found", "No appointment with that ID exists.")
+	id, ok := h.bookingID(w, r)
+	if !ok {
 		return
 	}
 	reason := r.FormValue("reason")
-	_, err = h.svc.CancelWithReason(r.Context(), booking.ByID(id), reason, h.now())
+	_, err := h.svc.CancelWithReason(r.Context(), booking.ByID(id), reason, h.now())
 	if err != nil && !errors.Is(err, booking.ErrAlreadyCancelled) {
 		if errors.Is(err, booking.ErrNotFound) {
-			h.renderAuthError(w, http.StatusNotFound, "Appointment not found", "No appointment with that ID exists.")
+			h.appointmentNotFound(w)
 			return
 		}
 		var ve *booking.ValidationError
@@ -469,9 +458,8 @@ func (h *Handler) handleBookingCancelPost(w http.ResponseWriter, r *http.Request
 }
 
 func (h *Handler) handleBookingReschedulePost(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || id <= 0 {
-		h.renderAuthError(w, http.StatusNotFound, "Appointment not found", "No appointment with that ID exists.")
+	id, ok := h.bookingID(w, r)
+	if !ok {
 		return
 	}
 	startStr := r.FormValue("start")
@@ -483,12 +471,10 @@ func (h *Handler) handleBookingReschedulePost(w http.ResponseWriter, r *http.Req
 	_, err = h.svc.Reschedule(r.Context(), booking.ByID(id), newStart, h.now())
 	if err != nil {
 		switch {
-		case errors.Is(err, booking.ErrNotFound):
-			h.renderAuthError(w, http.StatusNotFound, "Appointment not found", "No appointment with that ID exists.")
+		case errors.Is(err, booking.ErrNotFound), errors.Is(err, store.ErrNoBooking):
+			h.appointmentNotFound(w)
 		case errors.Is(err, booking.ErrSlotTaken):
 			h.renderBookingDetail(w, r, id, http.StatusConflict, "That time is no longer open. Pick another one below.")
-		case errors.Is(err, store.ErrNoBooking):
-			h.renderAuthError(w, http.StatusNotFound, "Appointment not found", "No appointment with that ID exists.")
 		default:
 			h.logf("admin: reschedule booking %d: %v", id, err)
 			h.renderBookingDetail(w, r, id, http.StatusBadRequest, plainBookingError(nil, err))
@@ -499,17 +485,16 @@ func (h *Handler) handleBookingReschedulePost(w http.ResponseWriter, r *http.Req
 }
 
 func (h *Handler) handleBookingCrewPost(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || id <= 0 {
-		h.renderAuthError(w, http.StatusNotFound, "Appointment not found", "No appointment with that ID exists.")
+	id, ok := h.bookingID(w, r)
+	if !ok {
 		return
 	}
 	crewSlug := strings.TrimSpace(r.PostFormValue("crew_slug"))
-	_, err = h.svc.ReassignCrew(r.Context(), id, crewSlug, h.now())
+	_, err := h.svc.ReassignCrew(r.Context(), id, crewSlug, h.now())
 	if err != nil {
 		switch {
 		case errors.Is(err, booking.ErrNotFound), errors.Is(err, store.ErrNoBooking):
-			h.renderAuthError(w, http.StatusNotFound, "Appointment not found", "No appointment with that ID exists.")
+			h.appointmentNotFound(w)
 		case errors.Is(err, booking.ErrSlotTaken):
 			msg := "That crew is not available for this appointment."
 			var re *booking.ReassignError

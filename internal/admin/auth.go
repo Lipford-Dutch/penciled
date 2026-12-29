@@ -28,6 +28,12 @@ type signInData struct {
 	Error     string
 }
 
+func (h *Handler) renderSignIn(w http.ResponseWriter, status int, token, next, message string) {
+	h.render(w, status, "signin.html", signInData{
+		Title: "Sign in — penciled", CSRFToken: token, Next: next, Error: message,
+	})
+}
+
 func (h *Handler) handleSignInGet(w http.ResponseWriter, r *http.Request) {
 	secure := h.secureCookies(r)
 	if _, ok := h.authenticate(w, r, secure); ok {
@@ -39,11 +45,7 @@ func (h *Handler) handleSignInGet(w http.ResponseWriter, r *http.Request) {
 		h.renderAuthError(w, http.StatusInternalServerError, "Something went wrong", "Please try again.")
 		return
 	}
-	h.render(w, http.StatusOK, "signin.html", signInData{
-		Title:     "Sign in — penciled",
-		CSRFToken: tok,
-		Next:      safeNextPath(r.URL.Query().Get("next")),
-	})
+	h.renderSignIn(w, http.StatusOK, tok, safeNextPath(r.URL.Query().Get("next")), "")
 }
 
 func (h *Handler) handleSignInPost(w http.ResponseWriter, r *http.Request) {
@@ -67,12 +69,7 @@ func (h *Handler) handleSignInPost(w http.ResponseWriter, r *http.Request) {
 			secs = 1
 		}
 		w.Header().Set("Retry-After", strconv.Itoa(secs))
-		h.render(w, http.StatusTooManyRequests, "signin.html", signInData{
-			Title:     "Sign in — penciled",
-			CSRFToken: tok,
-			Next:      next,
-			Error:     fmt.Sprintf("Too many sign-in attempts. Wait %d seconds and try again.", secs),
-		})
+		h.renderSignIn(w, http.StatusTooManyRequests, tok, next, fmt.Sprintf("Too many sign-in attempts. Wait %d seconds and try again.", secs))
 		return
 	}
 
@@ -90,12 +87,7 @@ func (h *Handler) handleSignInPost(w http.ResponseWriter, r *http.Request) {
 		h.logf("admin: check password: %v", err)
 	}
 	if !ok {
-		h.render(w, http.StatusUnauthorized, "signin.html", signInData{
-			Title:     "Sign in — penciled",
-			CSRFToken: tok,
-			Next:      next,
-			Error:     "That password is not right. Try again.",
-		})
+		h.renderSignIn(w, http.StatusUnauthorized, tok, next, "That password is not right. Try again.")
 		return
 	}
 	refund()

@@ -266,7 +266,7 @@ func (h *Handler) buildCrewsData(r *http.Request, cfg *config.Config, fh string)
 
 func emptyHoursRows() []dayHoursRow {
 	var zero [7][]config.TimeRange
-	return hoursToRows(zero)
+	return hoursToRowsForFormat(zero, config.TimeFormat24h)
 }
 
 func cleanCalendarSelections(raw []string) []string {
@@ -342,10 +342,7 @@ func (h *Handler) upcomingCrewBookings(ctx context.Context, cfg *config.Config, 
 	out := make([]blockedCrewBooking, 0, len(list))
 	for _, b := range list {
 		st, en := b.Start.In(loc), b.End.In(loc)
-		when := config.FormatClock(st, cfg.Business.TimeFormat)
-		if b.Kind == "window" {
-			when = config.FormatClock(st, cfg.Business.TimeFormat) + " to " + config.FormatClock(en, cfg.Business.TimeFormat)
-		}
+		when := appointmentTime(st, en, b.Kind, cfg.Business.TimeFormat, " to ")
 		out = append(out, blockedCrewBooking{
 			ID:       b.ID,
 			Date:     st.Format("2006-01-02"),

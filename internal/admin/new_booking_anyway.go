@@ -105,7 +105,7 @@ func (h *Handler) newBookingAnyway(w http.ResponseWriter, r *http.Request, d *ne
 		http.Redirect(w, r, fmt.Sprintf("/admin/bookings/%d?flash=created", b.ID), http.StatusSeeOther)
 		return
 	}
-	render(http.StatusBadRequest, bookErrorText(d.Selected, err))
+	render(http.StatusBadRequest, plainBookingError(d.Selected, err))
 }
 
 func conflictWhen(c booking.Conflict, biz config.Business) string {

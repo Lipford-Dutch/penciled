@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 
 	"github.com/Lipford-Dutch/penciled/internal/booking"
@@ -74,14 +73,13 @@ func customerHref(b booking.Booking) string {
 }
 
 func (h *Handler) handleBookingDetailsPost(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || id <= 0 {
-		h.renderAuthError(w, http.StatusNotFound, "Appointment not found", "No appointment with that ID exists.")
+	id, ok := h.bookingID(w, r)
+	if !ok {
 		return
 	}
 	cur, err := h.svc.Get(r.Context(), booking.ByID(id))
 	if err != nil {
-		h.renderAuthError(w, http.StatusNotFound, "Appointment not found", "No appointment with that ID exists.")
+		h.appointmentNotFound(w)
 		return
 	}
 	_, et, err := config.LoadType(h.svc.DataDir, cur.EventType)
@@ -98,7 +96,7 @@ func (h *Handler) handleBookingDetailsPost(w http.ResponseWriter, r *http.Reques
 	}, h.now())
 	if err != nil {
 		if errors.Is(err, booking.ErrNotFound) || errors.Is(err, store.ErrNoBooking) {
-			h.renderAuthError(w, http.StatusNotFound, "Appointment not found", "No appointment with that ID exists.")
+			h.appointmentNotFound(w)
 			return
 		}
 		h.renderBookingDetail(w, r, id, http.StatusBadRequest, plainBookingError(et, err))
@@ -115,9 +113,8 @@ func (h *Handler) handleBookingDetailsPost(w http.ResponseWriter, r *http.Reques
 }
 
 func (h *Handler) handleBookingPrivateNotePost(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || id <= 0 {
-		h.renderAuthError(w, http.StatusNotFound, "Appointment not found", "No appointment with that ID exists.")
+	id, ok := h.bookingID(w, r)
+	if !ok {
 		return
 	}
 	note := cleanPrivateNote(r.PostFormValue("private_note"))
@@ -127,7 +124,7 @@ func (h *Handler) handleBookingPrivateNotePost(w http.ResponseWriter, r *http.Re
 	}
 	if err := h.svc.Store.SetPrivateNote(r.Context(), id, note, h.now()); err != nil {
 		if errors.Is(err, store.ErrNoBooking) {
-			h.renderAuthError(w, http.StatusNotFound, "Appointment not found", "No appointment with that ID exists.")
+			h.appointmentNotFound(w)
 			return
 		}
 		h.logf("admin: private note booking %d: %v", id, err)

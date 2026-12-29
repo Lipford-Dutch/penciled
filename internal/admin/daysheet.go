@@ -155,10 +155,7 @@ func (h *Handler) handleDaySheetGet(w http.ResponseWriter, r *http.Request) {
 			status := h.jobStatus(j.Booking, sheet.Location, tf)
 			status.ShowStatus = status.ShowStatus && visits
 			st, en := j.Start.In(sheet.Location), j.End.In(sheet.Location)
-			when := config.FormatClock(st, tf) + " to " + config.FormatClock(en, tf)
-			if j.Kind != "window" {
-				when = config.FormatClock(st, tf)
-			}
+			when := appointmentTime(st, en, j.Kind, tf, " to ")
 			items = append(items, dayItem{
 				ID:            j.ID,
 				When:          when,
@@ -188,33 +185,21 @@ func (h *Handler) handleDaySheetGet(w http.ResponseWriter, r *http.Request) {
 		for _, j := range sheet.Jobs {
 			byCrew[j.CrewSlug] = append(byCrew[j.CrewSlug], j)
 		}
+		addGroup := func(name string, jobs []booking.DayJob) {
+			sub := booking.DaySheet{Date: sheet.Date, Location: sheet.Location, TimeFormat: tf, Jobs: jobs}
+			d.Groups = append(d.Groups, dayCrewGroup{Name: name, Summary: daySummary(sub, tf), Items: buildItems(jobs)})
+		}
 		seen := map[string]bool{}
 		for _, cr := range cfg.Crews {
 			seen[cr.Slug] = true
-			jobs := byCrew[cr.Slug]
-			sub := booking.DaySheet{Date: sheet.Date, Location: sheet.Location, TimeFormat: tf, Jobs: jobs}
-			d.Groups = append(d.Groups, dayCrewGroup{
-				Name:    cr.Name,
-				Summary: daySummary(sub, tf),
-				Items:   buildItems(jobs),
-			})
+			addGroup(cr.Name, byCrew[cr.Slug])
 		}
 		if unassigned := byCrew[""]; len(unassigned) > 0 {
-			sub := booking.DaySheet{Date: sheet.Date, Location: sheet.Location, TimeFormat: tf, Jobs: unassigned}
-			d.Groups = append(d.Groups, dayCrewGroup{
-				Name:    "Unassigned",
-				Summary: daySummary(sub, tf),
-				Items:   buildItems(unassigned),
-			})
+			addGroup("Unassigned", unassigned)
 		}
 		for slug, jobs := range byCrew {
 			if slug != "" && !seen[slug] {
-				sub := booking.DaySheet{Date: sheet.Date, Location: sheet.Location, TimeFormat: tf, Jobs: jobs}
-				d.Groups = append(d.Groups, dayCrewGroup{
-					Name:    slug,
-					Summary: daySummary(sub, tf),
-					Items:   buildItems(jobs),
-				})
+				addGroup(slug, jobs)
 			}
 		}
 	}

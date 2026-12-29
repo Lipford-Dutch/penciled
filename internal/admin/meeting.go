@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"html/template"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/Lipford-Dutch/penciled/internal/booking"
@@ -90,21 +89,20 @@ func meetingChangeFor(cfg *config.Config, et *config.EventType, b booking.Bookin
 // handleBookingMeetingPost changes how a confirmed appointment happens. The
 // customer is emailed the change.
 func (h *Handler) handleBookingMeetingPost(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || id <= 0 {
-		h.renderAuthError(w, http.StatusNotFound, "Appointment not found", "No appointment with that ID exists.")
+	id, ok := h.bookingID(w, r)
+	if !ok {
 		return
 	}
 	choice := booking.MeetingChoice{
 		Method: strings.TrimSpace(r.PostFormValue("meeting")),
 		Phone:  strings.TrimSpace(r.PostFormValue("phone")),
 	}
-	_, err = h.svc.ChangeMeeting(r.Context(), booking.ByID(id), choice, h.now())
+	_, err := h.svc.ChangeMeeting(r.Context(), booking.ByID(id), choice, h.now())
 	if err != nil {
 		var ve *booking.ValidationError
 		switch {
 		case errors.Is(err, booking.ErrNotFound), errors.Is(err, store.ErrNoBooking):
-			h.renderAuthError(w, http.StatusNotFound, "Appointment not found", "No appointment with that ID exists.")
+			h.appointmentNotFound(w)
 		case errors.As(err, &ve) && ve.Field == "phone":
 			h.renderBookingDetail(w, r, id, http.StatusBadRequest, "Enter the customer's phone number, like 555 123 4567, to call them.")
 		case errors.As(err, &ve) && ve.Field == "meeting":
@@ -121,18 +119,17 @@ func (h *Handler) handleBookingMeetingPost(w http.ResponseWriter, r *http.Reques
 // handleBookingMeetingLinkPost saves a manual Google Meet link on a confirmed
 // appointment. The link must pass config.ValidVideoURL.
 func (h *Handler) handleBookingMeetingLinkPost(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || id <= 0 {
-		h.renderAuthError(w, http.StatusNotFound, "Appointment not found", "No appointment with that ID exists.")
+	id, ok := h.bookingID(w, r)
+	if !ok {
 		return
 	}
 	rawURL := strings.TrimSpace(r.PostFormValue("meeting_url"))
-	_, err = h.svc.SetMeetingURL(r.Context(), booking.ByID(id), rawURL, h.now())
+	_, err := h.svc.SetMeetingURL(r.Context(), booking.ByID(id), rawURL, h.now())
 	if err != nil {
 		var ve *booking.ValidationError
 		switch {
 		case errors.Is(err, booking.ErrNotFound), errors.Is(err, store.ErrNoBooking):
-			h.renderAuthError(w, http.StatusNotFound, "Appointment not found", "No appointment with that ID exists.")
+			h.appointmentNotFound(w)
 		case errors.As(err, &ve) && ve.Field == "meeting_url":
 			h.renderBookingDetail(w, r, id, http.StatusBadRequest, "Enter a link starting with https://.")
 		default:

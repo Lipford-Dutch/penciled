@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"strconv"
 	"time"
 
 	"github.com/Lipford-Dutch/penciled/internal/booking"
@@ -42,44 +41,43 @@ func (h *Handler) jobStatus(b booking.Booking, loc *time.Location, tf string) jo
 }
 
 // statusAction is one of the four job-status POSTs.
-type statusAction func(h *Handler, r *http.Request, id int64) (booking.Booking, error)
+type statusAction func(id int64) (booking.Booking, error)
 
 func (h *Handler) handleBookingOnTheWayPost(w http.ResponseWriter, r *http.Request) {
-	h.doStatus(w, r, "on_the_way", func(h *Handler, r *http.Request, id int64) (booking.Booking, error) {
+	h.doStatus(w, r, "on_the_way", func(id int64) (booking.Booking, error) {
 		return h.svc.SendOnTheWay(r.Context(), id, r.PostFormValue("note"), h.now())
 	})
 }
 
 func (h *Handler) handleBookingDonePost(w http.ResponseWriter, r *http.Request) {
-	h.doStatus(w, r, "done", func(h *Handler, r *http.Request, id int64) (booking.Booking, error) {
+	h.doStatus(w, r, "done", func(id int64) (booking.Booking, error) {
 		return h.svc.MarkDone(r.Context(), id, h.now())
 	})
 }
 
 func (h *Handler) handleBookingOnTheWayUndoPost(w http.ResponseWriter, r *http.Request) {
-	h.doStatus(w, r, "on_the_way_undone", func(h *Handler, r *http.Request, id int64) (booking.Booking, error) {
+	h.doStatus(w, r, "on_the_way_undone", func(id int64) (booking.Booking, error) {
 		return h.svc.UndoOnTheWay(r.Context(), id, h.now())
 	})
 }
 
 func (h *Handler) handleBookingDoneUndoPost(w http.ResponseWriter, r *http.Request) {
-	h.doStatus(w, r, "done_undone", func(h *Handler, r *http.Request, id int64) (booking.Booking, error) {
+	h.doStatus(w, r, "done_undone", func(id int64) (booking.Booking, error) {
 		return h.svc.UndoDone(r.Context(), id, h.now())
 	})
 }
 
 func (h *Handler) doStatus(w http.ResponseWriter, r *http.Request, flash string, act statusAction) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || id <= 0 {
-		h.renderAuthError(w, http.StatusNotFound, "Appointment not found", "No appointment with that ID exists.")
+	id, ok := h.bookingID(w, r)
+	if !ok {
 		return
 	}
-	_, err = act(h, r, id)
+	_, err := act(id)
 	switch {
 	case err == nil, errors.Is(err, booking.ErrAlreadySent):
 		h.redirectStatus(w, r, id, flash)
 	case errors.Is(err, booking.ErrNotFound), errors.Is(err, store.ErrNoBooking):
-		h.renderAuthError(w, http.StatusNotFound, "Appointment not found", "No appointment with that ID exists.")
+		h.appointmentNotFound(w)
 	case errors.Is(err, booking.ErrStatusNotVisit), errors.Is(err, booking.ErrOnTheWayNotToday),
 		errors.Is(err, booking.ErrDoneTooEarly), errors.Is(err, booking.ErrUndoTooLate):
 		h.renderBookingDetail(w, r, id, http.StatusConflict, err.Error()+".")

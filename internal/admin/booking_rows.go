@@ -8,13 +8,20 @@ import (
 	"github.com/Lipford-Dutch/penciled/internal/config"
 )
 
+// appointmentTime shows an end time only for arrival windows. The week
+// view uses a shorter separator to fit its narrow columns.
+func appointmentTime(start, end time.Time, kind, format, separator string) string {
+	label := config.FormatClock(start, format)
+	if kind == "window" {
+		label += separator + config.FormatClock(end, format)
+	}
+	return label
+}
+
 // newBookingRow is b as one row of an appointments list, in loc.
 func newBookingRow(r *http.Request, cfg *config.Config, loc *time.Location, typeNames map[string]string, b booking.Booking) bookingRow {
 	st, en := b.Start.In(loc), b.End.In(loc)
-	when := config.FormatClock(st, cfg.Business.TimeFormat)
-	if b.Kind == "window" {
-		when += " to " + config.FormatClock(en, cfg.Business.TimeFormat)
-	}
+	when := appointmentTime(st, en, b.Kind, cfg.Business.TimeFormat, " to ")
 	evName := typeNames[b.EventType]
 	if evName == "" {
 		evName = b.EventType
