@@ -66,9 +66,7 @@
         <div class="duration-input">
           <input class="input" id="length" name="length" type="number" min="1" value="{{.Length.Val}}" required{{if fieldErr .FieldErrors "length"}} aria-invalid="true" aria-describedby="err-length"{{end}}>
           <select class="input" name="length_unit" aria-label="Appointment length unit">
-            <option value="m"{{if eq .Length.Unit "m"}} selected{{end}}>minutes</option>
-            <option value="h"{{if eq .Length.Unit "h"}} selected{{end}}>hours</option>
-            <option value="d"{{if eq .Length.Unit "d"}} selected{{end}}>days</option>
+            {{template "duration-units" .Length.Unit}}
           </select>
         </div>
         {{with fieldErr .FieldErrors "length"}}<p class="hint field__error" id="err-length">{{.}}</p>{{end}}
@@ -79,9 +77,7 @@
         <div class="duration-input">
           <input class="input" id="step" name="step" type="number" min="1" value="{{.Step.Val}}" placeholder="Same as length"{{if fieldErr .FieldErrors "step"}} aria-invalid="true" aria-describedby="err-step"{{end}}>
           <select class="input" name="step_unit" aria-label="Spacing unit">
-            <option value="m"{{if or (eq .Step.Unit "m") (eq .Step.Unit "")}} selected{{end}}>minutes</option>
-            <option value="h"{{if eq .Step.Unit "h"}} selected{{end}}>hours</option>
-            <option value="d"{{if eq .Step.Unit "d"}} selected{{end}}>days</option>
+            {{template "duration-units" or .Step.Unit "m"}}
           </select>
         </div>
         {{with fieldErr .FieldErrors "step"}}<p class="hint field__error" id="err-step">{{.}}</p>{{end}}
@@ -102,9 +98,7 @@
         <div class="duration-input">
           <input class="input" id="buffer_before" name="buffer_before" type="number" min="0" value="{{.BufferBefore.Val}}"{{if fieldErr .FieldErrors "buffer_before"}} aria-invalid="true" aria-describedby="err-buffer_before"{{end}}>
           <select class="input" name="buffer_before_unit" aria-label="Prep time before unit">
-            <option value="m"{{if or (eq .BufferBefore.Unit "m") (eq .BufferBefore.Unit "")}} selected{{end}}>minutes</option>
-            <option value="h"{{if eq .BufferBefore.Unit "h"}} selected{{end}}>hours</option>
-            <option value="d"{{if eq .BufferBefore.Unit "d"}} selected{{end}}>days</option>
+            {{template "duration-units" or .BufferBefore.Unit "m"}}
           </select>
         </div>
         {{with fieldErr .FieldErrors "buffer_before"}}<p class="hint field__error" id="err-buffer_before">{{.}}</p>{{end}}
@@ -115,9 +109,7 @@
         <div class="duration-input">
           <input class="input" id="buffer_after" name="buffer_after" type="number" min="0" value="{{.BufferAfter.Val}}"{{if fieldErr .FieldErrors "buffer_after"}} aria-invalid="true" aria-describedby="err-buffer_after"{{end}}>
           <select class="input" name="buffer_after_unit" aria-label="Buffer after unit">
-            <option value="m"{{if or (eq .BufferAfter.Unit "m") (eq .BufferAfter.Unit "")}} selected{{end}}>minutes</option>
-            <option value="h"{{if eq .BufferAfter.Unit "h"}} selected{{end}}>hours</option>
-            <option value="d"{{if eq .BufferAfter.Unit "d"}} selected{{end}}>days</option>
+            {{template "duration-units" or .BufferAfter.Unit "m"}}
           </select>
         </div>
         {{with fieldErr .FieldErrors "buffer_after"}}<p class="hint field__error" id="err-buffer_after">{{.}}</p>{{end}}
@@ -128,9 +120,7 @@
         <div class="duration-input">
           <input class="input" id="minimum_notice" name="minimum_notice" type="number" min="0" value="{{.MinimumNotice.Val}}"{{if fieldErr .FieldErrors "minimum_notice"}} aria-invalid="true" aria-describedby="err-minimum_notice"{{end}}>
           <select class="input" name="minimum_notice_unit" aria-label="Minimum notice unit">
-            <option value="m"{{if eq .MinimumNotice.Unit "m"}} selected{{end}}>minutes</option>
-            <option value="h"{{if or (eq .MinimumNotice.Unit "h") (eq .MinimumNotice.Unit "")}} selected{{end}}>hours</option>
-            <option value="d"{{if eq .MinimumNotice.Unit "d"}} selected{{end}}>days</option>
+            {{template "duration-units" or .MinimumNotice.Unit "h"}}
           </select>
         </div>
         {{with fieldErr .FieldErrors "minimum_notice"}}<p class="hint field__error" id="err-minimum_notice">{{.}}</p>{{end}}
@@ -147,9 +137,7 @@
         <div class="duration-input">
           <input class="input" id="cancel_cutoff" name="cancel_cutoff" type="number" min="0" value="{{.CancelCutoff.Val}}"{{if fieldErr .FieldErrors "cancel_cutoff"}} aria-invalid="true" aria-describedby="err-cancel_cutoff"{{end}}>
           <select class="input" name="cancel_cutoff_unit" aria-label="Online changes close unit">
-            <option value="m"{{if or (eq .CancelCutoff.Unit "m") (eq .CancelCutoff.Unit "")}} selected{{end}}>minutes</option>
-            <option value="h"{{if eq .CancelCutoff.Unit "h"}} selected{{end}}>hours</option>
-            <option value="d"{{if eq .CancelCutoff.Unit "d"}} selected{{end}}>days</option>
+            {{template "duration-units" or .CancelCutoff.Unit "m"}}
           </select>
         </div>
         {{with fieldErr .FieldErrors "cancel_cutoff"}}<p class="hint field__error" id="err-cancel_cutoff">{{.}}</p>{{end}}
@@ -185,9 +173,7 @@
         <div class="duration-input">
           <input class="input" id="travel_buffer" name="travel_buffer" type="number" min="0" value="{{.TravelBuffer.Val}}"{{if fieldErr .FieldErrors "travel_buffer"}} aria-invalid="true" aria-describedby="err-travel_buffer"{{end}}>
           <select class="input" name="travel_buffer_unit" aria-label="Fallback travel time unit">
-            <option value="m"{{if or (eq .TravelBuffer.Unit "m") (eq .TravelBuffer.Unit "")}} selected{{end}}>minutes</option>
-            <option value="h"{{if eq .TravelBuffer.Unit "h"}} selected{{end}}>hours</option>
-            <option value="d"{{if eq .TravelBuffer.Unit "d"}} selected{{end}}>days</option>
+            {{template "duration-units" or .TravelBuffer.Unit "m"}}
           </select>
         </div>
         {{with fieldErr .FieldErrors "travel_buffer"}}<p class="hint field__error" id="err-travel_buffer">{{.}}</p>{{end}}
@@ -467,4 +453,11 @@
 </section>
 {{end}}
 {{template "storage" .FilePath}}
+{{end}}
+
+{{/* The options of a duration's unit select, called with the chosen unit. */}}
+{{define "duration-units"}}
+<option value="m"{{if eq . "m"}} selected{{end}}>minutes</option>
+<option value="h"{{if eq . "h"}} selected{{end}}>hours</option>
+<option value="d"{{if eq . "d"}} selected{{end}}>days</option>
 {{end}}
