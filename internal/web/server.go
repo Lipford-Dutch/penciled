@@ -1,8 +1,6 @@
 package web
 
 import (
-	"fmt"
-	"html/template"
 	"log"
 	"net/http"
 	"strings"
@@ -23,10 +21,10 @@ type Options struct {
 
 // Server serves the public booking pages and /healthz.
 type Server struct {
-	svc     *booking.Service
-	nowFn   func() time.Time
-	logf    func(format string, args ...any)
-	assets  *assets
+	svc   *booking.Service
+	nowFn func() time.Time
+	logf  func(format string, args ...any)
+	*assets
 	mux     *http.ServeMux
 	admin   http.Handler
 	api     http.Handler
@@ -167,20 +165,4 @@ type statusRecorder struct {
 func (sr *statusRecorder) WriteHeader(code int) {
 	sr.status = code
 	sr.ResponseWriter.WriteHeader(code)
-}
-
-// AssetPath returns the hashed /static/<hash>/<p> URL for a static asset.
-func (s *Server) AssetPath(p string) string {
-	return fmt.Sprintf("/static/%s/%s", s.assets.hash, strings.TrimPrefix(p, "/"))
-}
-
-// Icon returns the inline SVG for a named Lucide icon.
-func (s *Server) Icon(name string) template.HTML {
-	return s.assets.icons[name]
-}
-
-// IconSm returns the small inline SVG for a named Lucide icon.
-func (s *Server) IconSm(name string) template.HTML {
-	raw := string(s.assets.icons[name])
-	return template.HTML(strings.Replace(raw, `class="icon"`, `class="icon icon--sm"`, 1))
 }

@@ -127,7 +127,7 @@ options = ["None", "Dog"]
 	}
 
 	// Moving the booking keeps its answers.
-	moved, err := svc.Reschedule(ctx, ByID(b.ID), call10, now)
+	moved, err := svc.RescheduleMeeting(ctx, ByID(b.ID), call10, now, 0, nil)
 	if err != nil || !reflect.DeepEqual(moved.Answers, want) {
 		t.Fatalf("moved %+v %v", moved.Answers, err)
 	}

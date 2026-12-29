@@ -108,10 +108,7 @@ func validateBookingForm(fv formValues, needsAddress bool, qs []config.Question)
 		line(errs, "city", fv.City, maxCityLen, "Enter the city or town.")
 		line(errs, "postal_code", fv.PostalCode, maxPostalLen, "Enter the postal code.")
 	}
-	errs = checkAnswers(qs, fv.Answers, errs)
-	if len(errs) == 0 {
-		return startTime, nil
-	}
+	checkAnswers(qs, fv.Answers, errs)
 	return startTime, errs
 }
 

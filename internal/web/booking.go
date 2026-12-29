@@ -295,7 +295,7 @@ func (s *Server) renderBookingPage(
 	}
 	st := b.Start.In(loc)
 	en := b.End.In(loc)
-	timeLabel := formatClock(st, timeFormat)
+	timeLabel := config.FormatClock(st, timeFormat)
 	if b.Kind == "window" {
 		timeLabel = formatWindow(st, en, timeFormat)
 	}

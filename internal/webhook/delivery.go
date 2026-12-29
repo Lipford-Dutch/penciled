@@ -57,12 +57,10 @@ func ValidURL(raw string) bool {
 // Check the actual socket peer after DNS resolution. Never use proxies or
 // forward signed bodies across redirects.
 func client() *http.Client {
-	dialer := net.Dialer{Control: func(_, address string, _ syscall.RawConn) error {
-		peer, err := netip.ParseAddrPort(address)
-		if err != nil || !allowed(peer.Addr()) {
-			return errBlocked
-		}
-		return nil
+	dialer := net.Dialer{Control: func(network, address string, c syscall.RawConn) error {
+		// Webhooks read the local opt-in at dial time, even on a reused client.
+		allowLocal := os.Getenv("PENCILED_ALLOW_LOCAL_WEBHOOKS") == "1"
+		return netguard.Control(allowLocal, errBlocked)(network, address, c)
 	}}
 	return &http.Client{
 		Timeout:       10 * time.Second,

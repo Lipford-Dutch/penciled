@@ -30,12 +30,15 @@ func TestDestinations(t *testing.T) {
 		t.Fatal("public HTTPS rejected")
 	}
 	// Exercise the dial guard independently of literal URL validation.
-	if _, err := client().Get("http://127.0.0.1:80"); err == nil || !strings.Contains(err.Error(), "blocked webhook") {
+	c := client()
+	if _, err := c.Get("http://127.0.0.1:80"); err == nil || !strings.Contains(err.Error(), "blocked webhook") {
 		t.Fatalf("dial guard: %v", err)
 	}
 	t.Setenv("PENCILED_ALLOW_LOCAL_WEBHOOKS", "1")
-	if ValidURL("http://169.254.169.254") {
-		t.Fatal("metadata allowed")
+	for _, raw := range []string{"http://169.254.169.254", "http://[2001::1]", "http://[fec0::1]"} {
+		if ValidURL(raw) {
+			t.Errorf("local opt-in accepted %s", raw)
+		}
 	}
 	var hits atomic.Int32
 	sink := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -43,7 +46,7 @@ func TestDestinations(t *testing.T) {
 		http.Redirect(w, r, "/other", http.StatusTemporaryRedirect)
 	}))
 	defer sink.Close()
-	code, _ := send(t.Context(), client(), store.WebhookJob{Secret: "whsec_YQ==", URL: sink.URL, Body: "{}"}, time.Now())
+	code, _ := send(t.Context(), c, store.WebhookJob{Secret: "whsec_YQ==", URL: sink.URL, Body: "{}"}, time.Now())
 	if code != 307 || hits.Load() != 1 {
 		t.Fatal(code, hits.Load())
 	}

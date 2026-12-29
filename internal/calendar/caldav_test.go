@@ -179,7 +179,7 @@ func TestCalDAVWriteBackLifecycle(t *testing.T) {
 	// Reschedule: same resource, new time, SEQUENCE 1, still one event.
 	n = len(d.fake.Requests())
 	moved := visit8.Add(2 * time.Hour)
-	if _, err := svc.Reschedule(ctx, booking.ByID(b.ID), moved, now); err != nil {
+	if _, err := svc.RescheduleMeeting(ctx, booking.ByID(b.ID), moved, now, 0, nil); err != nil {
 		t.Fatal(err)
 	}
 	evs := d.fake.Events("home")

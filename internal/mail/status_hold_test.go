@@ -138,7 +138,7 @@ func TestStatusMailSkippedWhenCancelledOrMoved(t *testing.T) {
 	if _, err := e.svc.Cancel(ctx, booking.ByID(cancelled.ID), e.now.Add(time.Minute)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.svc.Reschedule(ctx, booking.ByID(moved.ID), time.Date(2027, 3, 16, 12, 0, 0, 0, time.UTC), e.now.Add(time.Minute)); err != nil {
+	if _, err := e.svc.RescheduleMeeting(ctx, booking.ByID(moved.ID), time.Date(2027, 3, 16, 12, 0, 0, 0, time.UTC), e.now.Add(time.Minute), 0, nil); err != nil {
 		t.Fatal(err)
 	}
 	e.now = e.now.Add(time.Hour)

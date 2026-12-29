@@ -271,12 +271,12 @@ func TestFullLifecycleWindowAndExact(t *testing.T) {
 	}
 
 	// 2. First reschedule -> SEQUENCE 1, same UID.
-	b, err = svc.Reschedule(ctx, booking.ByID(b.ID), time.Date(2027, 3, 12, 15, 0, 0, 0, time.UTC), now.Add(time.Minute))
+	b, err = svc.RescheduleMeeting(ctx, booking.ByID(b.ID), time.Date(2027, 3, 12, 15, 0, 0, 0, time.UTC), now.Add(time.Minute), 0, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	// 3. Second reschedule -> SEQUENCE 2, same UID.
-	b, err = svc.Reschedule(ctx, booking.ByID(b.ID), time.Date(2027, 3, 15, 12, 0, 0, 0, time.UTC), now.Add(2*time.Minute))
+	b, err = svc.RescheduleMeeting(ctx, booking.ByID(b.ID), time.Date(2027, 3, 15, 12, 0, 0, 0, time.UTC), now.Add(2*time.Minute), 0, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

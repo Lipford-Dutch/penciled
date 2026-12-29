@@ -468,7 +468,7 @@ func (h *Handler) handleBookingReschedulePost(w http.ResponseWriter, r *http.Req
 		h.renderBookingDetail(w, r, id, http.StatusBadRequest, "Pick a valid new time.")
 		return
 	}
-	_, err = h.svc.Reschedule(r.Context(), booking.ByID(id), newStart, h.now())
+	_, err = h.svc.RescheduleMeeting(r.Context(), booking.ByID(id), newStart, h.now(), 0, nil)
 	if err != nil {
 		switch {
 		case errors.Is(err, booking.ErrNotFound), errors.Is(err, store.ErrNoBooking):

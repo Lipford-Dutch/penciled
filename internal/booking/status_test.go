@@ -164,7 +164,7 @@ func TestRescheduleResetsStatus(t *testing.T) {
 
 	// The customer cannot change an appointment marked done.
 	newStart := mustTime("2027-03-16T12:00:00Z") // Tuesday 08:00 EDT
-	if _, err := s.Reschedule(ctx, ByToken(b.RescheduleToken), newStart, at); !errors.Is(err, ErrBookingDone) {
+	if _, err := s.RescheduleMeeting(ctx, ByToken(b.RescheduleToken), newStart, at, 0, nil); !errors.Is(err, ErrBookingDone) {
 		t.Fatalf("customer reschedule of a done appointment = %v, want ErrBookingDone", err)
 	}
 	if _, err := s.Cancel(ctx, ByToken(b.CancelToken), at); !errors.Is(err, ErrBookingDone) || !errors.Is(err, ErrBookingEnded) {
@@ -172,7 +172,7 @@ func TestRescheduleResetsStatus(t *testing.T) {
 	}
 
 	// The owner can, and a new start clears every status field.
-	moved, err := s.Reschedule(ctx, ByID(b.ID), newStart, at)
+	moved, err := s.RescheduleMeeting(ctx, ByID(b.ID), newStart, at, 0, nil)
 	if err != nil {
 		t.Fatalf("owner reschedule: %v", err)
 	}

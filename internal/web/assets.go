@@ -23,6 +23,22 @@ type assets struct {
 	templates map[string]*template.Template
 }
 
+// AssetPath returns the hashed /static/<hash>/<p> URL for a static asset.
+func (a *assets) AssetPath(p string) string {
+	return fmt.Sprintf("/static/%s/%s", a.hash, strings.TrimPrefix(p, "/"))
+}
+
+// Icon returns the inline SVG for a named Lucide icon.
+func (a *assets) Icon(name string) template.HTML {
+	return a.icons[name]
+}
+
+// IconSm returns the small inline SVG for a named Lucide icon.
+func (a *assets) IconSm(name string) template.HTML {
+	raw := string(a.icons[name])
+	return template.HTML(strings.Replace(raw, `class="icon"`, `class="icon icon--sm"`, 1))
+}
+
 func loadAssets() (*assets, error) {
 	staticFS, err := fs.Sub(embeddedFS, "static")
 	if err != nil {
@@ -42,18 +58,7 @@ func loadAssets() (*assets, error) {
 		icons:     icons,
 		templates: make(map[string]*template.Template),
 	}
-	funcs := template.FuncMap{
-		"icon": func(name string) template.HTML {
-			return a.icons[name]
-		},
-		"iconSm": func(name string) template.HTML {
-			raw := string(a.icons[name])
-			return template.HTML(strings.Replace(raw, `class="icon"`, `class="icon icon--sm"`, 1))
-		},
-		"asset": func(p string) string {
-			return "/static/" + a.hash + "/" + strings.TrimPrefix(p, "/")
-		},
-	}
+	funcs := template.FuncMap{"icon": a.Icon, "iconSm": a.IconSm, "asset": a.AssetPath}
 	// Public pages share layout.html.
 	pages := map[string][]string{
 		"index.html":   {"templates/layout.html", "templates/index.html"},

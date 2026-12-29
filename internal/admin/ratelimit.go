@@ -2,12 +2,8 @@ package admin
 
 import (
 	"net"
-	"net/http"
-	"strings"
 	"sync"
 	"time"
-
-	"github.com/Lipford-Dutch/penciled/internal/config"
 )
 
 const (
@@ -43,23 +39,6 @@ func clientAddr(remoteAddr string) string {
 		return remoteAddr
 	}
 	return host
-}
-
-// clientKeyFor is the address an attempt is counted against. It is the peer's
-// address unless the peer is a trusted proxy (loopback or explicitly listed in
-// [server] trusted_proxies / PENCILED_TRUSTED_PROXIES), in which case the last
-// valid IP in X-Forwarded-For is used.
-func clientKeyFor(r *http.Request, trustedProxies []string) string {
-	peer := clientAddr(r.RemoteAddr)
-	if !config.IsTrustedProxy(peer, trustedProxies) {
-		return peer
-	}
-	hops := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
-	last := strings.TrimSpace(hops[len(hops)-1])
-	if fwd := net.ParseIP(last); fwd != nil {
-		return fwd.String()
-	}
-	return peer
 }
 
 // Reserve atomically checks whether remoteAddr is under the per-IP limit at

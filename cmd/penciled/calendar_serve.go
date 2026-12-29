@@ -20,18 +20,13 @@ const firstSyncTimeout = 30 * time.Second
 // calendar write-backs to finish when shutting down.
 const deliveryDrainTimeout = 5 * time.Second
 
-// calendarsConfigured reports whether there is anything to sync.
-func calendarsConfigured(cfg *config.Config) bool {
-	return cfg.Calendar.Configured()
-}
-
 // startCalendars always starts the background sync loop so calendars added
 // after serve starts (via /admin/calendars or config edits) sync immediately
 // on Trigger or on the next refresh tick. When calendars are already configured
 // at startup, it also runs one bounded SyncOnce before returning.
 func startCalendars(ctx context.Context, svc *booking.Service, nowFn func() time.Time, logf func(string, ...any)) (trigger func(), stop func()) {
 	s := &calendar.Syncer{DataDir: svc.DataDir, Store: svc.Store, Endpoints: googleEndpoints, Now: nowFn, Logf: logf}
-	if cfg, err := config.LoadConfig(svc.DataDir); err == nil && calendarsConfigured(cfg) {
+	if cfg, err := config.LoadConfig(svc.DataDir); err == nil && cfg.Calendar.Configured() {
 		first, cancelFirst := context.WithTimeout(ctx, firstSyncTimeout)
 		if err := s.SyncOnce(first); err != nil {
 			logf("penciled: calendar sync: %v", err)
@@ -132,7 +127,7 @@ func registerCalendarChecks(srv *web.Server, svc *booking.Service, nowFn func() 
 		if err != nil {
 			return "calendars", web.HealthUnavailable, ""
 		}
-		if !calendarsConfigured(cfg) {
+		if !cfg.Calendar.Configured() {
 			return "calendars", web.HealthOK, ""
 		}
 		states, err := calendar.States(context.Background(), cfg, svc.Store)

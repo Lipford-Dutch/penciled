@@ -144,10 +144,10 @@ func TestRescheduleKeepsAddressAndRechecksTravel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Reschedule(ctx, ByID(b.ID), sv10, now); !errors.Is(err, ErrSlotTaken) {
+	if _, err := s.RescheduleMeeting(ctx, ByID(b.ID), sv10, now, 0, nil); !errors.Is(err, ErrSlotTaken) {
 		t.Errorf("reschedule south next to north: %v, want ErrSlotTaken", err)
 	}
-	moved, err := s.Reschedule(ctx, ByID(b.ID), mustTime("2027-03-15T12:00:00Z"), now)
+	moved, err := s.RescheduleMeeting(ctx, ByID(b.ID), mustTime("2027-03-15T12:00:00Z"), now, 0, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -111,7 +111,7 @@ func TestCancelReopens(t *testing.T) {
 	if _, err := s.Book(ctx, req("intro-call", call9, "c"), now); err != nil {
 		t.Errorf("rebook after cancel: %v", err)
 	}
-	if _, err := s.Reschedule(ctx, ByID(b.ID), call10, now); err == nil {
+	if _, err := s.RescheduleMeeting(ctx, ByID(b.ID), call10, now, 0, nil); err == nil {
 		t.Error("rescheduled a cancelled booking")
 	}
 }
@@ -124,14 +124,14 @@ func TestRescheduleMovesAndFrees(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := s.Reschedule(ctx, ByToken(b.CancelToken), call10, now); !errors.Is(err, ErrNotFound) {
+	if _, err := s.RescheduleMeeting(ctx, ByToken(b.CancelToken), call10, now, 0, nil); !errors.Is(err, ErrNotFound) {
 		t.Errorf("reschedule by cancel token err = %v", err)
 	}
-	if _, err := s.Reschedule(ctx, ByToken(b.RescheduleToken), other.Start, now); !errors.Is(err, ErrSlotTaken) {
+	if _, err := s.RescheduleMeeting(ctx, ByToken(b.RescheduleToken), other.Start, now, 0, nil); !errors.Is(err, ErrSlotTaken) {
 		t.Errorf("reschedule onto a taken slot err = %v", err)
 	}
 	// Moving to 09:30 is only possible because its own 09:00 place is freed.
-	moved, err := s.Reschedule(ctx, ByToken(b.RescheduleToken), call930, now)
+	moved, err := s.RescheduleMeeting(ctx, ByToken(b.RescheduleToken), call930, now, 0, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +153,7 @@ func TestRescheduleMovesAndFrees(t *testing.T) {
 		t.Error("10:00 open although 09:30 + buffer reaches it")
 	}
 	later := call9.Add(-30 * time.Minute) // Friday 08:30 is outside hours
-	if _, err := s.Reschedule(ctx, ByID(b.ID), later, now); !errors.Is(err, ErrSlotTaken) {
+	if _, err := s.RescheduleMeeting(ctx, ByID(b.ID), later, now, 0, nil); !errors.Is(err, ErrSlotTaken) {
 		t.Errorf("reschedule outside hours err = %v", err)
 	}
 }
@@ -210,7 +210,7 @@ func TestNotifierErrorDoesNotFail(t *testing.T) {
 	if _, err := s.Get(ctx, ByID(b.ID)); err != nil {
 		t.Errorf("booking not stored: %v", err)
 	}
-	if _, err := s.Reschedule(ctx, ByID(b.ID), call10, now); err != nil {
+	if _, err := s.RescheduleMeeting(ctx, ByID(b.ID), call10, now, 0, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Cancel(ctx, ByID(b.ID), now); err != nil {
@@ -258,7 +258,7 @@ func TestBusySourceErrorBlocks(t *testing.T) {
 	if _, err := s.Book(ctx, req("intro-call", call10, "b"), now); !errors.Is(err, ErrUnavailable) || errors.Is(err, ErrSlotTaken) {
 		t.Errorf("Book err = %v, want ErrUnavailable", err)
 	}
-	if _, err := s.Reschedule(ctx, ByID(b.ID), call10, now); !errors.Is(err, ErrUnavailable) {
+	if _, err := s.RescheduleMeeting(ctx, ByID(b.ID), call10, now, 0, nil); !errors.Is(err, ErrUnavailable) {
 		t.Errorf("Reschedule err = %v, want ErrUnavailable", err)
 	}
 	if list, _ := s.List(ctx, Filter{}); len(list) != 1 || !list[0].Start.Equal(call9) {
@@ -326,7 +326,7 @@ func TestBookingWebhookLifecycle(t *testing.T) {
 	if _, err = s.Book(ctx, r, now); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = s.Reschedule(ctx, ByID(b.ID), call10, now); err != nil {
+	if _, err = s.RescheduleMeeting(ctx, ByID(b.ID), call10, now, 0, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = s.Cancel(ctx, ByID(b.ID), now); err != nil {

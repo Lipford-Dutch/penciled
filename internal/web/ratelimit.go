@@ -1,9 +1,7 @@
 package web
 
 import (
-	"net"
 	"net/http"
-	"strings"
 	"sync"
 	"time"
 
@@ -32,22 +30,6 @@ func newPublicLimiter() *publicLimiter {
 	return &publicLimiter{perIP: make(map[string][]publicRateEntry)}
 }
 
-func clientKey(r *http.Request, trustedProxies []string) string {
-	peer := r.RemoteAddr
-	if host, _, err := net.SplitHostPort(peer); err == nil {
-		peer = host
-	}
-	if !config.IsTrustedProxy(peer, trustedProxies) {
-		return peer
-	}
-	hops := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
-	last := strings.TrimSpace(hops[len(hops)-1])
-	if fwd := net.ParseIP(last); fwd != nil {
-		return fwd.String()
-	}
-	return peer
-}
-
 // Reserve atomically checks whether the caller's IP is below limit in the last
 // hour and reserves a slot. Callers may invoke refund() if the request does
 // not actually consume a booking (e.g. an idempotent replay).
@@ -55,7 +37,7 @@ func (pl *publicLimiter) Reserve(r *http.Request, trustedProxies []string, limit
 	if limit <= 0 {
 		return true, 0, func() {}
 	}
-	ip := clientKey(r, trustedProxies)
+	ip := config.ClientIP(r.RemoteAddr, r.Header.Values("X-Forwarded-For"), trustedProxies)
 
 	pl.mu.Lock()
 	defer pl.mu.Unlock()

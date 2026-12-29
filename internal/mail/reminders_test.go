@@ -252,7 +252,7 @@ func TestRemindersFollowReschedule(t *testing.T) {
 	e := newReminderEnv(t)
 	b := e.book(t)
 	moved := e.start.Add(-24 * time.Hour) // Thursday, same hour
-	if _, err := e.svc.Reschedule(context.Background(), booking.ByID(b.ID), moved, e.now.Add(time.Hour)); err != nil {
+	if _, err := e.svc.RescheduleMeeting(context.Background(), booking.ByID(b.ID), moved, e.now.Add(time.Hour), 0, nil); err != nil {
 		t.Fatal(err)
 	}
 	var oldN, newN int
@@ -290,7 +290,7 @@ func TestRemindersFollowReschedule(t *testing.T) {
 	// Moving back to the first time brings its cancelled reminders back,
 	// without new rows.
 	e.at(moved.Add(-90 * time.Minute))
-	if _, err := e.svc.Reschedule(context.Background(), booking.ByID(b.ID), e.start, e.now); err != nil {
+	if _, err := e.svc.RescheduleMeeting(context.Background(), booking.ByID(b.ID), e.start, e.now, 0, nil); err != nil {
 		t.Fatal(err)
 	}
 	if rs := e.reminders(t, b.ID); len(rs) != 4 {

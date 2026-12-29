@@ -40,27 +40,32 @@ func NewFeedClient(timeout time.Duration) *http.Client {
 	return NewFeedClientWithOptions(timeout, allowLocal)
 }
 
-// NewFeedClientWithOptions returns a feed HTTP client with explicit control
-// over whether local/private IP addresses are permitted. Link-local, metadata,
-// CGNAT, NAT64, and other non-public ranges are always blocked, and
-// environment proxies are ignored so the dial guard always sees the real peer.
-func NewFeedClientWithOptions(timeout time.Duration, allowLocal bool) *http.Client {
+// calendarTransport gives ICS and CalDAV the same socket policy. Each
+// client owns its transport and handles redirects separately.
+func calendarTransport(allowLocal bool) *http.Transport {
 	dialer := &net.Dialer{
 		Timeout:   10 * time.Second,
 		KeepAlive: 30 * time.Second,
 		Control:   netguard.Control(allowLocal, ErrBlockedAddress),
 	}
-	transport := &http.Transport{
+	return &http.Transport{
 		DialContext:           dialer.DialContext,
 		ForceAttemptHTTP2:     true,
 		MaxIdleConns:          10,
 		IdleConnTimeout:       30 * time.Second,
 		TLSHandshakeTimeout:   10 * time.Second,
-		ExpectContinueTimeout: 1 * time.Second,
+		ExpectContinueTimeout: time.Second,
 	}
+}
+
+// NewFeedClientWithOptions returns a feed HTTP client with explicit control
+// over whether local/private IP addresses are permitted. Link-local, metadata,
+// CGNAT, NAT64, and other non-public ranges are always blocked, and
+// environment proxies are ignored so the dial guard always sees the real peer.
+func NewFeedClientWithOptions(timeout time.Duration, allowLocal bool) *http.Client {
 	return &http.Client{
 		Timeout:   timeout,
-		Transport: transport,
+		Transport: calendarTransport(allowLocal),
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) > maxRedirects {
 				return fmt.Errorf("more than %d redirects", maxRedirects)

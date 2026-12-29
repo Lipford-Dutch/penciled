@@ -173,9 +173,6 @@ func (s *Server) handleEventTypePost(w http.ResponseWriter, r *http.Request) {
 	}
 
 	startTime, fieldErrs := validateBookingForm(fv, et.NeedsAddress, et.Questions)
-	if fieldErrs == nil {
-		fieldErrs = map[string]string{}
-	}
 	checkMeetingForm(offered, fv, fieldErrs)
 	if !startTime.IsZero() {
 		dayParam = startTime.In(loc).Format("2006-01-02")
@@ -229,24 +226,22 @@ func (s *Server) handleEventTypePost(w http.ResponseWriter, r *http.Request) {
 		MaxUpcomingPerEmail: cfg.Server.MaxUpcomingPerEmail,
 	}, now)
 	if err != nil {
+		paused := s.paused(w, r, cfg.Business.Name, "book "+et.Slug, err)
+		refund()
+		if paused {
+			return
+		}
 		var ve *booking.ValidationError
 		switch {
-		case s.paused(w, r, cfg.Business.Name, "book "+et.Slug, err):
-			refund()
 		case errors.Is(err, booking.ErrOutsideArea):
-			refund()
 			retry(http.StatusOK, nil, "") // the page shows the owner's message
 		case errors.Is(err, booking.ErrSlotTaken):
-			refund()
 			retry(http.StatusConflict, nil, takenMessage(et.Kind))
 		case errors.Is(err, booking.ErrTooManyBookings):
-			refund()
 			retry(http.StatusTooManyRequests, nil, "You already have the maximum number of upcoming bookings for this email address.")
 		case errors.As(err, &ve):
-			refund()
 			retry(http.StatusBadRequest, map[string]string{ve.Field: ve.Msg}, "Check these fields and try again.")
 		default:
-			refund()
 			s.logf("web: book %q: %v", et.Slug, err)
 			s.renderError(w, r, http.StatusInternalServerError, cfg.Business.Name, "Something went wrong", "We could not save your booking. Please try again.")
 		}

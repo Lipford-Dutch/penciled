@@ -7,11 +7,6 @@ import (
 	"github.com/Lipford-Dutch/penciled/internal/config"
 )
 
-// formatClock formats a time in 12h or 24h clock according to timeFormat.
-func formatClock(t time.Time, timeFormat string) string {
-	return config.FormatClock(t, timeFormat)
-}
-
 // formatDateLong formats a visitor-facing absolute date ("Thursday, December 10, 2026").
 func formatDateLong(t time.Time) string {
 	return t.Format("Monday, January 2, 2006")
@@ -19,7 +14,7 @@ func formatDateLong(t time.Time) string {
 
 // formatWindow formats an arrival window using "to", never a dash ("8:00 to 10:00").
 func formatWindow(start, end time.Time, timeFormat string) string {
-	return formatClock(start, timeFormat) + " to " + formatClock(end, timeFormat)
+	return config.FormatClock(start, timeFormat) + " to " + config.FormatClock(end, timeFormat)
 }
 
 // formatDuration formats a whole-minute duration for visitors ("30 min", "1 hr", "1 hr 30 min").
@@ -57,9 +52,9 @@ func windowLabel(et *config.EventType) string {
 func promiseSentence(kind string, start, end time.Time, timeFormat string) string {
 	day := formatDateLong(start)
 	if kind == "window" {
-		return fmt.Sprintf("We will arrive between %s and %s on %s.", formatClock(start, timeFormat), formatClock(end, timeFormat), day)
+		return fmt.Sprintf("We will arrive between %s and %s on %s.", config.FormatClock(start, timeFormat), config.FormatClock(end, timeFormat), day)
 	}
-	return fmt.Sprintf("We will meet at %s on %s.", formatClock(start, timeFormat), day)
+	return fmt.Sprintf("We will meet at %s on %s.", config.FormatClock(start, timeFormat), day)
 }
 
 // pickerZone is the zone a type's times are shown in. A visit happens at the
@@ -77,7 +72,7 @@ func pastSentence(kind string, start, end time.Time, timeFormat string) string {
 	if kind == "window" {
 		return fmt.Sprintf("This visit was booked for %s on %s.", formatWindow(start, end, timeFormat), formatDateLong(start))
 	}
-	return fmt.Sprintf("This meeting was booked for %s on %s.", formatClock(start, timeFormat), formatDateLong(start))
+	return fmt.Sprintf("This meeting was booked for %s on %s.", config.FormatClock(start, timeFormat), formatDateLong(start))
 }
 
 // resolveZone validates a requested IANA zone name, falling back to defaultZone.
