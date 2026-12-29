@@ -15,14 +15,8 @@ import (
 type typesListItem struct {
 	Slug         string
 	Name         string
-	Kind         string
-	KindLabel    string
-	LengthLabel  string
 	Enabled      bool
-	Archived     bool
 	BookingCount int
-	NeedsAddress bool
-	FilePath     string
 	PublicPath   string
 	FileHash     string
 	RulesLine    string
@@ -69,10 +63,7 @@ func (h *Handler) handleTypesList(w http.ResponseWriter, r *http.Request) {
 	confirmDelete := strings.TrimSpace(r.URL.Query().Get("delete"))
 	for _, et := range types {
 		fh, _ := config.EventTypeHash(h.svc.DataDir, et.Slug)
-		bCount := 0
-		if h.svc != nil && h.svc.Store != nil {
-			bCount, _ = h.svc.Store.BookingCountForType(r.Context(), et.Slug)
-		}
+		bCount, _ := h.svc.Store.BookingCountForType(r.Context(), et.Slug)
 		kindLabel := "Exact times"
 		if et.Kind == "window" {
 			kindLabel = fmt.Sprintf("Arrival windows (%d)", len(et.Windows))
@@ -91,14 +82,8 @@ func (h *Handler) handleTypesList(w http.ResponseWriter, r *http.Request) {
 		item := typesListItem{
 			Slug:         et.Slug,
 			Name:         et.Name,
-			Kind:         et.Kind,
-			KindLabel:    kindLabel,
-			LengthLabel:  config.FormatDuration(et.Length),
 			Enabled:      et.Enabled,
-			Archived:     et.Archived,
 			BookingCount: bCount,
-			NeedsAddress: et.NeedsAddress,
-			FilePath:     "types/" + et.Slug + ".toml",
 			PublicPath:   "/" + et.Slug,
 			FileHash:     fh,
 			RulesLine:    strings.Join(facts, " · "),
@@ -288,12 +273,8 @@ func (h *Handler) handleTypeNewGet(w http.ResponseWriter, r *http.Request) {
 	defTZ := "America/New_York"
 	tf := config.TimeFormat12h
 	if cfg != nil {
-		if cfg.Business.TimeZone != "" {
-			defTZ = cfg.Business.TimeZone
-		}
-		if cfg.Business.TimeFormat != "" {
-			tf = cfg.Business.TimeFormat
-		}
+		defTZ = cfg.Business.TimeZone
+		tf = cfg.Business.TimeFormat
 	}
 	d := typeFormData{
 		shellData:     h.newShell(r, "New service", "services"),
@@ -314,7 +295,7 @@ func (h *Handler) handleTypeNewGet(w http.ResponseWriter, r *http.Request) {
 		Zones:         tz.Groups(defTZ),
 		Enabled:       true,
 		TravelBuffer:  durationField{Val: "30", Unit: config.UnitMinutes},
-		Hours:         hoursToRowsForFormat(defaultWeekdayHours(), tf),
+		Hours:         hoursToRowsForFormat(weekdayHours(8*60, 17*60), tf),
 		Windows: []windowFormRow{
 			{Start: config.FormatTimeOfDayClock(8*60, tf), End: config.FormatTimeOfDayClock(10*60, tf), Capacity: "2"},
 			{Start: config.FormatTimeOfDayClock(13*60, tf), End: config.FormatTimeOfDayClock(15*60, tf), Capacity: "2"},
@@ -352,9 +333,7 @@ func (h *Handler) handleTypeEditGet(w http.ResponseWriter, r *http.Request) {
 	if d.Meeting.Has(config.MethodGoogleMeet) && !d.Meeting.GoogleMeetReady && d.Meeting.Problem == "" {
 		d.Meeting.Problem = d.Meeting.GoogleMeetHint
 	}
-	if h.svc != nil && h.svc.Store != nil {
-		d.BookingCount, _ = h.svc.Store.BookingCountForType(r.Context(), slug)
-	}
+	d.BookingCount, _ = h.svc.Store.BookingCountForType(r.Context(), slug)
 	if d.BookingCount == 0 && r.URL.Query().Get("action") == "delete" {
 		d.ConfirmDelete = true
 	}
@@ -393,7 +372,7 @@ func (h *Handler) saveTypePost(w http.ResponseWriter, r *http.Request, isNew boo
 
 	et := buildEventTypeFromForm(&d, cfg, isNew, h.svc.DataDir)
 	if et == nil {
-		if !isNew && h.svc != nil && h.svc.Store != nil {
+		if !isNew {
 			d.BookingCount, _ = h.svc.Store.BookingCountForType(r.Context(), slug)
 		}
 		h.render(w, http.StatusBadRequest, "type_form.html", d)
@@ -423,7 +402,7 @@ func (h *Handler) saveTypePost(w http.ResponseWriter, r *http.Request, isNew boo
 	}
 	if err != nil {
 		h.setConfigError(&d.shellData, err)
-		if !isNew && h.svc != nil && h.svc.Store != nil {
+		if !isNew {
 			d.BookingCount, _ = h.svc.Store.BookingCountForType(r.Context(), slug)
 		}
 		h.render(w, http.StatusBadRequest, "type_form.html", d)
@@ -462,9 +441,6 @@ func eventTypeToForm(sh shellData, cfg *config.Config, et *config.EventType, has
 		zone = et.TimeZone
 	}
 	tf := cfg.Business.TimeFormat
-	if tf == "" {
-		tf = config.TimeFormat12h
-	}
 	step := durationField{Val: "", Unit: config.UnitMinutes}
 	if et.Kind == "exact" && et.Step > 0 && et.Step != et.Length {
 		step = durationFieldFrom(et.Step)
@@ -536,9 +512,6 @@ func parseTypeForm(r *http.Request, sh shellData, cfg *config.Config, isNew bool
 		filePath = "types/" + slug + ".toml"
 	}
 	tf := cfg.Business.TimeFormat
-	if tf == "" {
-		tf = config.TimeFormat12h
-	}
 	hrs := make([]dayHoursRow, len(adminWeekdays))
 	for i, d := range adminWeekdays {
 		hrs[i] = dayHoursRow{Key: d.key, Label: d.label, Value: strings.TrimSpace(r.FormValue("hours_" + d.key))}

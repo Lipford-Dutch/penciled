@@ -18,6 +18,7 @@ import (
 	"crypto/rand"
 	"encoding/base32"
 	"errors"
+
 	"github.com/Lipford-Dutch/penciled/internal/booking"
 	"github.com/Lipford-Dutch/penciled/internal/calendar"
 	"github.com/Lipford-Dutch/penciled/internal/config"
@@ -53,13 +54,6 @@ type Options struct {
 	SetupCode func() string
 }
 
-// RouteInfo describes one registered admin route for testing.
-type RouteInfo struct {
-	Method string
-	Path   string
-	Public bool // true only for sign-in and setup
-}
-
 // Handler serves /admin and /admin/*.
 type Handler struct {
 	svc         *booking.Service
@@ -79,7 +73,6 @@ type Handler struct {
 	templates   map[string]*template.Template
 	mux         *http.ServeMux
 	protected   http.Handler
-	routes      []RouteInfo
 }
 
 type ctxKey int
@@ -134,7 +127,7 @@ func New(svc *booking.Service, opts Options) (*Handler, error) {
 	if err := h.loadTemplates(); err != nil {
 		return nil, err
 	}
-	h.registerRoutes()
+	h.registerRoutes(h.mux.HandleFunc)
 	cop := http.NewCrossOriginProtection()
 	h.protected = cop.Handler(http.HandlerFunc(h.dispatch))
 	return h, nil
@@ -143,28 +136,10 @@ func New(svc *booking.Service, opts Options) (*Handler, error) {
 func (h *Handler) now() time.Time { return h.nowFn().UTC() }
 
 func (h *Handler) loadTemplates() error {
-	assetPath := func(p string) string {
-		if h.assets != nil {
-			return h.assets.AssetPath(p)
-		}
-		return "/static/" + strings.TrimPrefix(p, "/")
-	}
-	iconFn := func(name string) template.HTML {
-		if h.assets != nil {
-			return h.assets.Icon(name)
-		}
-		return ""
-	}
-	iconSmFn := func(name string) template.HTML {
-		if h.assets != nil {
-			return h.assets.IconSm(name)
-		}
-		return ""
-	}
 	funcs := template.FuncMap{
-		"asset":      assetPath,
-		"icon":       iconFn,
-		"iconSm":     iconSmFn,
+		"asset":      h.assets.AssetPath,
+		"icon":       h.assets.Icon,
+		"iconSm":     h.assets.IconSm,
 		"inc":        func(i int) int { return i + 1 },
 		"crewHasCal": crewHasCal,
 		"zoneLabel":  tz.Label,
@@ -209,87 +184,82 @@ func (h *Handler) loadTemplates() error {
 	return nil
 }
 
-func (h *Handler) addRoute(method, pattern string, public bool, fn http.HandlerFunc) {
-	h.routes = append(h.routes, RouteInfo{Method: method, Path: pattern, Public: public})
-	h.mux.HandleFunc(method+" "+pattern, fn)
-}
+func (h *Handler) registerRoutes(handle func(string, func(http.ResponseWriter, *http.Request))) {
+	handle("GET /admin/setup", h.handleSetupGet)
+	handle("POST /admin/setup", h.handleSetupPost)
+	handle("GET /admin/sign-in", h.handleSignInGet)
+	handle("POST /admin/sign-in", h.handleSignInPost)
 
-func (h *Handler) registerRoutes() {
-	h.addRoute("GET", "/admin/setup", true, h.handleSetupGet)
-	h.addRoute("POST", "/admin/setup", true, h.handleSetupPost)
-	h.addRoute("GET", "/admin/sign-in", true, h.handleSignInGet)
-	h.addRoute("POST", "/admin/sign-in", true, h.handleSignInPost)
-
-	h.addRoute("GET", "/admin", false, h.handleDashboard)
-	h.addRoute("GET", "/admin/{$}", false, h.handleDashboard)
-	h.addRoute("POST", "/admin/sign-out", false, h.handleSignOut)
-	h.addRoute("GET", "/admin/password", false, h.handlePasswordGet)
-	h.addRoute("POST", "/admin/password", false, h.handlePasswordPost)
-	h.addRoute("GET", "/admin/event-types", false, h.handleTypesList)
-	h.addRoute("GET", "/admin/event-types/new", false, h.handleTypeNewGet)
-	h.addRoute("POST", "/admin/event-types", false, h.handleTypeCreatePost)
-	h.addRoute("GET", "/admin/event-types/{slug}", false, h.handleTypeEditGet)
-	h.addRoute("POST", "/admin/event-types/{slug}", false, h.handleTypeEditPost)
-	h.addRoute("POST", "/admin/event-types/{slug}/toggle", false, h.handleTypeTogglePost)
-	h.addRoute("POST", "/admin/event-types/{slug}/archive", false, h.handleTypeArchivePost)
-	h.addRoute("POST", "/admin/event-types/{slug}/restore", false, h.handleTypeRestorePost)
-	h.addRoute("POST", "/admin/event-types/{slug}/delete", false, h.handleTypeDeletePost)
-	h.addRoute("GET", "/admin/business", false, h.handleBusinessGet)
-	h.addRoute("POST", "/admin/business", false, h.handleBusinessPost)
-	h.addRoute("GET", "/admin/crews", false, h.handleCrewsGet)
-	h.addRoute("POST", "/admin/crews", false, h.handleCrewsPost)
-	h.addRoute("GET", "/admin/brand", false, h.handleBrandGet)
-	h.addRoute("POST", "/admin/brand", false, h.handleBrandPost)
-	h.addRoute("GET", "/admin/calendars", false, h.handleCalendarsGet)
-	h.addRoute("POST", "/admin/calendars/ics", false, h.handleICSAddPost)
-	h.addRoute("POST", "/admin/calendars/ics/remove", false, h.handleICSRemovePost)
-	h.addRoute("POST", "/admin/calendars/google/credentials", false, h.handleGoogleCredsPost)
-	h.addRoute("POST", "/admin/calendars/google/start", false, h.handleGoogleStartPost)
-	h.addRoute("GET", "/admin/calendars/google/callback", false, h.handleGoogleCallbackGet)
-	h.addRoute("POST", "/admin/calendars/google/calendars", false, h.handleGoogleCalendarsPost)
-	h.addRoute("POST", "/admin/calendars/google/disconnect", false, h.handleGoogleDisconnectPost)
-	h.addRoute("POST", "/admin/calendars/google/remove", false, h.handleGoogleRemovePost)
-	h.addRoute("POST", "/admin/calendars/caldav", false, h.handleCalDAVSavePost)
-	h.addRoute("POST", "/admin/calendars/caldav/remove", false, h.handleCalDAVRemovePost)
-	h.addRoute("POST", "/admin/calendars/sync", false, h.handleCalendarsSyncPost)
-	h.addRoute("GET", "/admin/connect", false, h.handleConnectGet)
-	h.addRoute("GET", "/admin/integrations", false, h.handleIntegrationsGet)
-	h.addRoute("GET", "/admin/mail", false, h.handleMailGet)
-	h.addRoute("POST", "/admin/mail", false, h.handleMailPost)
-	h.addRoute("POST", "/admin/mail/test", false, h.handleMailTestPost)
-	h.addRoute("GET", "/admin/delivery", false, h.handleDeliveryGet)
-	h.addRoute("POST", "/admin/delivery/retry", false, h.handleDeliveryRetryPost)
-	h.addRoute("POST", "/admin/delivery/retry-all", false, h.handleDeliveryRetryAllPost)
-	h.addRoute("GET", "/admin/availability", false, h.handleAvailability)
-	h.addRoute("POST", "/admin/availability", false, h.handleAvailability)
-	h.addRoute("GET", "/admin/bookings/new", false, h.handleNewBooking)
-	h.addRoute("POST", "/admin/bookings", false, h.handleNewBooking)
-	h.addRoute("GET", "/admin/bookings", false, h.handleBookingsList)
-	h.addRoute("GET", "/admin/bookings/export", false, h.handleBookingsExport)
-	h.addRoute("GET", "/admin/bookings/{id}", false, h.handleBookingDetailGet)
-	h.addRoute("POST", "/admin/bookings/{id}/cancel", false, h.handleBookingCancelPost)
-	h.addRoute("POST", "/admin/bookings/{id}/reschedule", false, h.handleBookingReschedulePost)
-	h.addRoute("POST", "/admin/bookings/{id}/crew", false, h.handleBookingCrewPost)
-	h.addRoute("POST", "/admin/bookings/{id}/meeting", false, h.handleBookingMeetingPost)
-	h.addRoute("POST", "/admin/bookings/{id}/meeting-link", false, h.handleBookingMeetingLinkPost)
-	h.addRoute("POST", "/admin/bookings/{id}/details", false, h.handleBookingDetailsPost)
-	h.addRoute("POST", "/admin/bookings/{id}/private-note", false, h.handleBookingPrivateNotePost)
-	h.addRoute("GET", "/admin/customers", false, h.handleCustomerGet)
-	h.addRoute("POST", "/admin/bookings/{id}/on-the-way", false, h.handleBookingOnTheWayPost)
-	h.addRoute("POST", "/admin/bookings/{id}/done", false, h.handleBookingDonePost)
-	h.addRoute("POST", "/admin/bookings/{id}/on-the-way/undo", false, h.handleBookingOnTheWayUndoPost)
-	h.addRoute("POST", "/admin/bookings/{id}/done/undo", false, h.handleBookingDoneUndoPost)
-	h.addRoute("GET", "/admin/day", false, h.handleDaySheetGet)
-	h.addRoute("POST", "/admin/day/close", false, h.handleDayClosePost)
-	h.addRoute("GET", "/admin/week", false, h.handleWeekGet)
-	h.addRoute("GET", "/admin/webhooks", false, h.handleWebhooks)
-	h.addRoute("POST", "/admin/webhooks", false, h.handleWebhooks)
-	h.addRoute("POST", "/admin/webhooks/{id}", false, h.handleWebhookAction)
-	h.addRoute("GET", "/admin/tokens", false, h.handleTokensGet)
-	h.addRoute("POST", "/admin/tokens", false, h.handleTokensCreatePost)
-	h.addRoute("POST", "/admin/tokens/{id}/revoke", false, h.handleTokensRevokePost)
-	h.addRoute("GET", "/admin/outbound/resume", false, h.handleOutboundResumeGet)
-	h.addRoute("POST", "/admin/outbound/resume", false, h.handleOutboundResumePost)
+	handle("GET /admin", h.handleDashboard)
+	handle("GET /admin/{$}", h.handleDashboard)
+	handle("POST /admin/sign-out", h.handleSignOut)
+	handle("GET /admin/password", h.handlePasswordGet)
+	handle("POST /admin/password", h.handlePasswordPost)
+	handle("GET /admin/event-types", h.handleTypesList)
+	handle("GET /admin/event-types/new", h.handleTypeNewGet)
+	handle("POST /admin/event-types", h.handleTypeCreatePost)
+	handle("GET /admin/event-types/{slug}", h.handleTypeEditGet)
+	handle("POST /admin/event-types/{slug}", h.handleTypeEditPost)
+	handle("POST /admin/event-types/{slug}/toggle", h.handleTypeTogglePost)
+	handle("POST /admin/event-types/{slug}/archive", h.handleTypeArchivePost)
+	handle("POST /admin/event-types/{slug}/restore", h.handleTypeRestorePost)
+	handle("POST /admin/event-types/{slug}/delete", h.handleTypeDeletePost)
+	handle("GET /admin/business", h.handleBusinessGet)
+	handle("POST /admin/business", h.handleBusinessPost)
+	handle("GET /admin/crews", h.handleCrewsGet)
+	handle("POST /admin/crews", h.handleCrewsPost)
+	handle("GET /admin/brand", h.handleBrandGet)
+	handle("POST /admin/brand", h.handleBrandPost)
+	handle("GET /admin/calendars", h.handleCalendarsGet)
+	handle("POST /admin/calendars/ics", h.handleICSAddPost)
+	handle("POST /admin/calendars/ics/remove", h.handleICSRemovePost)
+	handle("POST /admin/calendars/google/credentials", h.handleGoogleCredsPost)
+	handle("POST /admin/calendars/google/start", h.handleGoogleStartPost)
+	handle("GET /admin/calendars/google/callback", h.handleGoogleCallbackGet)
+	handle("POST /admin/calendars/google/calendars", h.handleGoogleCalendarsPost)
+	handle("POST /admin/calendars/google/disconnect", h.handleGoogleDisconnectPost)
+	handle("POST /admin/calendars/google/remove", h.handleGoogleRemovePost)
+	handle("POST /admin/calendars/caldav", h.handleCalDAVSavePost)
+	handle("POST /admin/calendars/caldav/remove", h.handleCalDAVRemovePost)
+	handle("POST /admin/calendars/sync", h.handleCalendarsSyncPost)
+	handle("GET /admin/connect", h.handleConnectGet)
+	handle("GET /admin/integrations", h.handleIntegrationsGet)
+	handle("GET /admin/mail", h.handleMailGet)
+	handle("POST /admin/mail", h.handleMailPost)
+	handle("POST /admin/mail/test", h.handleMailTestPost)
+	handle("GET /admin/delivery", h.handleDeliveryGet)
+	handle("POST /admin/delivery/retry", h.handleDeliveryRetryPost)
+	handle("POST /admin/delivery/retry-all", h.handleDeliveryRetryAllPost)
+	handle("GET /admin/availability", h.handleAvailability)
+	handle("POST /admin/availability", h.handleAvailability)
+	handle("GET /admin/bookings/new", h.handleNewBooking)
+	handle("POST /admin/bookings", h.handleNewBooking)
+	handle("GET /admin/bookings", h.handleBookingsList)
+	handle("GET /admin/bookings/export", h.handleBookingsExport)
+	handle("GET /admin/bookings/{id}", h.handleBookingDetailGet)
+	handle("POST /admin/bookings/{id}/cancel", h.handleBookingCancelPost)
+	handle("POST /admin/bookings/{id}/reschedule", h.handleBookingReschedulePost)
+	handle("POST /admin/bookings/{id}/crew", h.handleBookingCrewPost)
+	handle("POST /admin/bookings/{id}/meeting", h.handleBookingMeetingPost)
+	handle("POST /admin/bookings/{id}/meeting-link", h.handleBookingMeetingLinkPost)
+	handle("POST /admin/bookings/{id}/details", h.handleBookingDetailsPost)
+	handle("POST /admin/bookings/{id}/private-note", h.handleBookingPrivateNotePost)
+	handle("GET /admin/customers", h.handleCustomerGet)
+	handle("POST /admin/bookings/{id}/on-the-way", h.handleBookingOnTheWayPost)
+	handle("POST /admin/bookings/{id}/done", h.handleBookingDonePost)
+	handle("POST /admin/bookings/{id}/on-the-way/undo", h.handleBookingOnTheWayUndoPost)
+	handle("POST /admin/bookings/{id}/done/undo", h.handleBookingDoneUndoPost)
+	handle("GET /admin/day", h.handleDaySheetGet)
+	handle("POST /admin/day/close", h.handleDayClosePost)
+	handle("GET /admin/week", h.handleWeekGet)
+	handle("GET /admin/webhooks", h.handleWebhooks)
+	handle("POST /admin/webhooks", h.handleWebhooks)
+	handle("POST /admin/webhooks/{id}", h.handleWebhookAction)
+	handle("GET /admin/tokens", h.handleTokensGet)
+	handle("POST /admin/tokens", h.handleTokensCreatePost)
+	handle("POST /admin/tokens/{id}/revoke", h.handleTokensRevokePost)
+	handle("GET /admin/outbound/resume", h.handleOutboundResumeGet)
+	handle("POST /admin/outbound/resume", h.handleOutboundResumePost)
 }
 
 // SetupCode is the code /admin/setup asks for while no owner password
@@ -307,13 +277,6 @@ func newSetupCode() (string, error) {
 	}
 	s := strings.ToLower(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(buf))
 	return s[0:4] + "-" + s[4:8] + "-" + s[8:12] + "-" + s[12:16], nil
-}
-
-// RegisteredRoutes returns every route registered on the admin handler.
-func (h *Handler) RegisteredRoutes() []RouteInfo {
-	out := make([]RouteInfo, len(h.routes))
-	copy(out, h.routes)
-	return out
 }
 
 // maxFormBody caps the body of any admin request (1 MB; the largest real
@@ -465,9 +428,7 @@ func (h *Handler) newShell(r *http.Request, title, section string) shellData {
 	biz := "penciled"
 	showVisits := true
 	if cfg, err := config.LoadConfig(h.svc.DataDir); err == nil {
-		if cfg.Business.Name != "" {
-			biz = cfg.Business.Name
-		}
+		biz = cfg.Business.Name
 		showVisits = cfg.Business.ShowsVisits()
 	}
 	top, sub, _ := strings.Cut(section, "/")
@@ -479,13 +440,11 @@ func (h *Handler) newShell(r *http.Request, title, section string) shellData {
 		ShowVisits:   showVisits,
 		CSRFToken:    sessionCSRFToken(sessionFromContext(r.Context())),
 	}
-	if h.svc != nil && h.svc.Store != nil {
-		if inst, err := h.svc.Store.InstanceState(r.Context()); err == nil && inst.OutboundPaused {
-			sh.OutboundPaused = true
-			sh.OutboundReason = inst.OutboundPausedReason
-			if held, err := h.svc.Store.HeldOutbound(r.Context()); err == nil {
-				sh.OutboundHeld = heldSummary(held)
-			}
+	if inst, err := h.svc.Store.InstanceState(r.Context()); err == nil && inst.OutboundPaused {
+		sh.OutboundPaused = true
+		sh.OutboundReason = inst.OutboundPausedReason
+		if held, err := h.svc.Store.HeldOutbound(r.Context()); err == nil {
+			sh.OutboundHeld = heldSummary(held)
 		}
 	}
 	if r.URL.Query().Get("outbound") == "resumed" {

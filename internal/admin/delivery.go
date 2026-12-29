@@ -52,15 +52,9 @@ func (h *Handler) handleDeliveryGet(w http.ResponseWriter, r *http.Request) {
 	tf := config.TimeFormat12h
 	zone := "UTC"
 	if cfg, err := config.LoadConfig(h.svc.DataDir); err == nil {
-		if cfg.Business.Location != nil {
-			loc = cfg.Business.Location
-		}
-		if cfg.Business.TimeZone != "" {
-			zone = cfg.Business.TimeZone
-		}
-		if cfg.Business.TimeFormat != "" {
-			tf = cfg.Business.TimeFormat
-		}
+		loc = cfg.Business.Location
+		zone = cfg.Business.TimeZone
+		tf = cfg.Business.TimeFormat
 	}
 	d.TimeZone = tz.Label(zone)
 

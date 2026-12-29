@@ -15,7 +15,6 @@ import (
 )
 
 type dayCrewGroup struct {
-	Slug    string
 	Name    string
 	Summary string
 	Items   []dayItem
@@ -23,21 +22,20 @@ type dayCrewGroup struct {
 
 type daySheetData struct {
 	shellData
-	DateISO    string
-	DateLabel  string
-	Summary    string
-	TimeZone   string
-	PrevHref   string
-	TodayHref  string
-	NextHref   string
-	WeekHref   string
-	ReturnTo   string
-	MultiCrew  bool
-	CrewFilter string
-	CrewLinks  []crewFilterLink
-	Groups     []dayCrewGroup // populated when MultiCrew && CrewFilter == ""
-	Items      []dayItem
-	Close      closeDayView
+	DateISO   string
+	DateLabel string
+	Summary   string
+	TimeZone  string
+	PrevHref  string
+	TodayHref string
+	NextHref  string
+	WeekHref  string
+	ReturnTo  string
+	MultiCrew bool
+	CrewLinks []crewFilterLink
+	Groups    []dayCrewGroup // populated when showing all crews
+	Items     []dayItem
+	Close     closeDayView
 }
 
 type dayItem struct {
@@ -47,7 +45,6 @@ type dayItem struct {
 	When       string
 	Name       string
 	EventName  string
-	CrewName   string
 	Email      string
 	Phone      string
 	PhoneURI   template.URL
@@ -112,18 +109,17 @@ func (h *Handler) handleDaySheetGet(w http.ResponseWriter, r *http.Request) {
 		weekVals.Set("crew", crewFilter)
 	}
 	d := daySheetData{
-		shellData:  h.newShell(r, "Schedule "+dateISO, "today"),
-		DateISO:    dateISO,
-		DateLabel:  sheet.Date.Format("Monday, January 2, 2006"),
-		Summary:    daySummary(sheet, tf),
-		TimeZone:   tz.Label(sheet.Location.String()),
-		PrevHref:   link(sheet.Date.AddDate(0, 0, -1), crewFilter),
-		TodayHref:  todayHref,
-		NextHref:   link(sheet.Date.AddDate(0, 0, 1), crewFilter),
-		WeekHref:   "/admin/week?" + weekVals.Encode(),
-		ReturnTo:   link(sheet.Date, crewFilter),
-		MultiCrew:  multiCrew,
-		CrewFilter: crewFilter,
+		shellData: h.newShell(r, "Schedule "+dateISO, "today"),
+		DateISO:   dateISO,
+		DateLabel: sheet.Date.Format("Monday, January 2, 2006"),
+		Summary:   daySummary(sheet, tf),
+		TimeZone:  tz.Label(sheet.Location.String()),
+		PrevHref:  link(sheet.Date.AddDate(0, 0, -1), crewFilter),
+		TodayHref: todayHref,
+		NextHref:  link(sheet.Date.AddDate(0, 0, 1), crewFilter),
+		WeekHref:  "/admin/week?" + weekVals.Encode(),
+		ReturnTo:  link(sheet.Date, crewFilter),
+		MultiCrew: multiCrew,
 	}
 	d.Flash = statusFlash(r.URL.Query().Get("flash"))
 	if r.URL.Query().Get("flash") == "day_closed" {
@@ -133,11 +129,11 @@ func (h *Handler) handleDaySheetGet(w http.ResponseWriter, r *http.Request) {
 
 	if multiCrew {
 		d.CrewLinks = append(d.CrewLinks, crewFilterLink{
-			Slug: "", Name: "All crews", Href: link(sheet.Date, ""), Active: crewFilter == "",
+			Name: "All crews", Href: link(sheet.Date, ""), Active: crewFilter == "",
 		})
 		for _, cr := range cfg.Crews {
 			d.CrewLinks = append(d.CrewLinks, crewFilterLink{
-				Slug: cr.Slug, Name: cr.Name, Href: link(sheet.Date, cr.Slug), Active: crewFilter == cr.Slug,
+				Name: cr.Name, Href: link(sheet.Date, cr.Slug), Active: crewFilter == cr.Slug,
 			})
 		}
 	}
@@ -168,7 +164,6 @@ func (h *Handler) handleDaySheetGet(w http.ResponseWriter, r *http.Request) {
 				When:          when,
 				Name:          j.Name,
 				EventName:     j.EventName,
-				CrewName:      crewNameFor(cfg, j.CrewSlug),
 				Email:         j.Email,
 				Phone:         j.Phone,
 				PhoneURI:      telLink(j.Phone),
@@ -199,7 +194,6 @@ func (h *Handler) handleDaySheetGet(w http.ResponseWriter, r *http.Request) {
 			jobs := byCrew[cr.Slug]
 			sub := booking.DaySheet{Date: sheet.Date, Location: sheet.Location, TimeFormat: tf, Jobs: jobs}
 			d.Groups = append(d.Groups, dayCrewGroup{
-				Slug:    cr.Slug,
 				Name:    cr.Name,
 				Summary: daySummary(sub, tf),
 				Items:   buildItems(jobs),
@@ -208,7 +202,6 @@ func (h *Handler) handleDaySheetGet(w http.ResponseWriter, r *http.Request) {
 		if unassigned := byCrew[""]; len(unassigned) > 0 {
 			sub := booking.DaySheet{Date: sheet.Date, Location: sheet.Location, TimeFormat: tf, Jobs: unassigned}
 			d.Groups = append(d.Groups, dayCrewGroup{
-				Slug:    "",
 				Name:    "Unassigned",
 				Summary: daySummary(sub, tf),
 				Items:   buildItems(unassigned),
@@ -218,7 +211,6 @@ func (h *Handler) handleDaySheetGet(w http.ResponseWriter, r *http.Request) {
 			if slug != "" && !seen[slug] {
 				sub := booking.DaySheet{Date: sheet.Date, Location: sheet.Location, TimeFormat: tf, Jobs: jobs}
 				d.Groups = append(d.Groups, dayCrewGroup{
-					Slug:    slug,
 					Name:    slug,
 					Summary: daySummary(sub, tf),
 					Items:   buildItems(jobs),

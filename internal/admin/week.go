@@ -23,7 +23,6 @@ type weekViewData struct {
 	NextHref     string
 	DayHref      string
 	MultiCrew    bool
-	CrewFilter   string
 	CrewLinks    []crewFilterLink
 	Days         [7]weekDayCol
 }
@@ -41,7 +40,6 @@ type weekDayCol struct {
 }
 
 type weekItem struct {
-	ID        int64
 	When      string
 	Name      string
 	EventName string
@@ -105,7 +103,6 @@ func (h *Handler) handleWeekGet(w http.ResponseWriter, r *http.Request) {
 				when = config.FormatClock(st, tf) + "–" + config.FormatClock(en, tf)
 			}
 			items = append(items, weekItem{
-				ID:        j.ID,
 				When:      when,
 				Name:      j.Name,
 				EventName: j.EventName,
@@ -139,17 +136,16 @@ func (h *Handler) handleWeekGet(w http.ResponseWriter, r *http.Request) {
 		NextHref:     weekLink(sheet.Monday.AddDate(0, 0, 7), crewFilter),
 		DayHref:      dayLink(sheet.Monday, crewFilter),
 		MultiCrew:    multiCrew,
-		CrewFilter:   crewFilter,
 		Days:         cols,
 	}
 
 	if multiCrew {
 		d.CrewLinks = append(d.CrewLinks, crewFilterLink{
-			Slug: "", Name: "All crews", Href: weekLink(sheet.Monday, ""), Active: crewFilter == "",
+			Name: "All crews", Href: weekLink(sheet.Monday, ""), Active: crewFilter == "",
 		})
 		for _, cr := range cfg.Crews {
 			d.CrewLinks = append(d.CrewLinks, crewFilterLink{
-				Slug: cr.Slug, Name: cr.Name, Href: weekLink(sheet.Monday, cr.Slug), Active: crewFilter == cr.Slug,
+				Name: cr.Name, Href: weekLink(sheet.Monday, cr.Slug), Active: crewFilter == cr.Slug,
 			})
 		}
 	}

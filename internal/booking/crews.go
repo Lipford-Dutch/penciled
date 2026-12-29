@@ -61,9 +61,6 @@ func (s *Service) pickCrewSlot(
 	}
 
 	loc := et.Location
-	if loc == nil {
-		loc = cfg.Business.Location
-	}
 	dayLocal := start.In(loc)
 	dayY, dayM, dayD := dayLocal.Year(), dayLocal.Month(), dayLocal.Day()
 
@@ -236,9 +233,6 @@ func (s *Service) reassignReason(cfg *config.Config, et *config.EventType, cr co
 	}
 	if et.DailyCap > 0 {
 		loc := et.Location
-		if loc == nil {
-			loc = cfg.Business.Location
-		}
 		lt := old.Start.In(loc)
 		y, m, d := lt.Date()
 		dayCount := 0
@@ -266,9 +260,6 @@ func (s *Service) reassignReason(cfg *config.Config, et *config.EventType, cr co
 			}
 		}
 		loc := et.Location
-		if loc == nil {
-			loc = cfg.Business.Location
-		}
 		stLocal := old.Start.In(loc)
 		stMin := config.TimeOfDay(stLocal.Hour()*60 + stLocal.Minute())
 		for _, w := range et.Windows {

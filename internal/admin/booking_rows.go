@@ -26,10 +26,8 @@ func newBookingRow(r *http.Request, cfg *config.Config, loc *time.Location, type
 		EventName:    evName,
 		CrewName:     crewNameFor(cfg, b.CrewSlug),
 		Name:         b.Name,
-		Email:        b.Email,
 		Address:      b.Address(),
 		Meeting:      meetingCellFor(r, b),
-		Status:       b.Status,
 		Cancelled:    b.Status == booking.StatusCancelled,
 		CustomerHref: customerHref(b),
 	}

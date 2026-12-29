@@ -34,9 +34,6 @@ func (h *Handler) handleBookingsExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	loc := cfg.Business.Location
-	if loc == nil {
-		loc = time.UTC
-	}
 
 	f, errMsg := parseExportFilter(r, cfg, loc)
 	if errMsg != "" {

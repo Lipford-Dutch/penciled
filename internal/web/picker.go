@@ -14,7 +14,6 @@ import (
 type dayCell struct {
 	Blank     bool
 	Number    int
-	Date      string // YYYY-MM-DD
 	HasOpen   bool
 	Selected  bool
 	IsToday   bool
@@ -30,8 +29,6 @@ type slotOption struct {
 }
 
 type pickerView struct {
-	BasePath          string // "/<slug>" or "/b/<token>"
-	ExtraQuery        string // "" or "action=reschedule"
 	MonthLabel        string // "December 2026"
 	MonthParam        string // "2026-12"
 	PrevMonthHref     string
@@ -45,7 +42,6 @@ type pickerView struct {
 	SelectedDayLabel string // "Thursday, December 10, 2026"
 	SelectedSlotText string // summary text for selected slot/window
 	Slots            []slotOption
-	IsWindow         bool
 
 	TimeZone      string
 	TimeZoneLabel string
@@ -69,9 +65,6 @@ type pickerParams struct {
 // buildPicker builds the month grid and day slot options from open UTC slots.
 func buildPicker(et *config.EventType, open []slots.Slot, p pickerParams) pickerView {
 	pv := pickerView{
-		BasePath:      p.BasePath,
-		ExtraQuery:    p.ActionParam,
-		IsWindow:      et.Kind == "window",
 		TimeZone:      p.Zone,
 		TimeZoneLabel: tz.Label(p.Zone),
 		ZoneGroups:    tz.Groups(et.TimeZone, p.Zone),
@@ -174,7 +167,6 @@ func buildPicker(et *config.EventType, open []slots.Slot, p pickerParams) picker
 
 		cell := dayCell{
 			Number:    d,
-			Date:      dateStr,
 			HasOpen:   hasOpen,
 			Selected:  isSel,
 			IsToday:   isToday,

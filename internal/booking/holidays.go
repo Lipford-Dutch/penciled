@@ -13,9 +13,6 @@ func holidayOverrides(preset string, from, to time.Time, loc *time.Location) map
 	if preset == "" {
 		return nil
 	}
-	if loc == nil {
-		loc = time.UTC
-	}
 	startYear := from.Add(-48 * time.Hour).In(loc).Year()
 	endYear := to.Add(48 * time.Hour).In(loc).Year()
 	if endYear < startYear {

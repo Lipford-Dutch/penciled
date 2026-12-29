@@ -237,9 +237,6 @@ func preserveCrewUpdate(d *crewsPageData, slug string, r *http.Request) {
 
 func (h *Handler) buildCrewsData(r *http.Request, cfg *config.Config, fh string) crewsPageData {
 	tf := cfg.Business.TimeFormat
-	if tf == "" {
-		tf = config.TimeFormat12h
-	}
 	d := crewsPageData{
 		shellData:  h.newShell(r, "Crews", "settings/crews"),
 		FileHash:   fh,
@@ -322,10 +319,8 @@ func crewNameFor(cfg *config.Config, slug string) string {
 	if slug == "" {
 		return ""
 	}
-	if cfg != nil {
-		if cr := cfg.CrewBySlug(slug); cr != nil {
-			return cr.Name
-		}
+	if cr := cfg.CrewBySlug(slug); cr != nil {
+		return cr.Name
 	}
 	return slug
 }
@@ -344,9 +339,6 @@ func (h *Handler) upcomingCrewBookings(ctx context.Context, cfg *config.Config, 
 		return nil, err
 	}
 	loc := cfg.Business.Location
-	if loc == nil {
-		loc = time.UTC
-	}
 	out := make([]blockedCrewBooking, 0, len(list))
 	for _, b := range list {
 		st, en := b.Start.In(loc), b.End.In(loc)

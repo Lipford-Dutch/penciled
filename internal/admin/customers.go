@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"time"
 
 	"github.com/Lipford-Dutch/penciled/internal/booking"
 	"github.com/Lipford-Dutch/penciled/internal/config"
@@ -42,9 +41,6 @@ func (h *Handler) handleCustomerGet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	loc := cfg.Business.Location
-	if loc == nil {
-		loc = time.UTC
-	}
 	typeNames := map[string]string{}
 	enabled := map[string]bool{}
 	for _, et := range types {
