@@ -185,6 +185,8 @@ type WebhookJob struct {
 	leaseID                    string
 }
 
+const webhookLease = time.Minute
+
 // ClaimWebhook leases one row for longer than the HTTP timeout. A crashed
 // process leaves it eligible for another attempt after a minute.
 func (s *Store) ClaimWebhook(ctx context.Context, now time.Time) (WebhookJob, error) {
@@ -202,7 +204,7 @@ func (s *Store) ClaimWebhook(ctx context.Context, now time.Time) (WebhookJob, er
 			return err
 		}
 		j.leaseID = rand.Text()
-		_, err = tx.q.ExecContext(ctx, "UPDATE webhook_deliveries SET lease_id=?,next_attempt_at=? WHERE id=?", j.leaseID, now.Unix()+60, j.ID)
+		_, err = tx.q.ExecContext(ctx, "UPDATE webhook_deliveries SET lease_id=?,next_attempt_at=? WHERE id=?", j.leaseID, now.Add(webhookLease).Unix(), j.ID)
 		return err
 	})
 	if errors.Is(err, sql.ErrNoRows) {

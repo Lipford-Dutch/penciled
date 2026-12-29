@@ -242,6 +242,39 @@ func TestConfirmStepsForDestructiveActions(t *testing.T) {
 	}
 }
 
+func TestDeliveryRetryDuringWebhookSend(t *testing.T) {
+	env := newTestEnv(t, true)
+	csrf := env.signIn(t, "owner-secret-pass-123")
+	ctx := t.Context()
+	if _, err := env.st.CreateWebhook(ctx, "sink", "https://example.test", nil, env.now); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.st.QueueWebhookTest(ctx, 1, env.now); err != nil {
+		t.Fatal(err)
+	}
+	first, err := env.st.ClaimWebhook(ctx, env.now.Add(-time.Minute))
+	if err != nil || first.ID == 0 {
+		t.Fatal("initial claim", err)
+	}
+	if err := env.st.FinishWebhook(ctx, first, 503, "", env.now.Add(-time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if job, err := env.st.ClaimWebhook(ctx, env.now); err != nil || job.Attempts != 1 {
+		t.Fatal("automatic retry", err)
+	}
+	for _, action := range []string{"retry", "retry-all"} {
+		rec := env.postForm("/admin/delivery/"+action, url.Values{
+			"csrf_token": {csrf}, "kind": {store.DeliveryKindWebhook}, "id": {fmt.Sprint(first.ID)},
+		})
+		if rec.Code != http.StatusSeeOther {
+			t.Fatalf("%s: status %d", action, rec.Code)
+		}
+		body := env.get(rec.Header().Get("Location")).Body.String()
+		wantNone(t, action, body, "queued to retry now")
+		wantAll(t, action, body, "already being sent")
+	}
+}
+
 func TestDeliveryPageAndRetryAndDashboardLink(t *testing.T) {
 	env := newTestEnv(t, true)
 	csrf := env.signIn(t, "owner-secret-pass-123")
