@@ -34,6 +34,11 @@ services:
       # set it to choose your own long random code.
       PENCILED_SETUP_CODE: ${PENCILED_SETUP_CODE:-}
 
+      # Set to 1 for the first start of a restored backup, so it does not send
+      # mail, webhooks or calendar changes while you check it. Take it out
+      # afterwards (docs/install.md, step 10).
+      PENCILED_RESTORE: ${PENCILED_RESTORE:-}
+
       # Only if config.toml says password_env = "PENCILED_SMTP_PASSWORD":
       # PENCILED_SMTP_PASSWORD: ${PENCILED_SMTP_PASSWORD}
 

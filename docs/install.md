@@ -347,6 +347,7 @@ Everything is in the data folder:
 |---|---|
 | `config.toml` | Business, service area, calendars and mail settings |
 | `types/*.toml` | One file per event type |
+| `brand/` | Your logo, once you upload one |
 | `secrets/` | Owner password hash, mail password, Google keys (readable only by penciled) |
 | `penciled.db` | Bookings, and a copy of calendar busy time (with `-wal` and `-shm` beside it while running) |
 
@@ -360,19 +361,23 @@ the `sqlite3` tool (built into macOS; `apt install sqlite3` on Debian and
 Ubuntu), which makes a clean copy:
 
 ```console
-$ b=backups/$(date +%Y-%m-%d); mkdir -p "$b" && sqlite3 data/penciled.db ".backup $b/penciled.db" && cp -Rp data/config.toml data/types data/secrets "$b"/ && ls "$b"
+$ b=backups/$(date +%Y-%m-%d-%H%M%S); mkdir -p backups && mkdir "$b" && sqlite3 data/penciled.db ".backup $b/penciled.db" && cp -Rp data/config.toml data/types data/secrets "$b"/ && { [ ! -d data/brand ] || cp -Rp data/brand "$b"/; } && ls "$b"
+brand
 config.toml
 penciled.db
 secrets
 types
 ```
 
+(`brand` is there only if you have uploaded a logo.) Each backup gets a new
+folder, so nothing you have since deleted is carried into it.
+
 **Restore**: stop penciled (Ctrl-C, or `systemctl stop penciled`), put the
 current folder aside, copy the backup in its place, and start with outbound
 paused while you check the restored data:
 
 ```console
-$ mv data data-before-restore && cp -Rp backups/2026-12-03 data
+$ mv data data-before-restore && cp -Rp backups/2026-12-03-090000 data
 $ ./penciled outbound pause --reason "restored from 2026-12-03 backup"
 $ ./penciled serve
 penciled: outbound delivery is paused (restored from 2026-12-03 backup); run 'penciled outbound resume' to re-enable
@@ -423,15 +428,24 @@ $ docker compose start
 
 To restore, replace the volume with a new one and copy the backup into it.
 `down -v` deletes the current volume, so check that `penciled-backup.tar`
-is the one you want first:
+is the one you want first. `PENCILED_RESTORE=1` starts it with sending
+paused, as above:
 
 ```console
 $ docker compose down -v
-$ docker compose create
+$ PENCILED_RESTORE=1 docker compose create
 $ docker cp -a - "$(docker compose ps -aq penciled)":/ < penciled-backup.tar
 $ docker compose start
 $ docker compose exec penciled /penciled bookings
 1  confirmed  intro-call  2026-12-07 08:00 EST to 08:30  Before <b@example.com>  off
+```
+
+Once you have checked it, make the container again without the variable (it
+would pause sending at every start) and then resume:
+
+```console
+$ docker compose up -d
+$ docker compose exec penciled /penciled outbound resume
 ```
 
 ## 11. Updating
