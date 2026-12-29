@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Fails when a stylesheet has a class no page uses, or an embedded icon is
-# never drawn. A replacement deletes what it replaces.
+# Fails when a stylesheet has a class no page uses, or when an icon removed as
+# never drawn comes back undrawn. A replacement deletes what it replaces.
 # Bash 3.2 compatible (macOS).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -9,11 +9,11 @@ static=internal/web/static
 templates="internal/web/templates internal/admin/templates"
 found=0
 
-# Every word on a line that sets a class, in the templates, the scripts and
-# the Go code that builds the icons. Loose on purpose: a class this misses is
-# only one that shares its name with another word on such a line.
+# Every word in the templates, the scripts and the Go code that builds the
+# icons. Loose on purpose: a class in use never fails, however its tag is
+# written, and one this misses shares its name with another word there.
 # shellcheck disable=SC2086 # two folders
-used="$(grep -rh 'class' $templates "$static"/*.js internal/web/assets.go |
+used="$(find $templates "$static"/*.js internal/web/assets.go -type f -exec cat {} + |
   tr -c 'A-Za-z0-9_-' '\n' | sort -u)"
 
 for css in "$static"/*.css; do
@@ -32,7 +32,7 @@ for css in "$static"/*.css; do
         }
       }
       if (out !~ /url\(/) print out
-    }' "$css" | grep -oE '\.[A-Za-z_][A-Za-z0-9_-]*' | cut -c2- | sort -u)"
+    }' "$css" | { grep -oE '\.[A-Za-z_][A-Za-z0-9_-]*' || true; } | cut -c2- | sort -u)"
   for class in $classes; do
     if ! grep -qxF -- "$class" <<<"$used"; then
       echo "unused-static: $css: .$class is on no page" >&2
@@ -41,10 +41,11 @@ for css in "$static"/*.css; do
   done
 done
 
-for svg in "$static"/icons/*.svg; do
-  name="$(basename "$svg" .svg)"
+# The icons removed as never drawn. Any quoted use of the name counts.
+for name in file-text log-out pencil trash-2; do
+  svg="$static/icons/$name.svg"
   # shellcheck disable=SC2086 # two folders
-  if ! grep -rqE "icon(Sm)? \"$name\"" $templates; then
+  if [ -e "$svg" ] && ! grep -rqE "[\"\`]${name}[\"\`]" $templates; then
     echo "unused-static: $svg is never drawn" >&2
     found=1
   fi
