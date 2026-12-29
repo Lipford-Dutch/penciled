@@ -27,11 +27,10 @@ func TestUnauthenticatedRoutes(t *testing.T) {
 		req := httptest.NewRequest(rt.Method, path, nil)
 		rec := httptest.NewRecorder()
 		env.webSrv.ServeHTTP(rec, req)
-		if rec.Code != http.StatusSeeOther && rec.Code != http.StatusNotFound {
-			t.Errorf("%s %s without session: got %d, want 303 or 404", rt.Method, path, rec.Code)
-		}
-		if rec.Code == http.StatusSeeOther && !strings.HasPrefix(rec.Header().Get("Location"), "/admin/sign-in") {
-			t.Errorf("%s %s redirect = %q, want /admin/sign-in", rt.Method, path, rec.Header().Get("Location"))
+		location := rec.Header().Get("Location")
+		target, _, _ := strings.Cut(location, "?")
+		if rec.Code != http.StatusSeeOther || target != "/admin/sign-in" {
+			t.Errorf("%s %s without session: got %d (%q), want 303 to /admin/sign-in", rt.Method, path, rec.Code, location)
 		}
 	}
 

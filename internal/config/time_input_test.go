@@ -144,5 +144,8 @@ func TestArchivedAndMultilineDescriptionRoundTrip(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "types", "estimate-visit.toml")); !os.IsNotExist(err) {
 		t.Errorf("file still exists after delete: %v", err)
 	}
-	_ = cfg
+	remaining, errs := LoadValidTypes(dir, cfg)
+	if len(errs) != 0 || len(remaining) != 1 || remaining[0].Slug != "intro-call" {
+		t.Errorf("after delete: got %v, %v; want only intro-call", remaining, errs)
+	}
 }

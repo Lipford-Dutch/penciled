@@ -42,8 +42,12 @@ func TestAdminResumeOutboundWithConfirmAndCSRF(t *testing.T) {
 		t.Fatalf("GET confirm: %d", confirm.Code)
 	}
 	body := confirm.Body.String()
-	for _, want := range []string{"Webhook", "webhook deliveries", "Google Calendar", "CalDAV", "https://staging.example.com", `action="/admin/outbound/resume"`} {
-		if !strings.Contains(body, want) && !strings.Contains(strings.ToLower(body), strings.ToLower(want)) {
+	for _, want := range []string{
+		"<li>0 webhook deliveries</li>", "<li>0 Google Calendar writes</li>",
+		"<li>0 CalDAV calendar writes</li>", "<li>0 emails to customers and to you</li>",
+		"https://staging.example.com", `action="/admin/outbound/resume"`,
+	} {
+		if !strings.Contains(body, want) {
 			t.Errorf("confirm page missing %q", want)
 		}
 	}

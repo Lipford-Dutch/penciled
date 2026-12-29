@@ -44,7 +44,7 @@ echo "staticcheck: $(command -v staticcheck) ($(staticcheck -version))"
 staticcheck ./...
 
 echo "== build"
-go build -trimpath -o "$bin" ./cmd/penciled
+CGO_ENABLED=0 go build -trimpath -o "$bin" ./cmd/penciled
 "$bin" version
 
 echo "== fixture"

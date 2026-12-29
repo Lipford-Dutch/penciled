@@ -2,29 +2,25 @@ package config
 
 import (
 	"path/filepath"
+	"reflect"
 	"testing"
-
-	"github.com/BurntSushi/toml"
 )
 
-// TestFixturesAreTOML keeps the fixture data folder parseable until the real
-// loader lands in M1.
 func TestFixturesAreTOML(t *testing.T) {
-	files, err := filepath.Glob(filepath.Join("..", "..", "testdata", "data", "types", "*.toml"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	files = append(files, filepath.Join("..", "..", "testdata", "data", "config.toml"))
-	if len(files) < 3 {
-		t.Fatalf("found %d fixture files, want at least 3", len(files))
-	}
-	for _, f := range files {
-		var v map[string]any
-		if _, err := toml.DecodeFile(f, &v); err != nil {
-			t.Errorf("%s: %v", f, err)
+	for _, name := range []string{"data", "service"} {
+		dir := filepath.Join("..", "..", "testdata", name)
+		cfg, types, err := Load(dir)
+		if err != nil {
+			t.Fatalf("%s: %v", dir, err)
 		}
-		if v["name"] == nil && v["business"] == nil {
-			t.Errorf("%s: no name or [business] table", f)
+		if len(types) < 2 {
+			t.Fatalf("%s: got %d services, want at least two", dir, len(types))
+		}
+		// Calendar sync tolerates invalid files. On valid fixtures it should
+		// see exactly the same service definitions as the strict loader.
+		got, errs := LoadValidTypes(dir, cfg)
+		if len(errs) != 0 || !reflect.DeepEqual(got, types) {
+			t.Errorf("%s: LoadValidTypes differs from Load (%d vs %d services, errors %v)", dir, len(got), len(types), errs)
 		}
 	}
 }

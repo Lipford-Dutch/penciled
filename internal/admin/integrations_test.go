@@ -124,6 +124,12 @@ func TestCalendarsICSAndGoogleFlow(t *testing.T) {
 	}
 
 	// Disconnect Google.
+	rec = env.get("/admin/calendars?confirm=google-disconnect")
+	_, panel, found := strings.Cut(rec.Body.String(), `method="post" action="/admin/calendars/google/disconnect"`)
+	form, _, closed := strings.Cut(panel, "</form>")
+	if rec.Code != http.StatusOK || !found || !closed || extractCSRF(t, form) != csrf {
+		t.Fatal("Google disconnect confirmation missing POST form with session token")
+	}
 	rec = env.postForm("/admin/calendars/google/disconnect", url.Values{"csrf_token": {csrf}})
 	if rec.Code != http.StatusSeeOther {
 		t.Fatalf("disconnect google: %d", rec.Code)

@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -212,38 +214,37 @@ func TestVisitorTimeZoneScriptAndSelect(t *testing.T) {
 }
 
 func TestCSSPolishRulesPresent(t *testing.T) {
-	penciledCSS, err := os.ReadFile(filepath.Join("static", "penciled.css"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	adminCSS, err := os.ReadFile(filepath.Join("static", "admin.css"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	p := string(penciledCSS)
-	a := string(adminCSS)
-
-	for _, want := range []string{
-		"min-width: 0;",
-		"border-color: var(--brand);",
-		"@media (pointer: coarse)",
-		".button--small,",
-		".month__nav .button",
-		"min-height: 44px;",
-		".notice,",
-	} {
-		if !strings.Contains(p, want) {
-			t.Errorf("penciled.css missing %q", want)
+	env := newTestEnv(t)
+	// Check each tap target in its own rule. An unrelated 44px declaration
+	// elsewhere in the stylesheet must not satisfy the size requirement.
+	coarse := regexp.MustCompile(`@media\s*\(pointer:\s*coarse\)\s*\{((?:[^{}]|\{[^{}]*\})*)\}`)
+	rule := regexp.MustCompile(`([^{}]+)\{([^{}]*)\}`)
+	// These two media blocks contain flat, comma-separated selector lists.
+	declarations := make(map[string]string)
+	for _, file := range []string{"penciled.css", "admin.css"} {
+		css := env.get(env.srv.AssetPath(file)).Body.String()
+		for _, media := range coarse.FindAllStringSubmatch(css, -1) {
+			for _, block := range rule.FindAllStringSubmatch(media[1], -1) {
+				for selector := range strings.SplitSeq(block[1], ",") {
+					declarations[file+" "+strings.TrimSpace(selector)] = block[2]
+				}
+			}
 		}
 	}
-	for _, want := range []string{
-		".crew-filter",
-		".crew-group",
-		".crew-group__head",
-		"@media (pointer: coarse)",
+	for _, tc := range []struct{ file, selector, dimension string }{
+		{"penciled.css", ".month__nav .button", "min-width"},
+		{"penciled.css", ".month__nav .button", "min-height"},
+		{"penciled.css", ".button--small", "min-height"},
+		{"penciled.css", ".field-check", "min-height"},
+		{"admin.css", ".checkbox-row", "min-height"},
 	} {
-		if !strings.Contains(a, want) {
-			t.Errorf("admin.css missing %q", want)
+		size := regexp.MustCompile(`(?:^|;)\s*` + tc.dimension + `\s*:\s*(\d+)px\s*(?:;|$)`)
+		pixels := 0
+		if m := size.FindStringSubmatch(declarations[tc.file+" "+tc.selector]); m != nil {
+			pixels, _ = strconv.Atoi(m[1])
+		}
+		if pixels < 44 {
+			t.Errorf("%s: coarse pointer %s %s = %dpx, want at least 44px", tc.file, tc.selector, tc.dimension, pixels)
 		}
 	}
 }

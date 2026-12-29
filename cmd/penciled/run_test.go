@@ -217,14 +217,17 @@ func fixtureCopy(t *testing.T) string {
 }
 
 func TestUsageListsEveryCommand(t *testing.T) {
-	implemented := []string{"serve", "init", "types", "slots", "book", "bookings", "cancel", "reschedule", "connect", "sync", "mail", "day", "check", "version"}
-	for _, cmd := range implemented {
-		if !strings.Contains(usage, "\n  "+cmd) {
-			t.Errorf("usage does not list %q", cmd)
-		}
+	var out, stderr bytes.Buffer
+	if code := run([]string{"help"}, &out, &stderr); code != exitOK {
+		t.Fatalf("help: exit %d: %s", code, stderr.String())
 	}
-	for cmd := range planned {
-		if !strings.Contains(usage, "\n  "+cmd) {
+	for _, cmd := range []string{
+		"serve", "init", "types", "slots", "book", "bookings", "cancel", "reschedule",
+		"connect google", "caldav test", "sync", "mail test", "day", "admin password",
+		"tokens create", "tokens list", "tokens revoke", "mcp", "outbound status",
+		"outbound pause", "outbound resume", "check", "healthcheck", "version", "help",
+	} {
+		if !strings.Contains(out.String(), "\n  "+cmd+" ") {
 			t.Errorf("usage does not list %q", cmd)
 		}
 	}
