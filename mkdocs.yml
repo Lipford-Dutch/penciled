@@ -71,10 +71,6 @@ exclude_docs: |
   requirements.txt
   /README.md
   /design/README.md
-  /design/preview.html
-  /design/components.css
-  /design/penciled-logo-sheet.png
-  /design/icons/
 
 # Built, but not in the navigation: these are for the people building
 # penciled, not for the people running it.

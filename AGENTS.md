@@ -164,7 +164,7 @@ docker build -t penciled . && docker run --rm penciled version
 - `docs/service-business.md` — owner's walk-through of visits, service area, travel and the day sheet.
 - `docs/google-calendar.md` — owner's guide to the Google OAuth client and sign-in, with sources.
 - `docs/caldav.md` — owner's guide to Apple iCloud and other CalDAV calendars (app-specific passwords).
-- `docs/DESIGN.md` — visual design system, layouts, tokens, and component patterns (`docs/design/` holds the staged CSS, fonts, icons, and logos).
+- `docs/DESIGN.md` — visual design system, layouts, tokens, and component patterns (`docs/design/` holds the logos, app icon and fonts).
 - `docs/RESEARCH.md` — background, with a list of what was and was not checked.
 
 ## Conventions & Gotchas
