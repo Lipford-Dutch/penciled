@@ -27,6 +27,7 @@ trap cleanup EXIT
 bin="$scratch/penciled"
 
 echo "== gate"
+bash scripts/shared-steps-test.sh
 go test -race ./...
 unformatted="$(gofmt -l .)"
 if [ -n "$unformatted" ]; then
@@ -235,35 +236,13 @@ if [ "$code" -ne 1 ]; then
   exit 1
 fi
 
-# serve_on <data> <name>: start serve on a free port, set web_pid and web_url.
-serve_on() {
-  "$bin" serve --data "$1" --addr 127.0.0.1:0 "$now" >"$scratch/$2.out" 2>"$scratch/$2.err" &
-  web_pid=$!
-  web_url=""
-  i=0
-  while [ -z "$web_url" ] && [ "$i" -lt 400 ]; do
-    web_url="$(sed -n 's/.*listening on \(http:\/\/[^ ]*\).*/\1/p' "$scratch/$2.err" | head -1)"
-    if [ -z "$web_url" ]; then
-      sleep 0.1
-      i=$((i + 1))
-    fi
-  done
-  if [ -z "$web_url" ]; then
-    echo "accept: serve ($2) did not report its address" >&2
-    cat "$scratch/$2.err" >&2
-    exit 1
-  fi
-}
-stop_serve() {
-  kill "$web_pid" 2>/dev/null || true
-  wait "$web_pid" 2>/dev/null || true
-  web_pid=""
-}
+# shellcheck source=scripts/serve-helpers.sh
+. scripts/serve-helpers.sh
 
 # Live HTTP check: serve on a free port, book, verify in CLI, 409 on double book, cancel and reopen.
 web_data="$scratch/web-data"
 cp -R testdata/data "$web_data"
-serve_on "$web_data" serve
+serve_on "$web_data" serve 50
 
 curl -sf "$web_url/healthz" | grep -q '"status":"ok"' || {
   echo "accept: /healthz did not return ok" >&2

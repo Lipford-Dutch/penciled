@@ -184,7 +184,7 @@ jobs:
   windows:
     name: Windows (x64 signed NSIS)
     runs-on: windows-latest
-    needs: [checks, meta]
+    needs: checks
     timeout-minutes: 45
     env:
       AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
@@ -201,6 +201,28 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
 
+      # Kept apart from the meta job: here a tag of only spaces means no tag.
+      - name: Resolve tag
+        id: meta
+        shell: pwsh
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ inputs.release_tag }}
+        run: |
+          if ($env:EVENT_NAME -eq "push") {
+            $tag = $env:REF_NAME
+            $releaseTag = $env:REF_NAME
+          } elseif (-not [string]::IsNullOrWhiteSpace($env:INPUT_TAG)) {
+            $tag = $env:INPUT_TAG
+            $releaseTag = $env:INPUT_TAG
+          } else {
+            $tag = "dev-" + $env:GITHUB_SHA.Substring(0, 7)
+            $releaseTag = ""
+          }
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "release_tag=$releaseTag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
       - name: Install Tauri CLI v2
         shell: pwsh
         run: npm install -g "@tauri-apps/cli@${{ env.TAURI_CLI_VERSION }}"
@@ -208,7 +230,7 @@ jobs:
       - name: Build penciled Go binary
         shell: pwsh
         env:
-          TAG: ${{ needs.meta.outputs.tag }}
+          TAG: ${{ steps.meta.outputs.tag }}
         run: |
           New-Item -ItemType Directory -Force -Path desktop/src-tauri/resources/bin | Out-Null
           $env:CGO_ENABLED = "0"
@@ -224,7 +246,7 @@ jobs:
       - name: Stage NSIS installer
         shell: pwsh
         env:
-          TAG: ${{ needs.meta.outputs.tag }}
+          TAG: ${{ steps.meta.outputs.tag }}
         run: |
           New-Item -ItemType Directory -Force -Path dist-desktop | Out-Null
           $nsis = Get-ChildItem -Path "desktop/src-tauri/target/release/bundle/nsis" -Filter "*-setup.exe" | Select-Object -First 1
@@ -259,7 +281,7 @@ jobs:
       - name: Verify Authenticode signature
         shell: pwsh
         env:
-          TAG: ${{ needs.meta.outputs.tag }}
+          TAG: ${{ steps.meta.outputs.tag }}
         run: |
           $exe = Join-Path "dist-desktop" "Penciled-$($env:TAG)-Windows-x64-setup.exe"
           $sig = Get-AuthenticodeSignature -FilePath $exe
@@ -271,7 +293,7 @@ jobs:
       - name: Upload workflow artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: penciled-desktop-windows-${{ needs.meta.outputs.tag }}
+          name: penciled-desktop-windows-${{ steps.meta.outputs.tag }}
           path: dist-desktop/Penciled-*-Windows-x64-setup.exe
           if-no-files-found: error
 
