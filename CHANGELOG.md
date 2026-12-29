@@ -9,6 +9,11 @@ Notable changes to penciled. Releases are tagged `vX.Y.Z` on GitHub.
 - The install guide lists the desktop downloads for Windows, macOS and
   Linux. The dashboard and phone screenshots show the current navigation.
 
+### Changed
+
+- **The desktop app looks for its server in the installer's bundled
+  resources (#111).** It no longer searches unrelated folders for a fallback.
+
 ## v0.3.2 (2026-12-29)
 
 Fixes only. Before updating, check two things below: whether your Docker `.env`

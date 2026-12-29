@@ -137,37 +137,19 @@ fn find_free_port() -> Result<u16, String> {
     Ok(port)
 }
 
-fn resolve_penciled_binary(app: &AppHandle) -> Result<PathBuf, String> {
-    let mut candidates = Vec::new();
-
-    if let Ok(resource_dir) = app.path().resource_dir() {
-        candidates.push(resource_dir.join("resources").join("bin").join(BIN_NAME));
-        candidates.push(resource_dir.join("bin").join(BIN_NAME));
-    }
-
-    if let Ok(exe_path) = std::env::current_exe() {
-        if let Some(exe_dir) = exe_path.parent() {
-            candidates.push(exe_dir.join("resources").join("bin").join(BIN_NAME));
-            candidates.push(exe_dir.join("bin").join(BIN_NAME));
-            if let Some(parent) = exe_dir.parent() {
-                candidates.push(
-                    parent
-                        .join("Resources")
-                        .join("resources")
-                        .join("bin")
-                        .join(BIN_NAME),
-                );
-                candidates.push(parent.join("Resources").join("bin").join(BIN_NAME));
-            }
-        }
-    }
-
+// DMG, NSIS, deb and AppImage all preserve resources/bin below Tauri's resource dir.
+fn penciled_binary_paths(resource_dir: Option<PathBuf>) -> Vec<PathBuf> {
+    let roots = resource_dir.into_iter();
     #[cfg(debug_assertions)]
-    {
-        let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-        candidates.push(manifest_dir.join("resources").join("bin").join(BIN_NAME));
-    }
+    let roots = roots.chain([PathBuf::from(env!("CARGO_MANIFEST_DIR"))]);
 
+    roots
+        .map(|root| root.join("resources").join("bin").join(BIN_NAME))
+        .collect()
+}
+
+fn resolve_penciled_binary(app: &AppHandle) -> Result<PathBuf, String> {
+    let candidates = penciled_binary_paths(app.path().resource_dir().ok());
     for path in &candidates {
         if path.is_file() {
             return Ok(path.clone());
@@ -1001,6 +983,22 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn server_search_only_uses_packaged_and_development_paths() {
+        let server = if cfg!(windows) {
+            "resources/bin/penciled.exe"
+        } else {
+            "resources/bin/penciled"
+        };
+        let root = PathBuf::from("bundle");
+        let mut expected = vec![root.join(server)];
+        if cfg!(debug_assertions) {
+            expected.push(Path::new(env!("CARGO_MANIFEST_DIR")).join(server));
+        }
+        assert_eq!(penciled_binary_paths(Some(root)), expected);
+        assert_eq!(penciled_binary_paths(None), expected[1..]);
+    }
 
     #[test]
     fn probe_remote_origin_detects_reachable_and_unreachable_http_servers() {
