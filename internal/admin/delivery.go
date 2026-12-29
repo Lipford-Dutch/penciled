@@ -41,15 +41,18 @@ func (h *Handler) handleDeliveryGet(w http.ResponseWriter, r *http.Request) {
 	d := deliveryPageData{
 		shellData: h.newShell(r, "Email and calendar delivery", "connect/delivery"),
 	}
-	switch r.URL.Query().Get("flash") {
+	flash := r.URL.Query().Get("flash")
+	var retryWebhookID int64
+	switch flash {
 	case "retried":
 		d.Flash = "Item queued to retry now."
 	case "retried_all":
 		d.Flash = "Failed items queued to retry now. Webhooks already being sent were left alone."
 	case "no_retry":
-		d.Flash = "Nothing to retry. The item is already being sent or no longer needs a retry."
+		retryWebhookID, _ = strconv.ParseInt(r.URL.Query().Get("webhook"), 10, 64)
+		d.Flash = "Nothing was queued. The item no longer needs a retry."
 	case "no_retry_all":
-		d.Flash = "Nothing to retry. Items are already being sent or no longer need a retry."
+		d.Flash = "Nothing was queued. The items no longer need a retry."
 	}
 
 	loc := time.UTC
@@ -71,6 +74,14 @@ func (h *Handler) handleDeliveryGet(w http.ResponseWriter, r *http.Request) {
 
 	bookingCache := map[int64]string{}
 	for _, it := range items {
+		// The send may have finished between the POST and this page load.
+		if it.Leased {
+			if flash == "no_retry_all" {
+				d.Flash = "Nothing was queued. Some items may be in the middle of a send. If they still need a retry, penciled will try again by itself within a few minutes."
+			} else if it.ID == retryWebhookID {
+				d.Flash = "Nothing was queued. The item may be in the middle of a send. If it still needs a retry, penciled will try again by itself within a few minutes."
+			}
+		}
 		detail := it.SubKind
 		if it.Kind == store.DeliveryKindMail && detail == store.MailKindMeetingLink {
 			detail = "Meeting link"
@@ -129,7 +140,11 @@ func (h *Handler) handleDeliveryRetryPost(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if !changed {
-		http.Redirect(w, r, "/admin/delivery?flash=no_retry", http.StatusSeeOther)
+		target := "/admin/delivery?flash=no_retry"
+		if kind == store.DeliveryKindWebhook {
+			target += "&webhook=" + strconv.FormatInt(id, 10)
+		}
+		http.Redirect(w, r, target, http.StatusSeeOther)
 		return
 	}
 	h.wakeDelivery(kind)

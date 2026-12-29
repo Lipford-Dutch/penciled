@@ -231,9 +231,12 @@ a second line. Settings has its own row of links: **Business**, **Days off**,
     emails, calendar writes and webhook deliveries with the appointment, error
     and time, lets you retry individual items or retry all failed items at
     once, and links to **Resume sending** when outbound delivery is paused.
-    Both retry buttons leave webhooks already being sent alone. Retry also
-    skips webhooks with no attempts yet, so it cannot shorten the two-minute
-    window to undo a visit status change.
+    Both retry buttons leave active webhook sends and the two-minute undo
+    window for visit status changes alone. If penciled stops during a send,
+    it retries automatically once it is running again and sending is enabled,
+    usually within a minute and at most about six minutes. If a clock change
+    leaves a send waiting longer, you can use **Retry** or **Retry all**,
+    even if the first attempt never finished.
 - **Settings → Business (`/admin/business`):** how you meet customers,
   business name, optional business phone and email (shown on the public
   booking pages, in customer email footers, and as the `Reply-To` address on
