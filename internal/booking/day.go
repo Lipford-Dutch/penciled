@@ -44,6 +44,11 @@ func newDayJob(b Booking, et *config.EventType) DayJob {
 	return job
 }
 
+// MissingServiceLabel keeps a removed service identifiable on owner screens.
+func MissingServiceLabel(slug string) string {
+	return "Appointment (" + slug + ")"
+}
+
 // Day returns the day sheet for date (YYYY-MM-DD in the business's time
 // zone; "" means today at now): every confirmed booking starting that day,
 // by start. Between two visits it gives the travel the slot engine allows

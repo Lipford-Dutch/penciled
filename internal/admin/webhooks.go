@@ -73,6 +73,11 @@ func (h *Handler) handleWebhooks(w http.ResponseWriter, r *http.Request) {
 			h.webhookError(w, "read deliveries of", err)
 			return
 		}
+		for i, result := range history {
+			if result.Status != "" {
+				history[i].Status = strings.ToUpper(result.Status[:1]) + result.Status[1:]
+			}
+		}
 		// A receiver may put credentials in the path or query.
 		if u, err := url.Parse(hook.URL); err == nil {
 			hook.URL = u.Host

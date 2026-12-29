@@ -302,7 +302,7 @@ func (w *Writer) push(ctx context.Context, cfg *config.Config, ev store.Calendar
 		if b.Status != store.StatusConfirmed {
 			return b.UpdatedAt, c.remove(ctx, ev.EventID)
 		}
-		summary, desc := w.eventText(b, cfg.Business.TimeFormat, func(s string) string { return s })
+		summary, desc, _ := w.eventText(b, cfg, func(s string) string { return s })
 		return b.UpdatedAt, c.put(ctx, ev.EventID, caldavEvent(b, ev.EventID, summary, desc, booking.EventLocation(b), w.now()))
 	}
 	g, err := OpenGoogle(w.DataDir, cfg.Calendar.Google, w.Endpoints)
@@ -312,7 +312,7 @@ func (w *Writer) push(ctx context.Context, cfg *config.Config, ev store.Calendar
 	if b.Status != store.StatusConfirmed {
 		return b.UpdatedAt, g.remove(ctx, ev.CalendarID, ev.EventID)
 	}
-	created, err := g.upsert(ctx, ev.CalendarID, w.event(b, ev.EventID, cfg.Business.TimeFormat))
+	created, err := g.upsert(ctx, ev.CalendarID, w.event(b, ev.EventID, cfg))
 	if err != nil {
 		return b.UpdatedAt, err
 	}
@@ -341,16 +341,12 @@ func (w *Writer) push(ctx context.Context, cfg *config.Config, ev store.Calendar
 // typed is escaped: unescaped, "<ann@example.com>" is read as a tag and
 // vanishes, and a note could put a link of the visitor's choosing on the
 // owner's calendar. The title and location are plain text there.
-func (w *Writer) event(b store.Booking, id, timeFormat string) gEvent {
-	summary, desc := w.eventText(b, timeFormat, html.EscapeString)
-	loc := time.UTC
-	if _, et, err := config.LoadType(w.DataDir, b.EventType); err == nil {
-		loc = et.Location
-	}
+func (w *Writer) event(b store.Booking, id string, cfg *config.Config) gEvent {
+	summary, desc, zone := w.eventText(b, cfg, html.EscapeString)
 	ev := gEvent{
 		ID: id, Status: "confirmed", Summary: summary, Description: desc, Location: booking.EventLocation(b),
-		Start:              gTime{DateTime: b.Start.UTC().Format(time.RFC3339), TimeZone: loc.String()},
-		End:                gTime{DateTime: b.End.UTC().Format(time.RFC3339), TimeZone: loc.String()},
+		Start:              gTime{DateTime: b.Start.UTC().Format(time.RFC3339), TimeZone: zone},
+		End:                gTime{DateTime: b.End.UTC().Format(time.RFC3339), TimeZone: zone},
 		ExtendedProperties: privateProps(b.ID),
 	}
 	if b.Meeting.Method == config.MethodGoogleMeet && b.Meeting.URL == "" {
@@ -364,11 +360,11 @@ func (w *Writer) event(b store.Booking, id, timeFormat string) gEvent {
 	return ev
 }
 
-// eventText is the title and description of a confirmed booking's event. A
+// eventText returns the title, description and time zone of the event. A
 // window booking spans its arrival window, and says so, in the owner's
 // clock format. esc escapes what the visitor typed for the description.
-func (w *Writer) eventText(b store.Booking, timeFormat string, esc func(string) string) (string, string) {
-	name, length, loc := b.EventType, time.Duration(0), time.UTC
+func (w *Writer) eventText(b store.Booking, cfg *config.Config, esc func(string) string) (string, string, string) {
+	name, length, loc := "Appointment", time.Duration(0), cfg.Business.Location
 	if _, et, err := config.LoadType(w.DataDir, b.EventType); err == nil {
 		name, length, loc = et.Name, et.Length, et.Location
 	}
@@ -376,10 +372,8 @@ func (w *Writer) eventText(b store.Booking, timeFormat string, esc func(string) 
 		esc("With: " + b.Name + " <" + b.Email + ">")}
 	if b.CrewSlug != "" {
 		crewLabel := b.CrewSlug
-		if cfg, err := config.LoadConfig(w.DataDir); err == nil {
-			if cr := cfg.CrewBySlug(b.CrewSlug); cr != nil {
-				crewLabel = cr.Name
-			}
+		if cr := cfg.CrewBySlug(b.CrewSlug); cr != nil {
+			crewLabel = cr.Name
 		}
 		lines = append(lines, esc("Crew: "+crewLabel))
 	}
@@ -391,6 +385,7 @@ func (w *Writer) eventText(b store.Booking, timeFormat string, esc func(string) 
 	}
 	summary := name + ": " + b.Name
 	if b.Kind == "window" {
+		timeFormat := cfg.Business.TimeFormat
 		span := config.FormatClock(b.Start.In(loc), timeFormat) + " to " + config.FormatClock(b.End.In(loc), timeFormat)
 		summary += " (arrival " + span + ")"
 		line := "Arrival window " + span + " " + loc.String() + "."
@@ -402,7 +397,7 @@ func (w *Writer) eventText(b store.Booking, timeFormat string, esc func(string) 
 	if b.Note != "" {
 		lines = append(lines, esc("Note: "+b.Note))
 	}
-	return summary, strings.Join(lines, "\n")
+	return summary, strings.Join(lines, "\n"), loc.String()
 }
 
 // minutes writes a whole-minute duration as "1h", "45m" or "1h30m".

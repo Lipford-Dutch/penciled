@@ -33,6 +33,16 @@ func TestWebhookAdmin(t *testing.T) {
 		if strings.Contains(page, "whsec_") || strings.Contains(page, "private-path") {
 			t.Fatal("credential exposed")
 		}
-		wantAll(t, action, page, map[string]string{"disable": "Disabled", "enable": "Enabled", "test": "webhook.test", "delete": "No webhooks yet"}[action])
+		wantAll(t, action, page, map[string]string{"disable": "Disabled", "enable": "Enabled", "test": "webhook.test · Pending", "delete": "No webhooks yet"}[action])
+		if action == "test" {
+			job, err := env.st.ClaimWebhook(t.Context(), env.now)
+			if err != nil || job.ID == 0 {
+				t.Fatal("claim test webhook", err)
+			}
+			if err := env.st.FinishWebhook(t.Context(), job, 200, "", env.now); err != nil {
+				t.Fatal(err)
+			}
+			wantAll(t, "sent", env.get(path).Body.String(), "webhook.test · Delivered")
+		}
 	}
 }

@@ -208,9 +208,9 @@ func (h *Handler) handleDaySheetGet(w http.ResponseWriter, r *http.Request) {
 }
 
 func travelText(j booking.DayJob) string {
-	src := "flat buffer"
+	src := "Fallback travel time"
 	if j.TravelSource == booking.TravelTable {
-		src = "zone table"
+		src = "Travel table"
 	}
 	return fmt.Sprintf("%d min · %s", int(j.Travel/time.Minute), src)
 }
