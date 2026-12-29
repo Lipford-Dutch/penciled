@@ -1,6 +1,7 @@
 package main
 
 import (
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -8,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func repoFile(t *testing.T, name string) string {
@@ -35,43 +37,73 @@ func TestComposePassesDocumentedVariables(t *testing.T) {
 	}
 }
 
-// The backup command in the install guide copies everything the owner made,
-// with and without a logo. sqlite3 is stubbed; the rest runs as written.
-func TestDocumentedBackupCommandCopiesEverything(t *testing.T) {
+// The backup command in the install guide copies what the owner has now, and
+// only that: a second backup the same day must not keep what was deleted
+// since the first. sqlite3 is stubbed; the rest runs as written.
+func TestDocumentedBackupCommandCopiesWhatIsThere(t *testing.T) {
 	m := regexp.MustCompile(`(?m)^\$ (b=backups/.*)$`).FindStringSubmatch(repoFile(t, "docs/install.md"))
 	if m == nil {
 		t.Fatal("no backup command in install.md")
 	}
-	for _, logo := range []bool{true, false} {
-		dir := t.TempDir()
-		write := func(name, body string, mode os.FileMode) {
-			t.Helper()
-			path := filepath.Join(dir, name)
-			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(path, []byte(body), mode); err != nil {
-				t.Fatal(err)
-			}
+	dir := t.TempDir()
+	write := func(name, body string, mode os.FileMode) {
+		t.Helper()
+		path := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
 		}
-		write("bin/sqlite3", "#!/bin/sh\nexit 0\n", 0o755)
-		want := []string{"config.toml", "types/call.toml", "secrets/admin-password"}
-		if logo {
-			want = append(want, "brand/logo.png")
+		if err := os.WriteFile(path, []byte(body), mode); err != nil {
+			t.Fatal(err)
 		}
-		for _, f := range want {
-			write("data/"+f, "x", 0o600)
-		}
+	}
+	write("bin/sqlite3", "#!/bin/sh\nexit 0\n", 0o755)
+	kept := []string{"config.toml", "secrets/admin-password", "types/call.toml"}
+	deleted := []string{"brand/logo.png", "secrets/smtp_password", "types/visit.toml"}
+	for _, f := range slices.Concat(kept, deleted) {
+		write("data/"+f, "x", 0o600)
+	}
+
+	seen := map[string]bool{}
+	backup := func(want []string) {
+		t.Helper()
 		cmd := exec.Command("sh", "-c", m[1])
 		cmd.Dir = dir
 		cmd.Env = append(os.Environ(), "PATH="+filepath.Join(dir, "bin")+string(os.PathListSeparator)+os.Getenv("PATH"))
 		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("logo=%v: backup command: %v\n%s", logo, err, out)
+			t.Fatalf("backup command: %v\n%s", err, out)
 		}
-		for _, f := range want {
-			if got, _ := filepath.Glob(filepath.Join(dir, "backups", "*", f)); len(got) != 1 {
-				t.Errorf("logo=%v: backup lacks %s", logo, f)
+		folders, err := filepath.Glob(filepath.Join(dir, "backups", "*"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		folders = slices.DeleteFunc(folders, func(f string) bool { return seen[f] })
+		if len(folders) != 1 {
+			t.Fatalf("new backup folders = %v, want one", folders)
+		}
+		seen[folders[0]] = true
+		var got []string
+		if err := fs.WalkDir(os.DirFS(folders[0]), ".", func(path string, d fs.DirEntry, err error) error {
+			if err == nil && !d.IsDir() {
+				got = append(got, path)
 			}
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		slices.Sort(got)
+		if want = slices.Sorted(slices.Values(want)); !slices.Equal(got, want) {
+			t.Errorf("backup holds %v, want %v", got, want)
 		}
 	}
+	backup(slices.Concat(kept, deleted))
+	for _, f := range deleted {
+		if err := os.Remove(filepath.Join(dir, "data", f)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Remove(filepath.Join(dir, "data", "brand")); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(1100 * time.Millisecond) // folder names go down to the second
+	backup(kept)
 }

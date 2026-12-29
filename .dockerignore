@@ -6,7 +6,6 @@
 Dockerfile
 compose.yaml
 deploy
-desktop
 docs
 scripts
 testdata
