@@ -11,6 +11,11 @@ Notable changes to penciled. Releases are tagged `vX.Y.Z` on GitHub.
   queued email from sent email. Customers see "Appointment" if the service
   name is unavailable.
 
+### Documentation
+
+- The install guide lists the desktop downloads for Windows, macOS and
+  Linux. The dashboard and phone screenshots show the current navigation.
+
 ## v0.3.2 (2026-12-29)
 
 Fixes only. Before updating, check two things below: whether your Docker `.env`

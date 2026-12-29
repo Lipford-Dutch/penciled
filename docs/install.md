@@ -2,8 +2,35 @@
 
 This guide takes you from nothing to a booking page your customers can use.
 It is written for the owner of a service business, or the friend who helps
-them with computers. You need no programming, only a terminal (the black
-window where you type commands) for a few steps.
+them with computers. You can try penciled in the desktop app without a
+terminal. To run a server yourself, you will type a few commands.
+
+## Desktop app
+
+Choose your download on the [Releases page](https://github.com/Lipford-Dutch/penciled/releases/latest).
+These are the filenames for v0.3.2.
+
+| Computer | Download | Install |
+|---|---|---|
+| Windows, x64 | `Penciled-v0.3.2-Windows-x64-setup.exe` | Run the installer. |
+| Mac with Apple silicon | `Penciled-v0.3.2-macOS-arm64-signed.dmg` | Open the disk image and drag Penciled to Applications. |
+| Linux, x86-64 (Debian or Ubuntu) | `Penciled-v0.3.2-Linux-amd64.deb` | Open the package in your software installer. |
+| Linux, x86-64 (AppImage) | `Penciled-v0.3.2-Linux-x86_64.AppImage` | Allow the file to run as a program, then open it. |
+
+The desktop app includes the server. On first launch, it opens the local
+workspace with the setup code filled in. Choose how you meet customers,
+set your owner password and enter your business details. The app keeps
+the data on this computer and chooses its own local port.
+
+The local booking page is only on this computer by default. Quitting
+Penciled stops the local server. If you already run a server elsewhere,
+choose **Workspace → Switch Server / Workspace…** and add its HTTPS
+address. Switching servers leaves your local appointments on this computer.
+
+## Running a standalone server
+
+For a public booking page that stays available when you quit the app,
+follow the rest of this guide on a computer that stays on.
 
 Part 1 does everything in the browser after penciled is running. Part 2 does
 the same setup by editing files and running commands, for people who prefer
@@ -14,8 +41,8 @@ that.
 - A computer that stays on: a small Linux server, a home server, a Mac mini,
   or a cheap virtual server from any hosting company. Linux and macOS on
   Intel or ARM (Apple silicon, Raspberry Pi 4 and newer with a 64-bit
-  system) are supported. Windows is not supported yet.
-- About 50 MB of disk and 50 MB of memory.
+  system) are supported. The Windows download is the desktop app.
+- About 50 MB of disk and 50 MB of memory for the standalone server.
 - For mail to your customers: your own mailbox's SMTP settings (any provider
   that lets you send with an app password works).
 - For customers to book from anywhere: an address on the internet. Part 1
