@@ -42,6 +42,7 @@ if ! command -v staticcheck >/dev/null 2>&1; then
 fi
 echo "staticcheck: $(command -v staticcheck) ($(staticcheck -version))"
 staticcheck ./...
+bash scripts/unused-static.sh
 
 echo "== build"
 CGO_ENABLED=0 go build -trimpath -o "$bin" ./cmd/penciled
