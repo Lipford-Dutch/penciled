@@ -5,7 +5,7 @@ mod profiles;
 
 use profiles::{
     evaluate_navigation, is_bundled_ui_url, plan_switch, NavigationDecision, ProfileStore,
-    RuntimeSnapshot, ServerMode, ServerProfile, SwitchPlan,
+    RemoteProfileRecord, RuntimeSnapshot, ServerMode, ServerProfile, SwitchPlan,
 };
 use serde::Serialize;
 use std::fs::{self, OpenOptions};
@@ -64,6 +64,10 @@ struct AppState {
 #[derive(Debug, Clone, Serialize)]
 struct DesktopStateSnapshot {
     profiles: Vec<ServerProfile>,
+    /// Saved servers with an address that is no longer accepted.
+    rejected_profiles: Vec<RemoteProfileRecord>,
+    /// The active server became one of them: open on the list, not a server.
+    active_was_rejected: bool,
     active_profile_id: String,
     active_profile: ServerProfile,
     active_origin: Option<String>,
@@ -78,6 +82,8 @@ impl AppState {
         let active_profile = rt.store.active_profile();
         DesktopStateSnapshot {
             profiles: rt.store.all_profiles(),
+            rejected_profiles: rt.store.rejected_profiles.clone(),
+            active_was_rejected: rt.store.active_was_rejected,
             active_profile_id: active_profile.id.clone(),
             active_profile,
             active_origin: rt.active_origin.clone(),
@@ -894,6 +900,7 @@ fn main() {
             let config_path = app_config_dir.join("server-profiles.json");
             let store = ProfileStore::load(&config_path);
             let initial_profile = store.active_profile();
+            let active_was_rejected = store.active_was_rejected;
 
             let runtime = Arc::new(Mutex::new(RuntimeState {
                 store,
@@ -977,7 +984,11 @@ fn main() {
                 _ => {}
             });
 
-            activate_profile(handle, state, initial_profile);
+            // When the active server's address is no longer accepted, wait for
+            // the owner to choose instead of opening another one unasked.
+            if !active_was_rejected {
+                activate_profile(handle, state, initial_profile);
+            }
             Ok(())
         })
         .build(tauri::generate_context!())
