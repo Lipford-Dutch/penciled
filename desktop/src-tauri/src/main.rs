@@ -5,7 +5,7 @@ mod profiles;
 
 use profiles::{
     evaluate_navigation, is_bundled_ui_url, plan_switch, NavigationDecision, ProfileStore,
-    RemoteProfileRecord, RuntimeSnapshot, ServerMode, ServerProfile, SwitchPlan,
+    RemoteProfileRecord, ServerMode, ServerProfile, SwitchPlan,
 };
 use serde::Serialize;
 use std::fs::{self, OpenOptions};
@@ -472,11 +472,10 @@ fn activate_profile(handle: AppHandle, state: AppState, target: ServerProfile) {
         if !local_healthy {
             rt.local_port = None;
         }
-        let snap = RuntimeSnapshot {
-            local_port: rt.local_port,
-            active_origin: rt.active_origin.clone(),
-        };
-        (rt.generation, plan_switch(&snap, &target, local_healthy))
+        (
+            rt.generation,
+            plan_switch(rt.local_port, &target, local_healthy),
+        )
     };
 
     let plan = match plan {
@@ -500,7 +499,6 @@ fn activate_profile(handle: AppHandle, state: AppState, target: ServerProfile) {
             }
         }
         SwitchPlan::ConnectRemote {
-            stop_local: _,
             origin,
             profile_name,
         } => {
