@@ -16,8 +16,10 @@ var ErrCutoffPassed = errors.New("too close to the start to change online")
 // et's cancel_cutoff at now, so the visitor can no longer cancel or move
 // it themselves. With no event type or no cutoff it never is.
 func CutoffPassed(et *config.EventType, start, now time.Time) bool {
-	if et == nil || et.CancelCutoff <= 0 {
-		return false
-	}
-	return !now.Before(start.Add(-et.CancelCutoff))
+	return et != nil && InsideCutoff(et.CancelCutoff, start, now)
+}
+
+// InsideCutoff is CutoffPassed for a cutoff read on its own.
+func InsideCutoff(cutoff time.Duration, start, now time.Time) bool {
+	return cutoff > 0 && !now.Before(start.Add(-cutoff))
 }

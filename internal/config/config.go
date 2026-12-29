@@ -8,6 +8,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/BurntSushi/toml"
 )
 
 // DefaultDataDir is used when neither --data nor PENCILED_DATA is set.
@@ -263,6 +265,34 @@ func LoadType(dir, slug string) (*Config, *EventType, error) {
 		return nil, nil, Errors(crewErrs)
 	}
 	return cfg, et, nil
+}
+
+// LoadCancelCutoff reads only cancel_cutoff from an event type's file, so an
+// error elsewhere in it, or in config.toml, does not hide the cutoff. It
+// returns ErrNotFound as LoadType does.
+func LoadCancelCutoff(dir, slug string) (time.Duration, error) {
+	if !validSlug(slug) || isReservedSlug(slug) {
+		return 0, fmt.Errorf("%w: %s", ErrNotFound, slug)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "types", slug+".toml"))
+	if errors.Is(err, os.ErrNotExist) {
+		return 0, fmt.Errorf("%w: %s", ErrNotFound, slug)
+	}
+	if err != nil {
+		return 0, err
+	}
+	rel := "types/" + slug + ".toml"
+	var raw struct {
+		CancelCutoff string `toml:"cancel_cutoff"`
+	}
+	if _, err := toml.Decode(string(data), &raw); err != nil {
+		return 0, Errors{{File: rel, Key: "toml", Msg: err.Error()}}
+	}
+	d, msg := parseCancelCutoff(raw.CancelCutoff)
+	if msg != "" {
+		return 0, Errors{{File: rel, Key: "cancel_cutoff", Msg: msg}}
+	}
+	return d, nil
 }
 
 // LoadConfig reads and validates config.toml alone, without the event types.

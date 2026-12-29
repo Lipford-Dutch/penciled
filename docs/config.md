@@ -442,7 +442,7 @@ The file name without `.toml` is the event type's slug and URL path. It must mat
 | `buffer_after` | no | `"0m"` | Buffer after a booking, in whole minutes (`>= 0`). |
 | `minimum_notice` | no | `"0m"` | Minimum lead time from now before a slot can be booked, in whole minutes (`>= 0`). |
 | `how_far_ahead` | yes | — | Booking horizon in whole days, written `"<N>d"` (for example `"21d"`). Must be `> 0`. |
-| `cancel_cutoff` | no | `"0m"` | How long before the start a visitor can no longer cancel or reschedule from their own link, in whole minutes, at most `"720h"` (30 days). Inside it the booking page tells them to contact you (with `business.phone` and `business.email` when set). The owner can still change the booking from the admin, the CLI and the API. `"0m"` keeps self-service open until the booking starts. |
+| `cancel_cutoff` | no | `"0m"` | How long before the start a visitor can no longer cancel or reschedule from their own link, in whole minutes, at most `"720h"` (30 days). Inside it the booking page tells them to contact you (with `business.phone` and `business.email` when set). The owner can still change the booking from the admin, the CLI and the API. `"0m"` keeps self-service open until the booking starts. While this value cannot be read, cancelling online is closed too. Rescheduling online also needs `config.toml` and the rest of this file to be free of errors. |
 | `daily_cap` | no | `0` | Maximum bookings per local day (`0` = no cap). |
 | `time_zone` | no | `business.time_zone` | Optional IANA time zone override for this event type. |
 | `enabled` | no | `true` | Set to `false` to pause an event type without deleting its file. |

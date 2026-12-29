@@ -325,3 +325,32 @@ func TestContactOnErrorAndPausedPagesAndDescription(t *testing.T) {
 		wantAll(t, p, env.get(p).Body.String(), "We look &amp; quote.")
 	}
 }
+
+// Once the owner marks a visit done, its page offers no change that the
+// service would then refuse, even before the booked end.
+func TestDoneVisitOffersNoChanges(t *testing.T) {
+	env := newEnvFrom(t, "service")
+	start, err := time.Parse(time.RFC3339, sv8)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec := env.postForm("/service-visit", visitForm(sv8, "32101")); rec.Code != http.StatusSeeOther {
+		t.Fatalf("visit: status %d", rec.Code)
+	}
+	b := env.onlyBooking(t)
+	during := start.Add(10 * time.Minute)
+	env.srv.nowFn = func() time.Time { return during }
+	wantAll(t, "before Done", env.get("/b/"+b.CancelToken).Body.String(), "?action=cancel")
+	if _, err := env.svc.MarkDone(context.Background(), b.ID, during); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{"", "?action=cancel", "?action=reschedule"} {
+		body := env.get("/b/" + b.CancelToken + q).Body.String()
+		wantAll(t, "done page"+q, body, "<title>Past booking", "Book another time")
+		wantNone(t, "done page"+q, body, "?action=cancel", "?action=reschedule", "Confirm cancellation", "Confirm new time")
+	}
+	rec := env.postForm("/b/"+b.CancelToken+"/cancel", url.Values{})
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "already ended") {
+		t.Errorf("cancel after Done = %d", rec.Code)
+	}
+}

@@ -104,6 +104,14 @@ func parseDurationMinutes(s string, requiredPositive bool) (time.Duration, strin
 	return d, ""
 }
 
+func parseCancelCutoff(s string) (time.Duration, string) {
+	d, msg := parseDurationMinutes(s, false)
+	if msg == "" && d > MaxCancelCutoff {
+		return 0, "must be at most 720h (30 days)"
+	}
+	return d, msg
+}
+
 func parseDays(s string) (int, string) {
 	if s == "" {
 		return 0, "must not be empty"

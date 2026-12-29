@@ -250,7 +250,7 @@
     {{else if .Locked}}
     <div class="notice notice--attention" role="status" id="cutoff-locked">
       {{icon "clock"}}
-      <span>It is too close to the start to cancel or reschedule online. To change this booking, contact {{if .BusinessName}}{{.BusinessName}}{{else}}us{{end}} directly.</span>
+      <span>{{if .CutoffUnknown}}You cannot cancel or reschedule online right now.{{else}}It is too close to the start to cancel or reschedule online.{{end}} To change this booking, contact {{if .BusinessName}}{{.BusinessName}}{{else}}us{{end}} directly.</span>
     </div>
     {{if or .Phone .Email}}
     <ul class="contact-lines" aria-label="Contact us">
@@ -258,12 +258,16 @@
       {{if .Email}}<li>{{icon "mail"}}<a href="mailto:{{.Email}}">{{.Email}}</a></li>{{end}}
     </ul>
     {{end}}
+    {{if .CanDownload}}
     <div class="confirmation__actions">
       <a class="button button--primary" href="/b/{{.Token}}/booking.ics" download="booking.ics">{{icon "calendar"}} Add to calendar</a>
     </div>
+    {{end}}
     {{else if or .CanReschedule .CanCancel}}
     <div class="confirmation__actions">
+      {{if .CanDownload}}
       <a class="button button--primary" href="/b/{{.Token}}/booking.ics" download="booking.ics">{{icon "calendar"}} Add to calendar</a>
+      {{end}}
       {{if .CanReschedule}}
       <a class="button" href="/b/{{.Token}}?action=reschedule{{if .Embed}}&amp;embed=1{{end}}">Reschedule</a>
       {{end}}
