@@ -15,13 +15,12 @@ import (
 
 func TestPublicPagesShowBusinessContactDetails(t *testing.T) {
 	env := newTestEnv(t)
-	env.appendConfig(t, "")
-	// Without phone/email set, no contact-lines block appears on index or picker.
-	if body := env.get("/").Body.String(); strings.Contains(body, `class="contact-lines"`) {
-		t.Errorf("index showed contact-lines when phone/email unset")
-	}
-	if body := env.get("/intro-call").Body.String(); strings.Contains(body, `class="contact-lines"`) {
-		t.Errorf("picker showed contact-lines when phone/email unset")
+	// A missing contact block is only meaningful on a successful page.
+	for _, path := range []string{"/", "/intro-call"} {
+		rec := env.get(path)
+		if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), `class="contact-lines"`) {
+			t.Errorf("GET %s = %d, want 200 without contact details", path, rec.Code)
+		}
 	}
 
 	// Set business phone and email.

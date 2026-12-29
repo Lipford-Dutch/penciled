@@ -215,6 +215,25 @@ func TestMultiCrewPerCrewCalendarIsolation(t *testing.T) {
 	}
 }
 
+func TestMultiCrewCalendarFailure(t *testing.T) {
+	svc, _, _ := setupMultiCrew(t, "", "")
+	now := time.Date(2027, 3, 8, 8, 0, 0, 0, time.UTC)
+	req := booking.Request{Type: "tune-up", Start: now.Add(time.Hour), Name: "Ann", Email: "ann@example.com"}
+	unavailable := errors.New("calendar unavailable")
+	busy := &crewBusyStub{errBy: map[string]error{"truck-1": unavailable}}
+	svc.Busy = []booking.BusySource{busy}
+	b, err := svc.Book(t.Context(), req, now)
+	if err != nil || b.CrewSlug != "truck-2" {
+		t.Fatalf("one calendar down: got %q, %v; want truck-2", b.CrewSlug, err)
+	}
+
+	busy.errBy["truck-2"] = unavailable
+	req.Start = req.Start.Add(time.Hour)
+	if _, err := svc.Book(t.Context(), req, now); !errors.Is(err, unavailable) {
+		t.Fatalf("both calendars down: got %v, want calendar error", err)
+	}
+}
+
 func TestJobStatusAndWebhooksAndDuplicateProtection(t *testing.T) {
 	svc, st, _ := setupMultiCrew(t, "", "needs_address = true")
 	ctx := t.Context()

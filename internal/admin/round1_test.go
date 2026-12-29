@@ -104,9 +104,11 @@ func TestAdminBodyLimit(t *testing.T) {
 	env := newTestEnv(t, true)
 	tok := extractCSRF(t, env.get("/admin/sign-in").Body.String())
 	big := url.Values{"csrf_token": {tok}, "password": {strings.Repeat("x", 2<<20)}}
-	rec := env.postForm("/admin/sign-in", big)
-	if rec.Code != http.StatusBadRequest && rec.Code != http.StatusRequestEntityTooLarge {
-		t.Fatalf("2 MB sign-in: status %d, want it refused as too large", rec.Code)
+	// Send enough oversized forms to exhaust the five-attempt limit if counted.
+	for range 5 {
+		if rec := env.postForm("/admin/sign-in", big); rec.Code != http.StatusRequestEntityTooLarge {
+			t.Fatalf("2 MB sign-in: status %d, want 413", rec.Code)
+		}
 	}
 	// A refused oversized body is not a failed password: the next real attempt is still allowed.
 	if rec := env.postForm("/admin/sign-in", url.Values{"csrf_token": {tok}, "password": {"owner-secret-pass-123"}}); rec.Code != http.StatusSeeOther {

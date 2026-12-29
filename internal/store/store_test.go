@@ -44,25 +44,33 @@ func TestMigrateTwiceIsNoOp(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
 	s := openTemp(t, dir)
+	var inserted Booking
 	if err := s.WithTx(ctx, func(tx *Tx) error {
-		_, err := tx.Insert(ctx, sample("c1", "r1"))
+		var err error
+		inserted, err = tx.Insert(ctx, sample("c1", "r1"))
 		return err
 	}); err != nil {
 		t.Fatal(err)
 	}
-	s.Close()
+	before, err := s.Migrations(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
 
 	s2 := openTemp(t, dir)
 	if err := s2.migrate(ctx); err != nil {
 		t.Fatalf("second migrate: %v", err)
 	}
-	names, _ := s2.Migrations(ctx)
-	if len(names) != 21 {
-		t.Fatalf("migrations = %v, want twenty-one entries", names)
+	names, err := s2.Migrations(ctx)
+	if err != nil || !reflect.DeepEqual(names, before) {
+		t.Fatalf("migrations after reopening = %v, %v; want %v", names, err, before)
 	}
 	list, err := s2.List(ctx, ListFilter{})
-	if err != nil || len(list) != 1 {
-		t.Fatalf("List = %v, %v; want the one booking kept", list, err)
+	if err != nil || !reflect.DeepEqual(list, []Booking{inserted}) {
+		t.Fatalf("List = %v, %v; want the original booking unchanged", list, err)
 	}
 }
 
@@ -177,9 +185,6 @@ func sample(cancel, resched string) Booking {
 func TestBookingMeetingRoundTrip(t *testing.T) {
 	ctx := context.Background()
 	s := openTemp(t, t.TempDir())
-	if err := s.migrate(ctx); err != nil {
-		t.Fatal(err)
-	}
 	start := time.Date(2027, 3, 12, 14, 0, 0, 0, time.UTC)
 	b := Booking{EventType: "talk", Kind: "exact", Start: start, End: start.Add(time.Hour), Name: "Ann",
 		Email: "ann@example.com", Status: StatusConfirmed, CancelToken: "c", RescheduleToken: "r",
@@ -196,7 +201,10 @@ func TestBookingMeetingRoundTrip(t *testing.T) {
 	if err := s.WithTx(ctx, func(tx *Tx) error { return tx.Update(ctx, got) }); err != nil {
 		t.Fatal(err)
 	}
-	again, _ := s.ByID(ctx, b.ID)
+	again, err := s.ByID(ctx, b.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if again.Meeting != got.Meeting || again.Phone != "555 123 4567" {
 		t.Fatalf("after update %+v %q", again.Meeting, again.Phone)
 	}

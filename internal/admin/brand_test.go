@@ -103,13 +103,10 @@ func TestBrandPageSavesAccentOriginsAndLogo(t *testing.T) {
 
 	rec = env.get("/admin/brand?saved=1")
 	body = rec.Body.String()
-	for _, want := range []string{"Brand and embed settings saved.", "Buttons use white text", `src="/static/logo?v=`, "Remove logo", `&lt;iframe src=&#34;`, "Add your website above first"} {
-		if want == "Add your website above first" {
-			if strings.Contains(body, want) {
-				t.Error("snippet still warns with sites set")
-			}
-			continue
-		}
+	if strings.Contains(body, "Add your website above first") {
+		t.Error("snippet still warns with sites set")
+	}
+	for _, want := range []string{"Brand and embed settings saved.", "Buttons use white text", `src="/static/logo?v=`, "Remove logo", `&lt;iframe src=&#34;`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("saved brand page lacks %q", want)
 		}

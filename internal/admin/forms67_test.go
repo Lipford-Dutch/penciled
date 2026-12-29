@@ -49,7 +49,7 @@ func TestAdminInlineErrorsAriaAndPreservedValues(t *testing.T) {
 			t.Errorf("service form error response missing %q", want)
 		}
 	}
-	if strings.Contains(body, "hours.mon:") || strings.Contains(body, "types/") && strings.Contains(body, ".toml:") {
+	if strings.Contains(body, "hours.mon:") || strings.Contains(body, ".toml:") {
 		t.Error("raw TOML key or file path leaked into error banner")
 	}
 
@@ -233,11 +233,13 @@ func TestConfirmStepsForDestructiveActions(t *testing.T) {
 			t.Fatalf("GET %s = %d", c.url, rec.Code)
 		}
 		body := rec.Body.String()
-		if !strings.Contains(body, `class="cancel-confirm"`) || !strings.Contains(body, c.action) {
-			t.Errorf("GET %s missing confirm box or action %q", c.url, c.action)
+		_, panel, found := strings.Cut(body, `class="cancel-confirm"`)
+		form, _, closed := strings.Cut(panel, "</form>")
+		if !found || !closed || !strings.Contains(form, c.action) || !strings.Contains(form, `method="post"`) ||
+			!strings.Contains(form, `name="csrf_token" value="`+csrf+`"`) {
+			t.Errorf("GET %s missing confirmation POST with %q and session token", c.url, c.action)
 		}
 	}
-	_ = csrf
 }
 
 func TestDeliveryPageAndRetryAndDashboardLink(t *testing.T) {

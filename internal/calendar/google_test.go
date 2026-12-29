@@ -153,7 +153,12 @@ func TestGoogleTokenRefreshAndRevoke(t *testing.T) {
 		t.Errorf("state = %+v", states[0])
 	}
 	// Without any token the source cannot sync at all.
-	_ = DeleteToken(e.dir)
+	if err := DeleteToken(e.dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.syncer().SyncOnce(ctx); err == nil || !strings.Contains(err.Error(), string(ErrNotConnected)) {
+		t.Errorf("sync after disconnect: %v, want not connected", err)
+	}
 
 	// Access removed while the stored access token has not run out yet, as
 	// when the owner removes penciled at myaccount.google.com: Google answers
