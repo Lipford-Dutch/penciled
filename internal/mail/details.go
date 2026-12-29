@@ -1,6 +1,7 @@
 package mail
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 
@@ -38,11 +39,11 @@ func (n *Notifier) DetailsChanged(ctx context.Context, old, updated booking.Book
 // detailsWording is the subject, heading and lead of the "updated details" email.
 func detailsWording(in RenderInput, dateStr string) (subject, heading, lead string) {
 	if in.Role == RoleVisitor {
-		return fmt.Sprintf("Booking updated: %s on %s", in.EventName, dateStr),
+		return fmt.Sprintf("Booking updated: %s on %s", cmp.Or(in.EventName, "Appointment"), dateStr),
 			"Your details were updated",
 			fmt.Sprintf("%s updated your details for this booking. The time is the same.", in.BusinessName)
 	}
-	return fmt.Sprintf("Appointment updated: %s — %s on %s", in.Booking.Name, in.EventName, dateStr),
+	return fmt.Sprintf("Appointment updated: %s — %s on %s", in.Booking.Name, cmp.Or(in.EventName, "Appointment"), dateStr),
 		"Customer details updated",
-		fmt.Sprintf("You updated the details of %s (%s) for %s. The time is the same.", in.Booking.Name, in.Booking.Email, in.EventName)
+		fmt.Sprintf("You updated the details of %s (%s) for %s. The time is the same.", in.Booking.Name, in.Booking.Email, cmp.Or(in.EventName, "this appointment"))
 }

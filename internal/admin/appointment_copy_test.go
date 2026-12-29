@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -29,8 +30,21 @@ func TestAppointmentDeliveryLabelsAndNoteAccess(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := env.get(fmt.Sprintf("/admin/bookings/%d", b.ID)).Body.String()
-	wantAll(t, "appointment", body, ">On the way<", ">Meeting link<", ">Customer<", ">Sent<", ">Calendar removed<", "tokens with admin access")
+	wantAll(t, "appointment", body, ">On the way<", ">Meeting link<", ">Customer<", ">Sent<", ">Calendar removed<", "Apps you give admin access can also read it.")
 	wantNone(t, "appointment", body, "on_the_way", "meeting_link", ">visitor<", "abandoned", "Only you see this note")
+}
+
+func TestMissingServiceOnAppointments(t *testing.T) {
+	env := newTestEnv(t, true)
+	env.signIn(t, "owner-secret-pass-123")
+	b := bookMorningVisit(t, env)
+	if err := os.Remove(filepath.Join(env.dir, "types", b.EventType+".toml")); err != nil {
+		t.Fatal(err)
+	}
+	detail := env.get(fmt.Sprintf("/admin/bookings/%d?action=cancel", b.ID)).Body.String()
+	wantAll(t, "detail", detail, `Appointment (<span class="mono">estimate-visit</span>)`, "You are cancelling the appointment for Cy")
+	wantAll(t, "list", env.get("/admin/bookings").Body.String(), "Appointment (estimate-visit)")
+	wantAll(t, "CSV", env.get("/admin/bookings/export?tab=upcoming").Body.String(), ",estimate-visit,")
 }
 
 func TestSetupFinishedWhenAutomaticSignInFails(t *testing.T) {

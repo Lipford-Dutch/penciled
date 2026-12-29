@@ -281,7 +281,7 @@ func reminderStatus(r store.Reminder) string {
 	case store.ReminderSending:
 		return "sending"
 	case store.ReminderSent:
-		return "sent"
+		return "Sent"
 	case store.ReminderFailed:
 		return "failed"
 	case store.ReminderCancelled:
@@ -328,12 +328,7 @@ func (h *Handler) renderBookingDetail(w http.ResponseWriter, r *http.Request, id
 		h.renderAuthError(w, http.StatusInternalServerError, "Could not load config", err.Error())
 		return
 	}
-	eventName := b.EventType
-	var et *config.EventType
-	if _, loaded, lerr := config.LoadType(h.svc.DataDir, b.EventType); lerr == nil {
-		et = loaded
-		eventName = loaded.Name
-	}
+	_, et, _ := config.LoadType(h.svc.DataDir, b.EventType)
 
 	loc := cfg.Business.Location
 	st, en := b.Start.In(loc), b.End.In(loc)
@@ -342,7 +337,7 @@ func (h *Handler) renderBookingDetail(w http.ResponseWriter, r *http.Request, id
 	d := bookingDetailData{
 		shellData:     h.newShell(r, fmt.Sprintf("Appointment #%d", b.ID), "appointments"),
 		Booking:       b,
-		EventName:     eventName,
+		EventName:     et.DisplayName(),
 		CrewName:      crewNameFor(cfg, b.CrewSlug),
 		ShowCrew:      cfg.MultiCrew() || b.CrewSlug != "",
 		MultiCrew:     cfg.MultiCrew(),

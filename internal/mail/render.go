@@ -2,6 +2,7 @@ package mail
 
 import (
 	"bytes"
+	"cmp"
 	"fmt"
 	"html/template"
 	"strings"
@@ -42,7 +43,7 @@ type RenderInput struct {
 	OldBooking    *booking.Booking // set for KindReschedule
 	Details       bool             // KindReschedule only: the owner edited the customer's details
 	StatusNote    string           // optional short note/ETA for KindOnTheWay
-	EventName     string
+	EventName     string           // empty when the service is gone
 	BusinessName  string
 	BusinessPhone string // shown in customer email footer and when Locked
 	BusinessEmail string // shown in customer email footer and when Locked
@@ -170,7 +171,7 @@ func Render(in RenderInput) (Rendered, error) {
 		OnAccentDk:   "#0f1113",
 		AccentText:   "#0c6b7d",
 		AccentTextDk: "#5cc8dc",
-		EventName:    in.EventName,
+		EventName:    cmp.Or(in.EventName, "Appointment"),
 		TimeLine:     timeLine,
 		OldTimeLine:  oldTimeLine,
 		VisitorName:  in.Booking.Name,
@@ -228,13 +229,13 @@ func Render(in RenderInput) (Rendered, error) {
 		d.StatusColor = "#2a6936"
 		d.StatusColorDk = "#6fcf87"
 		if in.Role == RoleVisitor {
-			subject = fmt.Sprintf("Booking confirmed: %s on %s", in.EventName, dateStr)
+			subject = fmt.Sprintf("Booking confirmed: %s on %s", d.EventName, dateStr)
 			d.Heading = "You are booked"
 			d.Lead = fmt.Sprintf("Your booking with %s is confirmed.", in.BusinessName)
 		} else {
-			subject = fmt.Sprintf("New appointment: %s — %s on %s", in.Booking.Name, in.EventName, dateStr)
+			subject = fmt.Sprintf("New appointment: %s — %s on %s", in.Booking.Name, d.EventName, dateStr)
 			d.Heading = "New appointment"
-			d.Lead = fmt.Sprintf("%s (%s) booked %s.", in.Booking.Name, in.Booking.Email, in.EventName)
+			d.Lead = fmt.Sprintf("%s (%s) booked %s.", in.Booking.Name, in.Booking.Email, cmp.Or(in.EventName, "an appointment"))
 		}
 	case KindReschedule:
 		d.StatusWord = "Confirmed"
@@ -243,19 +244,19 @@ func Render(in RenderInput) (Rendered, error) {
 		if in.Details {
 			subject, d.Heading, d.Lead = detailsWording(in, dateStr)
 		} else if in.Role == RoleVisitor && sameTime {
-			subject = fmt.Sprintf("Booking updated: %s on %s", in.EventName, dateStr)
+			subject = fmt.Sprintf("Booking updated: %s on %s", d.EventName, dateStr)
 			d.Heading = "Your booking was updated"
 			d.Lead = fmt.Sprintf("%s changed how you will meet. The time is the same.", in.BusinessName)
 		} else if in.Role == RoleVisitor {
-			subject = fmt.Sprintf("Booking rescheduled: %s on %s", in.EventName, dateStr)
+			subject = fmt.Sprintf("Booking rescheduled: %s on %s", d.EventName, dateStr)
 			d.Heading = "Your booking was rescheduled"
 			d.Lead = fmt.Sprintf("Your booking with %s has a new time.", in.BusinessName)
 		} else if sameTime {
-			subject = fmt.Sprintf("Appointment updated: %s — %s on %s", in.Booking.Name, in.EventName, dateStr)
+			subject = fmt.Sprintf("Appointment updated: %s — %s on %s", in.Booking.Name, d.EventName, dateStr)
 			d.Heading = "Appointment updated"
-			d.Lead = fmt.Sprintf("How you meet %s (%s) for %s changed. The time is the same.", in.Booking.Name, in.Booking.Email, in.EventName)
+			d.Lead = fmt.Sprintf("How you meet %s (%s) for %s changed. The time is the same.", in.Booking.Name, in.Booking.Email, cmp.Or(in.EventName, "this appointment"))
 		} else {
-			subject = fmt.Sprintf("Appointment rescheduled: %s — %s on %s", in.Booking.Name, in.EventName, dateStr)
+			subject = fmt.Sprintf("Appointment rescheduled: %s — %s on %s", in.Booking.Name, d.EventName, dateStr)
 			d.Heading = "Appointment rescheduled"
 			d.Lead = ownerLead(in, "rescheduled")
 		}
@@ -263,24 +264,24 @@ func Render(in RenderInput) (Rendered, error) {
 		d.StatusWord = "Confirmed"
 		d.StatusColor = "#2a6936"
 		d.StatusColorDk = "#6fcf87"
-		subject = fmt.Sprintf("Reminder: %s on %s", in.EventName, dateStr)
+		subject = fmt.Sprintf("Reminder: %s on %s", d.EventName, dateStr)
 		d.Heading = "Your booking is coming up"
 		d.Lead = fmt.Sprintf("A reminder of your booking with %s. Nothing to do if the time still suits you.", in.BusinessName)
 		if in.Role == RoleOwner {
-			subject = fmt.Sprintf("Reminder: %s — %s on %s", in.Booking.Name, in.EventName, dateStr)
+			subject = fmt.Sprintf("Reminder: %s — %s on %s", in.Booking.Name, d.EventName, dateStr)
 			d.Heading = "Appointment coming up"
-			d.Lead = fmt.Sprintf("%s (%s) is booked for %s.", in.Booking.Name, in.Booking.Email, in.EventName)
+			d.Lead = fmt.Sprintf("%s (%s) is booked for %s.", in.Booking.Name, in.Booking.Email, cmp.Or(in.EventName, "an appointment"))
 		}
 	case KindCancellation:
 		d.StatusWord = "Cancelled"
 		d.StatusColor = "#525b66"
 		d.StatusColorDk = "#9ba4ae"
 		if in.Role == RoleVisitor {
-			subject = fmt.Sprintf("Booking cancelled: %s on %s", in.EventName, dateStr)
+			subject = fmt.Sprintf("Booking cancelled: %s on %s", d.EventName, dateStr)
 			d.Heading = "Your booking is cancelled"
 			d.Lead = fmt.Sprintf("Your booking with %s has been cancelled.", in.BusinessName)
 		} else {
-			subject = fmt.Sprintf("Appointment cancelled: %s — %s on %s", in.Booking.Name, in.EventName, dateStr)
+			subject = fmt.Sprintf("Appointment cancelled: %s — %s on %s", in.Booking.Name, d.EventName, dateStr)
 			d.Heading = "Appointment cancelled"
 			d.Lead = ownerLead(in, "cancelled")
 		}
@@ -288,26 +289,26 @@ func Render(in RenderInput) (Rendered, error) {
 		d.StatusWord = "On the way"
 		d.StatusColor = "#0c6b7d"
 		d.StatusColorDk = "#5cc8dc"
-		subject = fmt.Sprintf("On the way: %s (%s)", in.EventName, in.BusinessName)
+		subject = fmt.Sprintf("On the way: %s (%s)", d.EventName, in.BusinessName)
 		d.Heading = "We are on the way"
-		d.Lead = fmt.Sprintf("%s is on the way for your %s.", in.BusinessName, in.EventName)
+		d.Lead = fmt.Sprintf("%s is on the way for your %s.", in.BusinessName, cmp.Or(in.EventName, "appointment"))
 	case KindCompleted:
 		d.StatusWord = "Done"
 		d.StatusColor = "#2a6936"
 		d.StatusColorDk = "#6fcf87"
-		subject = fmt.Sprintf("Appointment complete: %s — %s", in.EventName, in.BusinessName)
+		subject = fmt.Sprintf("Appointment complete: %s — %s", d.EventName, in.BusinessName)
 		d.Heading = "Your appointment is complete"
-		d.Lead = fmt.Sprintf("Thank you for choosing %s. Your %s on %s is complete.", in.BusinessName, in.EventName, dateStr)
+		d.Lead = fmt.Sprintf("Thank you for choosing %s. Your %s on %s is complete.", in.BusinessName, cmp.Or(in.EventName, "appointment"), dateStr)
 	case KindMeetingLink:
 		d.StatusWord = "Confirmed"
 		d.StatusColor = "#2a6936"
 		d.StatusColorDk = "#6fcf87"
-		subject = fmt.Sprintf("Your meeting link: %s on %s", in.EventName, dateStr)
+		subject = fmt.Sprintf("Your meeting link: %s on %s", d.EventName, dateStr)
 		d.Heading = "Your meeting link"
-		d.Lead = fmt.Sprintf("Here is your link to join %s with %s.", in.EventName, in.BusinessName)
+		d.Lead = fmt.Sprintf("Here is your link to join %s with %s.", cmp.Or(in.EventName, "your appointment"), in.BusinessName)
 	}
 
-	if in.Role == RoleVisitor && in.Kind == KindCancellation && in.BaseURL != "" && in.Booking.EventType != "" {
+	if in.Role == RoleVisitor && in.Kind == KindCancellation && in.EventName != "" && in.BaseURL != "" && in.Booking.EventType != "" {
 		d.BookAgainURL = strings.TrimRight(in.BaseURL, "/") + "/" + in.Booking.EventType
 	}
 	if in.Role == RoleVisitor && in.Kind != KindCancellation && in.Kind != KindOnTheWay && in.Kind != KindCompleted {
@@ -338,11 +339,11 @@ func ownerLead(in RenderInput, did string) string {
 	who := fmt.Sprintf("%s (%s)", in.Booking.Name, in.Booking.Email)
 	switch in.Booking.ChangedBy {
 	case booking.ChangedByVisitor:
-		return fmt.Sprintf("%s %s %s.", who, did, in.EventName)
+		return fmt.Sprintf("%s %s %s.", who, did, cmp.Or(in.EventName, "their appointment"))
 	case booking.ChangedByOwner:
-		return fmt.Sprintf("You %s %s for %s.", did, in.EventName, who)
+		return fmt.Sprintf("You %s %s for %s.", did, cmp.Or(in.EventName, "the appointment"), who)
 	}
-	return fmt.Sprintf("%s for %s was %s.", in.EventName, who, did)
+	return fmt.Sprintf("%s for %s was %s.", cmp.Or(in.EventName, "The appointment"), who, did)
 }
 
 func renderPlain(d tmplData) string {

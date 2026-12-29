@@ -2,6 +2,7 @@ package mail
 
 import (
 	"bytes"
+	"cmp"
 	"fmt"
 	"net/mail"
 	"net/url"
@@ -73,9 +74,9 @@ func BuildICS(p ICSParams) ([]byte, error) {
 	seqProp.Value = strconv.Itoa(p.Sequence)
 	ev.Props.Set(seqProp)
 
-	summary := p.EventName
+	summary := cmp.Or(p.EventName, "Appointment")
 	if p.BusinessName != "" {
-		summary = p.EventName + " — " + p.BusinessName
+		summary += " — " + p.BusinessName
 	}
 	ev.Props.SetText(ical.PropSummary, sanitizeLine(summary))
 	if where := booking.EventLocation(p.Booking); where != "" {

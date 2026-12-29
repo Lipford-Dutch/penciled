@@ -213,7 +213,7 @@ func (s *Server) mailNotice(r *http.Request, b booking.Booking, cfg *config.Conf
 		return "We've emailed you about this booking."
 	}
 	if st == store.MailStatusPending && cfg != nil && cfg.Mail != nil {
-		return "An email about this booking is queued for " + b.Email + "."
+		return "We will try to email " + b.Email + " about this booking."
 	}
 	return ""
 }

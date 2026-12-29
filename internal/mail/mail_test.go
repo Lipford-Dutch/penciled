@@ -197,16 +197,51 @@ func TestMailAfterServiceRemoval(t *testing.T) {
 	if err := mail.NewNotifier(dir, st).Booked(t.Context(), b); err != nil {
 		t.Fatal(err)
 	}
+	b, err = svc.Cancel(t.Context(), booking.ByID(b.ID), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := mail.NewNotifier(dir, st).Cancelled(t.Context(), b); err != nil {
+		t.Fatal(err)
+	}
 	msgs := srv.Messages()
-	if len(msgs) != 2 {
-		t.Fatalf("got %d emails, want customer and owner", len(msgs))
+	if len(msgs) != 4 {
+		t.Fatalf("got %d emails, want customer and owner confirmations and cancellations", len(msgs))
 	}
 	for _, msg := range msgs {
 		m := parseMIME(t, msg.Raw)
 		for _, part := range []string{m.Text, m.HTML, string(m.ICS)} {
-			if strings.Contains(part, "intro-call") || !strings.Contains(part, "Appointment") {
-				t.Errorf("missing service name fallback: %s", part)
+			if strings.Contains(part, "intro-call") || strings.Contains(part, "Book again") || !strings.Contains(part, "Appointment") {
+				t.Errorf("missing service name fallback or broken rebooking link in %s", m.Header.Get("Subject"))
 			}
+		}
+		for _, part := range []string{m.Text, m.HTML} {
+			if strings.Contains(part, "booked Appointment") || strings.Contains(part, "cancelled Appointment") {
+				t.Error("missing service name used as a proper noun")
+			}
+		}
+	}
+}
+
+func TestMissingServiceInEmailSentences(t *testing.T) {
+	for _, tc := range []struct {
+		kind mail.Kind
+		role mail.Role
+		want string
+	}{
+		{mail.KindConfirmation, mail.RoleOwner, "booked an appointment."},
+		{mail.KindCancellation, mail.RoleOwner, "You cancelled the appointment for Ann"},
+		{mail.KindReschedule, mail.RoleOwner, "You rescheduled the appointment for Ann"},
+		{mail.KindOnTheWay, mail.RoleVisitor, "on the way for your appointment."},
+		{mail.KindCompleted, mail.RoleVisitor, "Your appointment on"},
+		{mail.KindMeetingLink, mail.RoleVisitor, "join your appointment with Fixture Plumbing."},
+	} {
+		rendered, err := mail.Render(mail.RenderInput{
+			Kind: tc.kind, Role: tc.role, BusinessName: "Fixture Plumbing",
+			Booking: booking.Booking{Name: "Ann", ChangedBy: booking.ChangedByOwner},
+		})
+		if err != nil || !strings.Contains(rendered.Text, tc.want) || !strings.Contains(rendered.HTML, tc.want) {
+			t.Errorf("%s: want %q in text and HTML, err=%v", tc.kind, tc.want, err)
 		}
 	}
 }
