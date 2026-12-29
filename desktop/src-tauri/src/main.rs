@@ -66,8 +66,8 @@ struct DesktopStateSnapshot {
     profiles: Vec<ServerProfile>,
     /// Saved servers with an address that is no longer accepted.
     rejected_profiles: Vec<RemoteProfileRecord>,
-    /// The active server became one of them: open on the list, not a server.
-    active_was_rejected: bool,
+    /// The owner has still to choose a server: open on the list.
+    choice_pending: bool,
     active_profile_id: String,
     active_profile: ServerProfile,
     active_origin: Option<String>,
@@ -83,7 +83,7 @@ impl AppState {
         DesktopStateSnapshot {
             profiles: rt.store.all_profiles(),
             rejected_profiles: rt.store.rejected_profiles.clone(),
-            active_was_rejected: rt.store.active_was_rejected,
+            choice_pending: rt.store.choice_pending,
             active_profile_id: active_profile.id.clone(),
             active_profile,
             active_origin: rt.active_origin.clone(),
@@ -899,13 +899,12 @@ fn main() {
 
             let config_path = app_config_dir.join("server-profiles.json");
             let store = ProfileStore::load(&config_path);
-            let initial_profile = store.active_profile();
-            let active_was_rejected = store.active_was_rejected;
+            let startup_profile = store.startup_profile();
 
             let runtime = Arc::new(Mutex::new(RuntimeState {
                 store,
                 local_port: None,
-                allowed_origin: initial_profile.url.clone(),
+                allowed_origin: startup_profile.as_ref().and_then(|p| p.url.clone()),
                 active_origin: None,
                 generation: 0,
                 status_message: "Starting local Penciled server…".to_string(),
@@ -986,8 +985,8 @@ fn main() {
 
             // When the active server's address is no longer accepted, wait for
             // the owner to choose instead of opening another one unasked.
-            if !active_was_rejected {
-                activate_profile(handle, state, initial_profile);
+            if let Some(profile) = startup_profile {
+                activate_profile(handle, state, profile);
             }
             Ok(())
         })

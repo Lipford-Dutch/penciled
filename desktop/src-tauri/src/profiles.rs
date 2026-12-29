@@ -54,10 +54,11 @@ pub struct ProfileStore {
     /// never connected to, and shown so the owner can correct or remove them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rejected_profiles: Vec<RemoteProfileRecord>,
-    /// The active server was one of them when the file was loaded, and the
-    /// owner has not chosen another since.
-    #[serde(skip)]
-    pub active_was_rejected: bool,
+    /// The active server became one of them and the owner has not chosen
+    /// another yet. Saved, so other edits and a restart do not end the wait;
+    /// only `select_profile` does.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub choice_pending: bool,
 }
 
 fn default_version() -> u32 {
@@ -75,7 +76,7 @@ impl Default for ProfileStore {
             active_profile_id: LOCAL_PROFILE_ID.to_string(),
             remote_profiles: Vec::new(),
             rejected_profiles: Vec::new(),
-            active_was_rejected: false,
+            choice_pending: false,
         }
     }
 }
@@ -304,7 +305,7 @@ impl ProfileStore {
             });
         }
         store.remote_profiles = valid_remotes;
-        store.active_was_rejected = rejected.iter().any(|p| p.id == store.active_profile_id);
+        store.choice_pending |= rejected.iter().any(|p| p.id == store.active_profile_id);
         store.rejected_profiles = rejected;
         store.version = STORE_VERSION;
 
@@ -383,12 +384,18 @@ impl ProfileStore {
             .unwrap_or_else(ServerProfile::local)
     }
 
+    /// The server to open when the app starts, or `None` while the owner has
+    /// still to choose one.
+    pub fn startup_profile(&self) -> Option<ServerProfile> {
+        (!self.choice_pending).then(|| self.active_profile())
+    }
+
     pub fn select_profile(&mut self, id: &str) -> Result<ServerProfile, String> {
         let profile = self
             .find_profile(id)
             .ok_or_else(|| format!("Server profile '{id}' was not found."))?;
         self.active_profile_id = profile.id.clone();
-        self.active_was_rejected = false;
+        self.choice_pending = false;
         Ok(profile)
     }
 
@@ -1031,7 +1038,7 @@ mod tests {
         .unwrap();
 
         let mut store = ProfileStore::load(&path);
-        assert!(store.active_was_rejected);
+        assert_eq!(store.startup_profile(), None);
         assert_eq!(store.active_profile().id, LOCAL_PROFILE_ID);
         assert_eq!(store.rejected_profiles.len(), 1);
         assert_eq!(store.rejected_profiles[0].name, "Shop");
@@ -1044,7 +1051,7 @@ mod tests {
         store.select_profile("remote-ok").unwrap();
         store.save(&path).unwrap();
         let mut store = ProfileStore::load(&path);
-        assert!(!store.active_was_rejected);
+        assert_eq!(store.startup_profile().unwrap().id, "remote-ok");
         assert_eq!(store.active_profile().id, "remote-ok");
         assert_eq!(store.rejected_profiles[0].url, "https://tauri.localhost");
 
@@ -1062,5 +1069,52 @@ mod tests {
         assert!(store.rejected_profiles.is_empty());
         assert!(store.select_profile("remote-old").is_ok());
         let _ = fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    // Any save that is not a choice of server leaves the choice open, however
+    // often the app restarts, so Local never starts unasked.
+    #[test]
+    fn a_pending_choice_survives_other_edits_and_restarts() {
+        type Change = fn(&mut ProfileStore);
+        let changes: [(&str, Change); 4] = [
+            ("save only", |_| {}),
+            ("add", |s| {
+                s.add_remote("Other", "https://other.example.org").unwrap();
+            }),
+            ("edit", |s| {
+                s.update_remote("remote-old", "Shop", "https://shop.example.org")
+                    .unwrap();
+            }),
+            ("remove", |s| {
+                s.remove_remote("remote-old").unwrap();
+            }),
+        ];
+        for (what, change) in changes {
+            let path = temp_config_path("pending");
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(
+                &path,
+                r#"{"version": 1, "active_profile_id": "remote-old", "remote_profiles": [
+                    {"id": "remote-old", "name": "Shop", "url": "https://tauri.localhost."}
+                ]}"#,
+            )
+            .unwrap();
+            let mut store = ProfileStore::load(&path);
+            change(&mut store);
+            store.save(&path).unwrap();
+            for restart in 1..=2 {
+                store = ProfileStore::load(&path);
+                assert!(store.choice_pending, "{what}, restart {restart}");
+                assert_eq!(store.startup_profile(), None, "{what}, restart {restart}");
+                store.save(&path).unwrap();
+            }
+
+            // Choosing Local is a choice like any other.
+            store.select_profile(LOCAL_PROFILE_ID).unwrap();
+            store.save(&path).unwrap();
+            let store = ProfileStore::load(&path);
+            assert_eq!(store.startup_profile(), Some(ServerProfile::local()));
+            let _ = fs::remove_dir_all(path.parent().unwrap());
+        }
     }
 }
