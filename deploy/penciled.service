@@ -39,7 +39,8 @@ Environment=PENCILED_DATA=/var/lib/penciled
 Environment=PENCILED_ADDR=127.0.0.1:3003
 Restart=on-failure
 RestartSec=5s
-TimeoutStopSec=20s
+# Time to finish an email that is being sent, or it would be sent again.
+TimeoutStopSec=60s
 
 # A dedicated user with nothing else on the machine, and /var/lib/penciled
 # as the only place it can write.

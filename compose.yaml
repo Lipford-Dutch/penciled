@@ -9,6 +9,9 @@ services:
     build: .            # builds the image from this folder's Dockerfile
     image: penciled:local
     restart: unless-stopped
+    # An email that is being sent is given time to finish, or it would be sent
+    # again after the start. A stop takes this long only when that is needed.
+    stop_grace_period: 60s
     ports:
       # Only this computer can reach it. Put a reverse proxy or a tunnel in
       # front to publish it (docs/install.md), rather than "3003:3003".

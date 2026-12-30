@@ -1,7 +1,8 @@
 # Updating penciled
 
 [Back up](backup.md) first: you need that backup if you want to go
-back. The data folder carries over: a new version updates the database by itself
+back. With Docker and v0.3.4 or earlier, stop it
+[with more time](#if-you-installed-v034-or-earlier) for that backup. The data folder carries over: a new version updates the database by itself
 on start, and never changes your settings files.
 
 If you press **Retry** beside an email that v0.3.4 or earlier had queued, the
@@ -53,6 +54,42 @@ If you downloaded the ZIP, download the new one, unpack it, and copy your
 `penciled-old`, and give the new one the old name and place. Then run
 `docker compose up -d --build` in it. With another folder name, Docker starts
 with an empty data folder. Keep the old folder until the new one runs.
+
+## If you installed v0.3.4 or earlier
+
+When penciled stops, it finishes the email it is sending. With a slow mail
+server that can take up to 45 seconds. The files that came with v0.3.4 and
+earlier allow only 10 seconds with Docker and 20 with systemd. After that the
+email is cut off, and the customer can get it a second time.
+
+That is also true for the backup you make before the update: where
+[Backup and restore](backup.md#back-up-docker) says `docker compose stop`, use
+`docker compose stop -t 60` this time.
+
+**Docker.** `git checkout`, or a new ZIP, brings the new `compose.yaml`. If you
+use a file of your own, add this line under `penciled:`, beside `restart:`
+
+```yaml
+    stop_grace_period: 60s
+```
+
+The old container still has the old time. For this one update, stop it by hand,
+with these three commands in place of `docker compose up -d --build`:
+
+```console
+$ docker compose build
+$ docker compose stop -t 60
+$ docker compose up -d
+```
+
+**With systemd.** The unit file is yours and an update does not change it. In
+`/etc/systemd/system/penciled.service`, set `TimeoutStopSec=60s`. Then, as root:
+
+```console
+# systemctl daemon-reload
+```
+
+Do this before you restart penciled for the update.
 
 ## Going back to an older version
 

@@ -25,6 +25,10 @@ update.
   server refuses your own address (#150),** and you no longer get your copy again
   when it refuses the customer's. Each new try sends only what has not gone out.
   A refused address is listed under **Delivery** at once, not after five tries.
+- Docker and systemd now give penciled 60 seconds to stop, so that an update or
+  a restart does not cut an email that is being sent. If you use your own
+  `compose.yaml` or `penciled.service`, change it as in
+  **Updating**, under **If you installed v0.3.4 or earlier**.
 - Opening the desktop app twice no longer runs two servers. The second window
   says that Penciled is already open.
 - `penciled serve` refuses to start on a data folder that another server is
