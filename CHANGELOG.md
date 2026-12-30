@@ -11,6 +11,9 @@ server, start the old version on the same data, and nothing needs restoring.
 
 ### Fixed
 
+- **The desktop app's local workspace starts on Windows.** Penciled could not
+  open its database when the data folder was on a lettered drive such as C:, so
+  the local workspace never started. Now it does.
 - **Retry and Retry all leave webhooks already being sent alone (#106).**
   Pressing Retry no longer sends a second request while the first is in
   progress. If penciled stops during a send, it retries after about a minute

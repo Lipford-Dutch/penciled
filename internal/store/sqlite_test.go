@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -21,6 +22,20 @@ func TestSQLiteDriver(t *testing.T) {
 	}
 	if journal != "wal" || foreignKeys != 1 {
 		t.Fatalf("journal_mode=%q foreign_keys=%d, want wal and 1", journal, foreignKeys)
+	}
+}
+
+func TestFileURL(t *testing.T) {
+	q := url.Values{"_txlock": {"immediate"}}
+	for path, want := range map[string]string{
+		"/home/ana/penciled/penciled.db": "file:///home/ana/penciled/penciled.db",
+		"/Users/ana/a b#c?d%20/x.db":     "file:///Users/ana/a%20b%23c%3Fd%2520/x.db",
+		"C:/Users/ana/x.db":              "file:///C:/Users/ana/x.db",
+		"//server/share/x.db":            "file:////server/share/x.db",
+	} {
+		if got := fileURL(path, q); got != want+"?_txlock=immediate" {
+			t.Errorf("%s: %s, want %s", path, got, want)
+		}
 	}
 }
 
