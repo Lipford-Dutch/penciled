@@ -32,6 +32,8 @@ const BIN_NAME: &str = if cfg!(target_os = "windows") {
     "penciled"
 };
 
+const MENU_OPEN_ADMIN: &str = "open_admin";
+const MENU_OPEN_BOOKING_PAGE: &str = "open_booking_page";
 const MENU_SWITCH_SERVER: &str = "switch_server";
 const MENU_RELOAD_VIEW: &str = "reload_view";
 const LOCAL_START_TIMEOUT: Duration = Duration::from_secs(30);
@@ -42,6 +44,8 @@ struct RuntimeState {
     store: ProfileStore,
     /// Port of the bundled local server this app started, once it is listening.
     local_port: Option<u16>,
+    /// The setup code of that server, needed until the owner sets a password.
+    setup_code: Option<String>,
     /// The one origin the webview may show besides the bundled UI.
     allowed_origin: Option<String>,
     /// The origin the webview last reached successfully.
@@ -98,6 +102,34 @@ impl AppState {
             .lock()
             .map(|rt| rt.generation == gen)
             .unwrap_or(false)
+    }
+
+    /// Where the owner works on the connected server: the admin, which asks
+    /// them to sign in when needed. A local workspace with no password yet
+    /// opens setup with this launch's code filled in, because the app shows
+    /// that code nowhere else. None while no server is connected.
+    fn admin_url(&self) -> Option<Url> {
+        let rt = self.runtime.lock().ok()?;
+        let origin = rt.active_origin.as_deref()?;
+        let needs_setup =
+            rt.local_port.is_some() && !local_server::has_owner_password(&self.app_data_dir);
+        let url = match rt.setup_code.as_deref() {
+            Some(code) if needs_setup => format!("{origin}/admin/setup?code={code}"),
+            _ => format!("{origin}/admin"),
+        };
+        Url::parse(&url).ok()
+    }
+
+    /// The page a Workspace menu item opens on the connected server.
+    fn menu_url(&self, item: &str) -> Option<Url> {
+        match item {
+            MENU_OPEN_ADMIN => self.admin_url(),
+            MENU_OPEN_BOOKING_PAGE => {
+                let rt = self.runtime.lock().ok()?;
+                Url::parse(rt.active_origin.as_deref()?).ok()
+            }
+            _ => None,
+        }
     }
 
     fn bundled_ui_url(&self, query: Option<&str>) -> Url {
@@ -503,10 +535,10 @@ fn activate_profile(handle: AppHandle, state: AppState, target: ServerProfile) {
             if let Ok(mut rt) = state.runtime.lock() {
                 rt.local_port = Some(port);
                 rt.allowed_origin = Some(origin.clone());
-                rt.active_origin = Some(origin.clone());
+                rt.active_origin = Some(origin);
                 rt.status_message = "Connected to the local workspace.".to_string();
             }
-            if let Ok(url) = Url::parse(&format!("{origin}/")) {
+            if let Some(url) = state.admin_url() {
                 navigate_webview(&handle, &url);
             }
         }
@@ -538,11 +570,11 @@ fn activate_profile(handle: AppHandle, state: AppState, target: ServerProfile) {
                                 return;
                             }
                             rt.allowed_origin = Some(origin.clone());
-                            rt.active_origin = Some(origin.clone());
+                            rt.active_origin = Some(origin);
                             rt.status_message = format!("Connected to {profile_name}.");
                             rt.last_error = None;
                         }
-                        if let Ok(url) = Url::parse(&format!("{origin}/")) {
+                        if let Some(url) = state.admin_url() {
                             navigate_webview(&handle, &url);
                         }
                     }
@@ -608,7 +640,6 @@ fn start_local(handle: AppHandle, state: AppState, generation: u64) {
     }
 
     let setup_code = local_server::new_setup_code();
-    let first_run = !local_server::has_owner_password(&state.app_data_dir);
     let child = match spawn_penciled(&bin_path, &state.app_data_dir, port, &setup_code) {
         Ok(c) => c,
         Err(e) => return show_error_if_current(&handle, &state, generation, &e),
@@ -649,18 +680,13 @@ fn start_local(handle: AppHandle, state: AppState, generation: u64) {
                     return;
                 }
                 rt.local_port = Some(port);
+                rt.setup_code = Some(setup_code);
                 rt.allowed_origin = Some(local_origin.clone());
-                rt.active_origin = Some(local_origin.clone());
+                rt.active_origin = Some(local_origin);
                 rt.status_message = "Connected to the local workspace.".to_string();
                 rt.last_error = None;
             }
-            // On first run, open setup with this launch's code filled in.
-            let start = if first_run {
-                format!("{local_origin}/admin/setup?code={setup_code}")
-            } else {
-                format!("{local_origin}/")
-            };
-            if let Ok(url) = Url::parse(&start) {
+            if let Some(url) = state.admin_url() {
                 navigate_webview(&handle, &url);
             }
             return;
@@ -704,6 +730,9 @@ fn start_local(handle: AppHandle, state: AppState, generation: u64) {
 // ---------------------------------------------------------------------------
 
 fn build_menu(handle: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+    let admin_item = MenuItemBuilder::with_id(MENU_OPEN_ADMIN, "Open Admin").build(handle)?;
+    let booking_page_item =
+        MenuItemBuilder::with_id(MENU_OPEN_BOOKING_PAGE, "Open Booking Page").build(handle)?;
     let switch_item = MenuItemBuilder::with_id(MENU_SWITCH_SERVER, "Switch Server / Workspace…")
         .accelerator("CmdOrCtrl+Shift+S")
         .build(handle)?;
@@ -736,6 +765,9 @@ fn build_menu(handle: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
             .build()?;
 
         let workspace_menu = SubmenuBuilder::new(handle, "Workspace")
+            .item(&admin_item)
+            .item(&booking_page_item)
+            .separator()
             .item(&switch_item)
             .item(&reload_item)
             .separator()
@@ -758,6 +790,9 @@ fn build_menu(handle: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     #[cfg(not(target_os = "macos"))]
     {
         let workspace_menu = SubmenuBuilder::new(handle, "Workspace")
+            .item(&admin_item)
+            .item(&booking_page_item)
+            .separator()
             .item(&switch_item)
             .item(&reload_item)
             .separator()
@@ -864,14 +899,13 @@ fn remove_remote_profile(
 
 #[tauri::command]
 fn return_to_active(handle: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
-    let (origin, profile) = {
+    let profile = {
         let rt = state.runtime.lock().expect("runtime mutex poisoned");
-        (rt.active_origin.clone(), rt.store.active_profile())
+        rt.store.active_profile()
     };
-    match origin {
-        Some(origin) => {
+    match state.admin_url() {
+        Some(url) => {
             update_window_title(&handle, &profile);
-            let url = Url::parse(&format!("{origin}/")).map_err(|e| e.to_string())?;
             navigate_webview(&handle, &url);
         }
         None => activate_profile(handle, state.inner().clone(), profile),
@@ -914,6 +948,7 @@ fn main() {
             let runtime = Arc::new(Mutex::new(RuntimeState {
                 store,
                 local_port: None,
+                setup_code: None,
                 allowed_origin: startup_profile.as_ref().and_then(|p| p.url.clone()),
                 active_origin: None,
                 generation: 0,
@@ -990,7 +1025,11 @@ fn main() {
                         let _ = win.eval("window.location.reload();");
                     }
                 }
-                _ => {}
+                item => {
+                    if let Some(url) = state_for_menu.menu_url(item) {
+                        navigate_webview(app_handle, &url);
+                    }
+                }
             });
 
             // When the active server's address is no longer accepted, wait for
@@ -1013,6 +1052,75 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// An app connected to the local server, or to `remote` when given.
+    fn connected_state(remote: Option<&str>) -> AppState {
+        let dir = std::env::temp_dir().join(format!("penciled-landing-{}", rand::random::<u64>()));
+        fs::create_dir_all(dir.join("secrets")).unwrap();
+        let origin = remote.unwrap_or("http://127.0.0.1:41001").to_string();
+        AppState {
+            runtime: Arc::new(Mutex::new(RuntimeState {
+                store: ProfileStore::load(&dir.join("server-profiles.json")),
+                local_port: remote.is_none().then_some(41001),
+                setup_code: Some("abcd-efgh".to_string()),
+                allowed_origin: Some(origin.clone()),
+                active_origin: Some(origin),
+                generation: 0,
+                status_message: String::new(),
+                last_error: None,
+                bundled_ui_base: default_bundled_ui_base().to_string(),
+            })),
+            child_slot: Arc::new(Mutex::new(None)),
+            config_path: dir.join("server-profiles.json"),
+            app_data_dir: dir,
+        }
+    }
+
+    fn set_owner_password(state: &AppState) {
+        fs::write(state.app_data_dir.join("secrets/admin-password"), b"x").unwrap();
+    }
+
+    fn address(url: Option<Url>) -> String {
+        url.map(String::from).unwrap_or_default()
+    }
+
+    #[test]
+    fn local_workspace_opens_setup_first_and_the_admin_on_later_starts() {
+        let state = connected_state(None);
+        let first = address(state.admin_url());
+        set_owner_password(&state);
+        let second = address(state.admin_url());
+        fs::remove_dir_all(&state.app_data_dir).unwrap();
+        assert_eq!(first, "http://127.0.0.1:41001/admin/setup?code=abcd-efgh");
+        assert_eq!(second, "http://127.0.0.1:41001/admin");
+    }
+
+    #[test]
+    fn remote_server_opens_the_admin_and_never_gets_the_setup_code() {
+        let state = connected_state(Some("https://book.example.com"));
+        let url = address(state.admin_url());
+        fs::remove_dir_all(&state.app_data_dir).unwrap();
+        assert_eq!(url, "https://book.example.com/admin");
+    }
+
+    #[test]
+    fn menu_opens_the_admin_and_the_booking_page() {
+        let state = connected_state(None);
+        let before_setup = address(state.menu_url(MENU_OPEN_ADMIN));
+        set_owner_password(&state);
+        let admin = address(state.menu_url(MENU_OPEN_ADMIN));
+        let booking = address(state.menu_url(MENU_OPEN_BOOKING_PAGE));
+        state.runtime.lock().unwrap().active_origin = None;
+        let not_connected = [MENU_OPEN_ADMIN, MENU_OPEN_BOOKING_PAGE].map(|i| state.menu_url(i));
+        fs::remove_dir_all(&state.app_data_dir).unwrap();
+        assert_eq!(
+            before_setup,
+            "http://127.0.0.1:41001/admin/setup?code=abcd-efgh"
+        );
+        assert_eq!(admin, "http://127.0.0.1:41001/admin");
+        assert_eq!(booking, "http://127.0.0.1:41001/");
+        assert_eq!(not_connected, [None, None]);
+    }
 
     #[cfg(unix)]
     #[test]
