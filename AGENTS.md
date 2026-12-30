@@ -165,6 +165,9 @@ docker build -t penciled . && docker run --rm penciled version
   the desktop one. The desktop workflow never replaces a file on a published
   release, so a bad installer means a new version. Started by hand with a tag,
   from `main`, it tests and builds the tag's commit.
+- The desktop workflow has run only without a tag since it moved to
+  goc-desktop-kit. At the first release after v0.3.3, watch every job of it to
+  the end and check the ten files; then delete this note.
 - Stands alone: it must install and run without any other project.
 - All slot arithmetic is done in UTC with IANA zone names at the edges; never
   store or compare local wall-clock times.

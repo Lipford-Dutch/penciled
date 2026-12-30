@@ -9,8 +9,10 @@ edition = "2021"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-rand = "0.8"
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+# The shell this app shares with the others: the window, the servers page and
+# running the bundled server.
+goc-desktop = { git = "https://github.com/Lipford-Dutch/goc-desktop-kit", rev = "1f90207128bab96a4fef7d5b37b1b22a9c41b594" } # v0.1.0
 tauri = { version = "2", features = [] }
-url = "2"
+
+[dev-dependencies]
+serde_json = "1"
