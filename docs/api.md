@@ -220,7 +220,7 @@ penciled implements MCP over both **Streamable HTTP** (`POST /mcp` with
 ## Running it on the internet
 
 The API is only as private as its tokens. Serve penciled over HTTPS (see
-[install.md](install.md)) so tokens and visitors' details are never sent in
+[Put it on the internet](on-the-internet.md)) so tokens and visitors' details are never sent in
 the clear, and keep tokens out of shared files and chat logs. Responses are
 sent with `Cache-Control: no-store`.
 
