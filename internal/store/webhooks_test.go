@@ -9,6 +9,68 @@ import (
 	"time"
 )
 
+func TestWebhookRetryLeaseBoundaries(t *testing.T) {
+	ctx := t.Context()
+	now := time.Date(2027, 3, 1, 12, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name, status string
+		attempts     int
+		due          time.Duration
+		lease        string
+		wantRetry    bool
+	}{
+		{"failed by v0.3.2", "failed", 8, time.Minute, "old", true},
+		{"clock corrected", "pending", 1, 30 * 24 * time.Hour, "old", true},
+		{"interrupted first send", "pending", 0, 30 * 24 * time.Hour, "old", true},
+		{"first send within margin", "pending", 0, 4 * time.Minute, "old", false},
+		{"clock back five minutes", "pending", 1, 6 * time.Minute, "old", false},
+		{"beyond clock allowance", "pending", 1, 7 * time.Minute, "old", true},
+		{"lease expired", "pending", 1, 0, "old", true},
+		{"just claimed", "pending", 1, time.Minute, "old", false},
+		{"still sending", "pending", 1, time.Second, "old", false},
+		{"undo hold", "pending", 0, 2 * time.Minute, "", false},
+		{"unclaimed after clock correction", "pending", 0, 30 * 24 * time.Hour, "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := openTemp(t, t.TempDir())
+			if _, err := s.CreateWebhook(ctx, "sink", "https://example.test", nil, now); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.QueueWebhookTest(ctx, 1, now); err != nil {
+				t.Fatal(err)
+			}
+			for _, action := range []string{"retry", "retry all"} {
+				if err := s.exec(ctx, `UPDATE webhook_deliveries SET status=?,attempts=?,next_attempt_at=?,lease_id=?`,
+					tc.status, tc.attempts, now.Add(tc.due).Unix(), tc.lease); err != nil {
+					t.Fatal(err)
+				}
+				if action == "retry" {
+					changed, err := s.RetryDeliveryItem(ctx, DeliveryKindWebhook, 1, "", now)
+					if err != nil || changed != tc.wantRetry {
+						t.Errorf("retry changed=%v: %v", changed, err)
+					}
+				} else if count, err := s.RetryAllFailedDeliveries(ctx, now); err != nil || (count == 1) != tc.wantRetry {
+					t.Errorf("retry all changed %d rows: %v", count, err)
+				}
+				var status, gotLease string
+				var attempts int
+				var next int64
+				if err := s.db.QueryRowContext(ctx, "SELECT status,attempts,next_attempt_at,lease_id FROM webhook_deliveries").
+					Scan(&status, &attempts, &next, &gotLease); err != nil {
+					t.Fatal(err)
+				}
+				if tc.wantRetry {
+					if status != "pending" || attempts != 0 || next != now.Unix() || gotLease != "" {
+						t.Errorf("%s did not clear the stale lease and make the row due", action)
+					}
+				} else if status != tc.status || attempts != tc.attempts || next != now.Add(tc.due).Unix() || gotLease != tc.lease {
+					t.Errorf("%s changed an active or held delivery", action)
+				}
+			}
+		})
+	}
+}
+
 func TestWebhookRollbackAndRetryLimit(t *testing.T) {
 	ctx := t.Context()
 	s := openTemp(t, t.TempDir())

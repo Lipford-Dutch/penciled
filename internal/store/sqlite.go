@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"modernc.org/sqlite"
@@ -38,6 +39,17 @@ func Open(ctx context.Context, dataDir string) (*Store, error) {
 	return openPath(ctx, filepath.Join(dataDir, FileName))
 }
 
+// fileURL is the address SQLite opens an absolute path by. Only one with a
+// drive letter does not start with a slash; without one, "C:" would be read as
+// the name of a host.
+func fileURL(path string, q url.Values) string {
+	if !strings.HasPrefix(path, "/") {
+		path = "/" + path
+	}
+	u := url.URL{Scheme: "file", Path: path, RawQuery: q.Encode()}
+	return u.String()
+}
+
 func openPath(ctx context.Context, path string) (*Store, error) {
 	// The database holds visitors' details and booking tokens: create it
 	// readable by the owner only. SQLite gives the WAL files the same mode.
@@ -58,12 +70,7 @@ func openPath(ctx context.Context, path string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	u := &url.URL{
-		Scheme:   "file",
-		Path:     filepath.ToSlash(absPath),
-		RawQuery: q.Encode(),
-	}
-	db, err := sql.Open("sqlite", u.String())
+	db, err := sql.Open("sqlite", fileURL(filepath.ToSlash(absPath), q))
 	if err != nil {
 		return nil, err
 	}

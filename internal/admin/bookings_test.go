@@ -77,7 +77,7 @@ func TestBookingsListDetailRescheduleCancelAndDaySheet(t *testing.T) {
 		t.Fatalf("GET /admin/day: %d", dayRec.Code)
 	}
 	dayHTML := dayRec.Body.String()
-	for _, want := range []string{"Ann North", "1 Main St, Northtown 32101", "Gate code 12", "Cy South", "45 min · zone table"} {
+	for _, want := range []string{"Ann North", "1 Main St, Northtown 32101", "Gate code 12", "Cy South", "45 min · Travel table"} {
 		if !strings.Contains(dayHTML, want) {
 			t.Errorf("/admin/day missing %q", want)
 		}

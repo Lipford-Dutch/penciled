@@ -463,6 +463,13 @@ func TestVisitBooking(t *testing.T) {
 	if rec.Code != http.StatusOK || decodeAs[dayJSON](t, rec).Date != "2027-03-01" {
 		t.Fatalf("today: %d %s", rec.Code, rec.Body.String())
 	}
+	if err := os.Remove(filepath.Join(e.svc.DataDir, "types", "service-visit.toml")); err != nil {
+		t.Fatal(err)
+	}
+	rec = e.do("GET", "/api/v1/day?date=2027-03-12", tok, "")
+	if jobs := decodeAs[dayJSON](t, rec).Jobs; len(jobs) != 1 || jobs[0].EventName != "service-visit" {
+		t.Fatalf("missing service must keep its slug in the day API: %s", rec.Body.String())
+	}
 }
 
 type failingBusy struct{}

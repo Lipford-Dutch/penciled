@@ -203,6 +203,14 @@ var mailKinds = map[string]string{
 	store.MailKindMeetingLink:  "Meeting link",
 }
 
+func mailKindLabel(kind string) string {
+	return cmp.Or(mailKinds[kind], "Email")
+}
+
+func reminderLeadLabel(lead time.Duration) string {
+	return config.FormatDuration(lead) + " before"
+}
+
 var mailRecipients = map[string]string{
 	store.MailRoleVisitor: "Customer",
 	store.MailRoleOwner:   "Owner",
@@ -275,19 +283,19 @@ func reminderStatus(r store.Reminder) string {
 	switch r.Status {
 	case store.ReminderPending:
 		if r.Attempts > 0 {
-			return "retrying"
+			return "Retrying"
 		}
-		return "scheduled"
+		return "Scheduled"
 	case store.ReminderSending:
-		return "sending"
+		return "Sending"
 	case store.ReminderSent:
 		return "Sent"
 	case store.ReminderFailed:
-		return "failed"
+		return "Failed"
 	case store.ReminderCancelled:
-		return "not sent (appointment cancelled or moved)"
+		return "Not sent (appointment cancelled or moved)"
 	case store.ReminderSkipped:
-		return "skipped"
+		return "Skipped"
 	}
 	return "Unknown"
 }
@@ -400,7 +408,7 @@ func (h *Handler) renderBookingDetail(w http.ResponseWriter, r *http.Request, id
 			at := m.At.In(loc)
 			d.MailLogs = append(d.MailLogs, mailLogRow{
 				When:      at.Format("2006-01-02") + " " + config.FormatClock(at, cfg.Business.TimeFormat),
-				Kind:      cmp.Or(mailKinds[m.Kind], "Email"),
+				Kind:      mailKindLabel(m.Kind),
 				Recipient: cmp.Or(mailRecipients[m.RecipientRole], "Unknown"),
 				Status:    cmp.Or(mailStatuses[m.Status], "Unknown"),
 				Error:     m.Error,
@@ -411,7 +419,7 @@ func (h *Handler) renderBookingDetail(w http.ResponseWriter, r *http.Request, id
 		for _, rm := range rems {
 			due := rm.DueAt.In(loc)
 			row := reminderRow{
-				Lead:   config.FormatDuration(rm.Lead) + " before",
+				Lead:   reminderLeadLabel(rm.Lead),
 				Due:    due.Format("2006-01-02") + " " + config.FormatClock(due, cfg.Business.TimeFormat),
 				Status: reminderStatus(rm),
 			}

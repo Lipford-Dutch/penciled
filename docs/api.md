@@ -275,6 +275,10 @@ Every POST contains a JSON object like this one.
 Return a 2xx response within ten seconds. A timeout, transport error or
 other status schedules another attempt after 1, 2, 4, 8, 16, 32 and 64
 minutes, up to eight attempts. The ID and body stay the same across
-subscribers and retries. Deliveries may repeat or arrive out of order.
+subscribers and retries. Delivery is at least once. If penciled stops during
+a send, it retries automatically with the same `webhook-id` once the server
+is running and sending is enabled, usually within a minute and at most about
+six minutes. If a clock correction leaves a longer wait, the owner can use
+**Retry** on the Delivery page. Events may arrive out of order.
 Only `penciled serve` sends queued events, including those created by CLI
 commands. See [configuration](config.md#webhooks) for network and pause rules.

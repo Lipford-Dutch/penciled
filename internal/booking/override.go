@@ -64,7 +64,7 @@ func (s *Service) Conflicts(ctx context.Context, slug string, start, end time.Ti
 		}
 		name := names[b.EventType]
 		if name == "" {
-			name = b.EventType
+			name = MissingServiceLabel(b.EventType)
 		}
 		out = append(out, Conflict{Start: b.Start, End: b.End, What: b.Name + " · " + name})
 	}

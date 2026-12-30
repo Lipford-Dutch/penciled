@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"slices"
 	"time"
 )
@@ -25,11 +24,13 @@ const (
 type DeliveryItem struct {
 	Kind      string
 	ID        int64
-	Provider  string // "google" or "caldav" for calendar items
-	SubKind   string // mail kind, reminder lead, calendar id, or webhook event
-	BookingID int64  // 0 when not tied to a single appointment
-	State     string // "failed", "retrying" or "held"
+	Provider  string        // "google" or "caldav" for calendar items
+	SubKind   string        // mail kind, calendar id, or webhook event
+	Lead      time.Duration // reminder only
+	BookingID int64         // 0 when not tied to a single appointment
+	State     string        // "failed", "retrying" or "held"
 	Attempts  int
+	Leased    bool // a webhook send may still be in progress
 	Error     string
 	At        time.Time
 }
@@ -170,7 +171,7 @@ func (s *Store) deliveryReminderItems(ctx context.Context, paused bool, now time
 		out = append(out, DeliveryItem{
 			Kind:      DeliveryKindReminder,
 			ID:        id,
-			SubKind:   fmt.Sprintf("%dm before", leadMin),
+			Lead:      time.Duration(leadMin) * time.Minute,
 			BookingID: bid,
 			State:     state,
 			Attempts:  attempts,
@@ -232,11 +233,16 @@ func (s *Store) deliveryCalendarItems(ctx context.Context, paused bool) ([]Deliv
 	return out, rows.Err()
 }
 
+// A large clock correction can strand even the first send. A visit status
+// held for undo has no lease, so neither retry button can release it.
+const stalledWebhook = "(lease_id <> '' AND next_attempt_at > ?)"
+
 func (s *Store) deliveryWebhookItems(ctx context.Context, paused bool, now time.Time) ([]DeliveryItem, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT d.id, d.event_type, d.payload, d.status, d.attempts, d.next_attempt_at, d.last_error, d.booking_id, w.name
+	rows, err := s.db.QueryContext(ctx, `SELECT d.id, d.event_type, d.payload, d.status, d.attempts, d.next_attempt_at, d.last_error, d.booking_id, w.name,
+		d.lease_id <> '', `+stalledWebhook+`
 		FROM webhook_deliveries d
 		JOIN webhooks w ON w.id = d.webhook_id
-		WHERE w.enabled = 1 AND d.status IN ('failed', 'pending') ORDER BY d.id DESC`)
+		WHERE w.enabled = 1 AND d.status IN ('failed', 'pending') ORDER BY d.id DESC`, now.Add(maxWebhookLeaseAhead).Unix())
 	if err != nil {
 		return nil, err
 	}
@@ -246,14 +252,15 @@ func (s *Store) deliveryWebhookItems(ctx context.Context, paused bool, now time.
 		var id, nextUnix, bid int64
 		var eventType, payload, status, lastErr, hookName string
 		var attempts int
-		if err := rows.Scan(&id, &eventType, &payload, &status, &attempts, &nextUnix, &lastErr, &bid, &hookName); err != nil {
+		var leased, stalled bool
+		if err := rows.Scan(&id, &eventType, &payload, &status, &attempts, &nextUnix, &lastErr, &bid, &hookName, &leased, &stalled); err != nil {
 			return nil, err
 		}
 		var state string
 		switch {
 		case status == "failed":
 			state = DeliveryStateFailed
-		case attempts > 0:
+		case attempts > 0 || stalled:
 			state = DeliveryStateRetrying
 		case paused || nextUnix > now.Unix():
 			state = DeliveryStateHeld
@@ -269,6 +276,7 @@ func (s *Store) deliveryWebhookItems(ctx context.Context, paused bool, now time.
 		}
 		out = append(out, DeliveryItem{
 			Kind:      DeliveryKindWebhook,
+			Leased:    status == "pending" && leased && !stalled,
 			ID:        id,
 			SubKind:   hookName + " · " + eventType,
 			BookingID: bid,
@@ -295,23 +303,34 @@ func webhookPayloadBookingID(payload string) int64 {
 
 // FailedDeliveryCount returns the count of failed or retrying outbound items
 // across email, reminders, calendar writes and enabled webhooks.
-func (s *Store) FailedDeliveryCount(ctx context.Context) (int, error) {
+func (s *Store) FailedDeliveryCount(ctx context.Context, now time.Time) (int, error) {
 	var n int
 	err := s.db.QueryRowContext(ctx, `SELECT
 		(SELECT COUNT(*) FROM mail_outbox WHERE status = ? OR (status = ? AND attempts > 0)) +
 		(SELECT COUNT(*) FROM mail_reminders WHERE status = ? OR (status = ? AND attempts > 0)) +
 		(SELECT COUNT(*) FROM calendar_events WHERE state = ? AND (attempts > 0 OR last_error <> '')) +
 		(SELECT COUNT(*) FROM webhook_deliveries d JOIN webhooks w ON w.id = d.webhook_id
-			WHERE w.enabled = 1 AND (d.status = 'failed' OR (d.status = 'pending' AND d.attempts > 0)))`,
+			WHERE w.enabled = 1 AND (d.status = 'failed' OR (d.status = 'pending' AND (d.attempts > 0 OR `+stalledWebhook+`))))`,
 		MailStatusFailed, MailStatusPending,
 		ReminderFailed, ReminderPending,
-		EventPending).Scan(&n)
+		EventPending, now.Add(maxWebhookLeaseAhead).Unix()).Scan(&n)
 	return n, err
 }
+
+// Allow the clock to step back during a send. Only Retry uses this margin.
+// Workers still reclaim interrupted sends after the original minute.
+const maxWebhookLeaseAhead = webhookLease + 5*time.Minute
+
+// An older server can leave a lease ID on a failed row.
+const retryWebhook = `UPDATE webhook_deliveries
+	SET status = 'pending', attempts = 0, next_attempt_at = ?1, lease_id = '', last_error = '', last_status_code = 0
+	WHERE (status = 'failed' OR (status = 'pending' AND
+		((attempts > 0 AND (lease_id = '' OR next_attempt_at <= ?1)) OR ` + stalledWebhook + `)))`
 
 // RetryDeliveryItem resets one failed or retrying outbound item so the
 // background worker tries it again immediately.
 func (s *Store) RetryDeliveryItem(ctx context.Context, kind string, id int64, provider string, now time.Time) (bool, error) {
+	started := time.Now()
 	var updated bool
 	err := s.WithTx(ctx, func(tx *Tx) error {
 		ts := formatTime(now)
@@ -334,10 +353,8 @@ func (s *Store) RetryDeliveryItem(ctx context.Context, kind string, id int64, pr
 				WHERE booking_id = ? AND provider = ? AND state = ?`,
 				id, provider, EventPending)
 		case DeliveryKindWebhook:
-			res, err = tx.q.ExecContext(ctx, `UPDATE webhook_deliveries
-				SET status = 'pending', attempts = 0, next_attempt_at = ?, last_error = '', last_status_code = 0
-				WHERE id = ? AND status IN ('failed', 'pending')`,
-				now.Unix(), id)
+			// A worker may have claimed the row while we waited for the write lock.
+			res, err = tx.q.ExecContext(ctx, retryWebhook+" AND id = ?", now.Unix(), now.Add(time.Since(started)+maxWebhookLeaseAhead).Unix(), id)
 		default:
 			return nil
 		}
@@ -354,8 +371,10 @@ func (s *Store) RetryDeliveryItem(ctx context.Context, kind string, id int64, pr
 // RetryAllFailedDeliveries resets every failed or retrying outbound item so
 // the background workers try them again immediately.
 func (s *Store) RetryAllFailedDeliveries(ctx context.Context, now time.Time) (int64, error) {
+	started := time.Now()
 	var total int64
 	err := s.WithTx(ctx, func(tx *Tx) error {
+		total = 0
 		ts := formatTime(now)
 		stmts := []struct {
 			q    string
@@ -370,10 +389,8 @@ func (s *Store) RetryAllFailedDeliveries(ctx context.Context, now time.Time) (in
 			{`UPDATE calendar_events SET attempts = 0, next_attempt_at = '', last_error = ''
 				WHERE state = ? AND (attempts > 0 OR last_error <> '')`,
 				[]any{EventPending}},
-			{`UPDATE webhook_deliveries SET status = 'pending', attempts = 0, next_attempt_at = ?, last_error = '', last_status_code = 0
-				WHERE webhook_id IN (SELECT id FROM webhooks WHERE enabled = 1)
-				  AND (status = 'failed' OR (status = 'pending' AND attempts > 0))`,
-				[]any{now.Unix()}},
+			{retryWebhook + " AND webhook_id IN (SELECT id FROM webhooks WHERE enabled = 1)",
+				[]any{now.Unix(), now.Add(time.Since(started) + maxWebhookLeaseAhead).Unix()}},
 		}
 		for _, st := range stmts {
 			res, err := tx.q.ExecContext(ctx, st.q, st.args...)

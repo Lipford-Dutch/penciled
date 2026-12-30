@@ -3,6 +3,7 @@ package admin
 import (
 	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -41,13 +42,6 @@ func (h *Handler) handleDeliveryGet(w http.ResponseWriter, r *http.Request) {
 	d := deliveryPageData{
 		shellData: h.newShell(r, "Email and calendar delivery", "connect/delivery"),
 	}
-	switch r.URL.Query().Get("flash") {
-	case "retried":
-		d.Flash = "Item queued to retry now."
-	case "retried_all":
-		d.Flash = "All failed items queued to retry now."
-	}
-
 	loc := time.UTC
 	tf := config.TimeFormat12h
 	zone := "UTC"
@@ -65,11 +59,15 @@ func (h *Handler) handleDeliveryGet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	d.Flash = deliveryFlash(r.URL.Query(), items)
 	bookingCache := map[int64]string{}
 	for _, it := range items {
 		detail := it.SubKind
-		if it.Kind == store.DeliveryKindMail && detail == store.MailKindMeetingLink {
-			detail = "Meeting link"
+		switch it.Kind {
+		case store.DeliveryKindMail:
+			detail = mailKindLabel(it.SubKind)
+		case store.DeliveryKindReminder:
+			detail = reminderLeadLabel(it.Lead)
 		}
 		row := deliveryRow{
 			Kind:       it.Kind,
@@ -110,6 +108,44 @@ func (h *Handler) handleDeliveryGet(w http.ResponseWriter, r *http.Request) {
 	h.render(w, http.StatusOK, "delivery.html", d)
 }
 
+// Recheck on every GET, since a send can finish between Retry and a refresh.
+func deliveryFlash(q url.Values, items []store.DeliveryItem) string {
+	flash := q.Get("flash")
+	switch flash {
+	case "retried":
+		return "Item queued to retry now."
+	case "retried_all":
+		return "Failed items queued to retry now. Webhooks already being sent were left alone."
+	case "no_retry", "no_retry_all":
+	default:
+		return ""
+	}
+
+	all := flash == "no_retry_all"
+	id, _ := strconv.ParseInt(q.Get("id"), 10, 64)
+	listed := false
+	for _, it := range items {
+		if !all && (it.Kind != q.Get("kind") || it.ID != id || it.Provider != q.Get("provider")) {
+			continue
+		}
+		listed = true
+		if it.Leased {
+			if all {
+				return "Nothing was queued. Some items may be in the middle of a send. Check this page again in a few minutes. If they are still listed, you can retry them then."
+			}
+			return "Nothing was queued. The item may be in the middle of a send. Check this page again in a few minutes. If it is still listed, you can retry it then."
+		}
+	}
+	if listed {
+		return "Nothing was queued. Check the status below."
+	}
+	// The list omits newly queued items and reminders being sent.
+	if all {
+		return "Nothing was queued. The items are already queued, being sent or finished."
+	}
+	return "Nothing was queued. The item is already queued, being sent or finished."
+}
+
 func (h *Handler) handleDeliveryRetryPost(w http.ResponseWriter, r *http.Request) {
 	kind := strings.TrimSpace(r.PostFormValue("kind"))
 	provider := strings.TrimSpace(r.PostFormValue("provider"))
@@ -118,9 +154,18 @@ func (h *Handler) handleDeliveryRetryPost(w http.ResponseWriter, r *http.Request
 		h.renderAuthError(w, http.StatusBadRequest, "Invalid delivery item", "Reload the page and try again.")
 		return
 	}
-	if _, err := h.svc.Store.RetryDeliveryItem(r.Context(), kind, id, provider, h.now()); err != nil {
+	changed, err := h.svc.Store.RetryDeliveryItem(r.Context(), kind, id, provider, h.now())
+	if err != nil {
 		h.logf("admin: retry delivery %s/%d: %v", kind, id, err)
 		h.renderAuthError(w, http.StatusInternalServerError, "Could not retry item", "Please try again.")
+		return
+	}
+	if !changed {
+		q := url.Values{"flash": {"no_retry"}, "kind": {kind}, "id": {strconv.FormatInt(id, 10)}}
+		if provider != "" {
+			q.Set("provider", provider)
+		}
+		http.Redirect(w, r, "/admin/delivery?"+q.Encode(), http.StatusSeeOther)
 		return
 	}
 	h.wakeDelivery(kind)
@@ -128,9 +173,14 @@ func (h *Handler) handleDeliveryRetryPost(w http.ResponseWriter, r *http.Request
 }
 
 func (h *Handler) handleDeliveryRetryAllPost(w http.ResponseWriter, r *http.Request) {
-	if _, err := h.svc.Store.RetryAllFailedDeliveries(r.Context(), h.now()); err != nil {
+	count, err := h.svc.Store.RetryAllFailedDeliveries(r.Context(), h.now())
+	if err != nil {
 		h.logf("admin: retry all deliveries: %v", err)
 		h.renderAuthError(w, http.StatusInternalServerError, "Could not retry failed items", "Please try again.")
+		return
+	}
+	if count == 0 {
+		http.Redirect(w, r, "/admin/delivery?flash=no_retry_all", http.StatusSeeOther)
 		return
 	}
 	h.wakeDelivery("")
