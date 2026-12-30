@@ -5,6 +5,12 @@ offline-first by default with a bundled local Go `penciled` server and SQLite
 database, and also supports connecting to any self-hosted remote Penciled
 server (for example, `https://penciled.example.org`).
 
+The window, the servers page and the care of the local server come from the
+shell the Lipford-Dutch apps share,
+[goc-desktop-kit](https://github.com/Lipford-Dutch/goc-desktop-kit). Penciled's
+own part is in `desktop/src-tauri/src`: its name, logo and colours, and how its
+server is started.
+
 ## Modes
 
 ### Local workspace (default)
@@ -28,8 +34,12 @@ On first launch, Penciled starts in **Local workspace** mode with zero setup:
   password. The code also stays out of `penciled.log`.
 - Stores `config.toml`, `types/`, `penciled.db`, and `penciled.log` in the
   platform app data directory.
-- Stops the local server cleanly when you quit the app or switch to a remote
-  server.
+- Asks the local server to finish when you quit the app or switch to a remote
+  server, and waits up to 10 seconds. On Windows the server is ended at once.
+- If the local server stops by itself, says so and offers **Retry**, which goes
+  back to the page you were on. A server left running by a crash is stopped at
+  the next launch.
+- Runs once: opening the app again shows the window that is already open.
 
 ### Remote server profiles
 
@@ -63,17 +73,21 @@ workspace.
 - **Origin-only URL validation:** Remote profiles must be `https://` origins
   without embedded credentials, paths, query strings, or fragments (for example,
   `https://penciled.example.org` or `https://penciled.example.org:8443`). Plain
-  `http://` is permitted only for `http://localhost` and `http://127.0.0.1`
-  during local development. Non-HTTP schemes (`javascript:`, `file:`, `data:`,
-  `ftp:`) are rejected.
+  `http://` is permitted only for `http://localhost`, `http://127.0.0.1` and
+  `http://[::1]` during local development. Non-HTTP schemes (`javascript:`, `file:`, `data:`,
+  `ftp:`) are rejected. A saved server whose address is no longer accepted stays
+  in the list, marked to edit or remove, and is not opened.
 - **Strict webview navigation:** The main webview only navigates within the
   active profile's exact origin (plus Penciled's built-in launcher/switcher UI).
-  Any external `http(s)` link opens in your default system browser; non-HTTP
-  schemes and URLs containing credentials are blocked.
+  Any link or redirect to another site opens in your default browser instead,
+  while the app's window is in front, at most once in 2 seconds and 5 times a
+  minute, so a page cannot open them by itself in a stream. Non-HTTP schemes and
+  URLs containing credentials are blocked. Downloads come only from the active
+  server.
 - **No password storage:** The desktop app never stores raw passwords or API
   tokens. Sign in normally on each remote server's `/admin` login page; the
   webview keeps standard per-origin session cookies.
-- **Scoped desktop IPC:** Tauri commands (`connect_profile`,
-  `add_remote_profile`, etc.) are available only to the bundled local switcher
+- **Scoped desktop IPC:** the shell's commands (adding, choosing and removing
+  servers) are available only to the bundled local switcher
   UI via `desktop/src-tauri/capabilities/default.json` (`"local": true`, no
   `"remote"` entries) and are never exposed to remote web pages.

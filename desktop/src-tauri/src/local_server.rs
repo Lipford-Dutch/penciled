@@ -1,62 +1,64 @@
-//! What the bundled local server needs to stay the same across launches: one
-//! port per data folder, the public address only when the owner has none, and
-//! a setup code the first-run page can fill in.
+//! How the desktop app starts and stops the penciled server it bundles.
 
-use rand::Rng;
-use std::collections::BTreeMap;
+use goc_desktop::{random_hex, Launch, LocalServer, StartContext, StopMethod};
 use std::fs;
-use std::net::TcpListener;
 use std::path::Path;
+use std::process::Command;
+use std::time::Duration;
 
-/// File name, next to server-profiles.json, of the data folder to port map.
-pub const PORTS_FILE: &str = "local-ports.json";
+const BINARY: &str = if cfg!(windows) {
+    "resources/bin/penciled.exe"
+} else {
+    "resources/bin/penciled"
+};
 
-/// Returns the port for `data_dir`: the one stored in `ports_path` when
-/// `is_free` says it can be bound, otherwise a new one from `pick`, which is
-/// then stored. A store that cannot be read is treated as empty.
-pub fn choose_port(
-    ports_path: &Path,
-    data_dir: &Path,
-    is_free: impl Fn(u16) -> bool,
-    pick: impl FnOnce() -> Result<u16, String>,
-) -> Result<u16, String> {
-    let key = data_dir.to_string_lossy().to_string();
-    let mut ports: BTreeMap<String, u16> = fs::read_to_string(ports_path)
-        .ok()
-        .and_then(|raw| serde_json::from_str(&raw).ok())
-        .unwrap_or_default();
-    if let Some(&port) = ports.get(&key) {
-        if port != 0 && is_free(port) {
-            return Ok(port);
+pub struct Penciled;
+
+impl LocalServer for Penciled {
+    fn launch(&self, ctx: &StartContext) -> Result<Launch, String> {
+        let addr = format!("127.0.0.1:{}", ctx.port);
+        // Fresh each launch: the first-run page arrives with it filled in.
+        let setup_code = new_setup_code();
+        let mut command = Command::new(ctx.resources.file(BINARY)?);
+        command
+            .arg("serve")
+            .arg("--data")
+            .arg(ctx.data_dir)
+            .args(["--addr", &addr])
+            .env("PENCILED_DATA", ctx.data_dir)
+            .env("PENCILED_ADDR", &addr)
+            .env("PENCILED_SETUP_CODE", &setup_code)
+            .env("PENCILED_SETUP_PREFILL", "1");
+        // The local address is the public one only while the owner has set
+        // none, so a real address is never overridden.
+        if config_has_base_url(ctx.data_dir) {
+            command.env_remove("PENCILED_BASE_URL");
+        } else {
+            command.env("PENCILED_BASE_URL", ctx.origin());
         }
+        let open_path = if has_owner_password(ctx.data_dir) {
+            "/".to_string()
+        } else {
+            format!("/admin/setup?code={setup_code}")
+        };
+        Ok(Launch::new(command, open_path))
     }
-    let port = pick()?;
-    ports.insert(key, port);
-    save_ports(ports_path, &ports)?;
-    Ok(port)
-}
 
-fn save_ports(path: &Path, ports: &BTreeMap<String, u16>) -> Result<(), String> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)
-            .map_err(|e| format!("failed creating {}: {e}", parent.display()))?;
+    /// The first page answers, or sends the browser on to another one.
+    fn is_healthy(&self, status: u16) -> bool {
+        matches!(status, 200 | 302)
     }
-    let json = serde_json::to_string_pretty(ports)
-        .map_err(|e| format!("failed serializing ports: {e}"))?;
-    let tmp = path.with_extension("json.tmp");
-    fs::write(&tmp, json.as_bytes())
-        .map_err(|e| format!("failed writing {}: {e}", tmp.display()))?;
-    fs::rename(&tmp, path).map_err(|e| format!("failed saving {}: {e}", path.display()))
-}
 
-/// True when 127.0.0.1:`port` can be bound right now.
-pub fn port_is_free(port: u16) -> bool {
-    TcpListener::bind(("127.0.0.1", port)).is_ok()
+    /// penciled finishes its requests on SIGTERM. On Windows it is ended at
+    /// once, as it always was there; its database is safe either way.
+    fn stop_method(&self) -> StopMethod {
+        StopMethod::Terminate(Duration::from_secs(10))
+    }
 }
 
 /// True when `config.toml` in `data_dir` sets a non-empty `[server] base_url`.
 /// A plain line scan: the file is written by penciled in a fixed layout.
-pub fn config_has_base_url(data_dir: &Path) -> bool {
+fn config_has_base_url(data_dir: &Path) -> bool {
     let Ok(raw) = fs::read_to_string(data_dir.join("config.toml")) else {
         return false;
     };
@@ -82,112 +84,31 @@ pub fn config_has_base_url(data_dir: &Path) -> bool {
 }
 
 /// True once first-run setup has set the owner password.
-pub fn has_owner_password(data_dir: &Path) -> bool {
+fn has_owner_password(data_dir: &Path) -> bool {
     data_dir.join("secrets").join("admin-password").is_file()
 }
 
-/// A fresh setup code for this launch: 80 random bits as four groups of
-/// lowercase letters and digits.
-pub fn new_setup_code() -> String {
-    const ALPHABET: &[u8] = b"abcdefghijklmnopqrstuvwxyz234567";
-    let mut rng = rand::thread_rng();
-    let chars: Vec<char> = (0..16)
-        .map(|_| ALPHABET[rng.gen_range(0..ALPHABET.len())] as char)
-        .collect();
-    chars
-        .chunks(4)
-        .map(|c| c.iter().collect::<String>())
-        .collect::<Vec<_>>()
+/// 80 random bits, in groups a person can read: the page shows it.
+fn new_setup_code() -> String {
+    [(); 4]
+        .map(|()| random_hex(2) + &random_hex(1)[..1])
         .join("-")
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::cell::Cell;
-    use std::env;
     use std::path::PathBuf;
 
-    fn temp_dir(label: &str) -> PathBuf {
-        let dir = env::temp_dir().join(format!(
-            "penciled-desktop-ports-{label}-{}",
-            new_setup_code()
-        ));
+    fn temp_dir() -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("penciled-desktop-{}", random_hex(8)));
         fs::create_dir_all(&dir).unwrap();
         dir
     }
 
     #[test]
-    fn reuses_the_stored_port_when_free() {
-        let dir = temp_dir("reuse");
-        let ports = dir.join(PORTS_FILE);
-        let data = dir.join("data");
-        let first = choose_port(&ports, &data, |_| true, || Ok(41001)).unwrap();
-        assert_eq!(first, 41001);
-        let picked = Cell::new(false);
-        let again = choose_port(
-            &ports,
-            &data,
-            |_| true,
-            || {
-                picked.set(true);
-                Ok(42002)
-            },
-        )
-        .unwrap();
-        assert_eq!(again, 41001);
-        assert!(!picked.get(), "a free stored port must be reused");
-        fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn picks_and_stores_a_new_port_when_taken() {
-        let dir = temp_dir("taken");
-        let ports = dir.join(PORTS_FILE);
-        let data = dir.join("data");
-        choose_port(&ports, &data, |_| true, || Ok(41001)).unwrap();
-        let next = choose_port(&ports, &data, |p| p != 41001, || Ok(42002)).unwrap();
-        assert_eq!(next, 42002);
-        let third = choose_port(&ports, &data, |_| true, || Ok(43003)).unwrap();
-        assert_eq!(third, 42002, "the new port is stored for next time");
-        fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn keeps_one_port_per_data_folder() {
-        let dir = temp_dir("folders");
-        let ports = dir.join(PORTS_FILE);
-        let a = choose_port(&ports, &dir.join("a"), |_| true, || Ok(41001)).unwrap();
-        let b = choose_port(&ports, &dir.join("b"), |_| true, || Ok(42002)).unwrap();
-        assert_eq!((a, b), (41001, 42002));
-        assert_eq!(
-            choose_port(&ports, &dir.join("a"), |_| true, || Ok(1)).unwrap(),
-            41001
-        );
-        assert_eq!(
-            choose_port(&ports, &dir.join("b"), |_| true, || Ok(1)).unwrap(),
-            42002
-        );
-        fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn a_corrupt_store_is_replaced() {
-        let dir = temp_dir("corrupt");
-        let ports = dir.join(PORTS_FILE);
-        fs::write(&ports, "{ not json").unwrap();
-        let port = choose_port(&ports, &dir.join("data"), |_| true, || Ok(41001)).unwrap();
-        assert_eq!(port, 41001);
-        assert_eq!(
-            choose_port(&ports, &dir.join("data"), |_| true, || Ok(1)).unwrap(),
-            41001
-        );
-        fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
     fn detects_base_url_only_in_the_server_table() {
-        let dir = temp_dir("config");
+        let dir = temp_dir();
         assert!(!config_has_base_url(&dir), "no config.toml");
         let cases = [
             ("[business]\nname = \"Shop\"\n", false),
@@ -209,13 +130,9 @@ mod tests {
 
     #[test]
     fn setup_codes_are_fresh_and_well_formed() {
-        let a = new_setup_code();
-        let b = new_setup_code();
-        assert_ne!(a, b);
-        assert_eq!(a.len(), 19);
-        assert_eq!(a.split('-').count(), 4);
-        assert!(a
-            .chars()
-            .all(|c| c == '-' || c.is_ascii_lowercase() || c.is_ascii_digit()));
+        let code = new_setup_code();
+        assert_ne!(code, new_setup_code());
+        let groups: Vec<_> = code.split('-').map(str::len).collect();
+        assert_eq!(groups, [5; 4]);
     }
 }

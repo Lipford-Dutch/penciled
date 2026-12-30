@@ -1,0 +1,40 @@
+/* Values from docs/DESIGN.md §4; light by default, dark with the system. */
+:root {
+  --surface-canvas: #f4f6f8;
+  --surface-raised: #ffffff;
+  --surface-subtle: #edf0f3;
+  --line: #d8dde3;
+  --line-strong: #7d8690;
+  --ink: #14181c;
+  --ink-muted: #525b66;
+  --brand: #0c6b7d;
+  --brand-hover: #095867;
+  --on-brand: #ffffff;
+  --brand-tint: #e0f1f4;
+  --danger: #b42318;
+  --danger-tint: #fde6e4;
+  --focus: #0c6b7d;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface-canvas: #0f1113;
+    --surface-raised: #171a1d;
+    --surface-subtle: #1e2226;
+    --line: #2b3137;
+    --line-strong: #6c757f;
+    --ink: #edf0f2;
+    --ink-muted: #9ba4ae;
+    --brand: #5cc8dc;
+    --brand-hover: #7ad4e4;
+    --on-brand: #06262d;
+    --brand-tint: #133842;
+    --danger: #f97066;
+    --danger-tint: #3b1d1a;
+    --focus: #5cc8dc;
+  }
+}
+
+/* The logo's own colours. */
+.mark-frame { stroke: var(--brand); }
+.mark-check { stroke: var(--ink); }
+.wordmark { fill: var(--ink); }

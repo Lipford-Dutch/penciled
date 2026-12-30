@@ -3,9 +3,6 @@
   "productName": "Penciled",
   "version": "0.3.3",
   "identifier": "com.lipforddutch.penciled",
-  "build": {
-    "frontendDist": "../ui"
-  },
   "app": {
     "withGlobalTauri": true,
     "windows": [

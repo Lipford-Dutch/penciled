@@ -2,6 +2,31 @@
 
 Notable changes to penciled. Releases are tagged `vX.Y.Z` on GitHub.
 
+## Unreleased
+
+### Changed
+
+- **The desktop app now shares its window and servers page with the other
+  Lipford-Dutch apps.** Your data, saved servers and local address stay as they
+  are. What is different:
+  - Opening the app a second time shows the window that is already open.
+  - If the local server stops by itself, the app says so and **Retry** goes back
+    to the page you were on.
+  - If the server cannot be reached or started just as the app opens, the app
+    says why. Before, it could stay on "connecting" (#124).
+  - On macOS and Linux, quitting lets the local server finish what it is doing.
+    A server that this version leaves running in a crash is stopped at the next
+    start. One that v0.3.3 or older left keeps running until you restart the
+    computer, and the local address then changes once.
+  - On Windows and Linux, a file you download from Penciled, such as the
+    appointments list, opens its folder when it is saved.
+  - A server address must be written out in full. A saved one that is not, such
+    as `https://127.1`, stays in the list to edit or remove.
+  - `http://[::1]` works for a server on this computer, like `http://127.0.0.1`.
+  - A page can open links in your browser only while the app is in front, a few
+    a minute.
+  - Many messages have new, shorter words.
+
 ## v0.3.3 (2026-12-29)
 
 Fixes only, and no setting changes. There is a database update (migration): the

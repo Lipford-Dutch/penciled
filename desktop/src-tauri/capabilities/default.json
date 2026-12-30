@@ -3,6 +3,6 @@
   "identifier": "default",
   "description": "The Penciled bundled launcher and switcher only. No \"remote\" entry: server pages never get desktop IPC.",
   "windows": ["main"],
-  "permissions": ["core:default"],
+  "permissions": ["core:default", "goc-desktop:default"],
   "local": true
 }
