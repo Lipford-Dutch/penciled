@@ -37,7 +37,8 @@ and webhooks, each with the appointment and what went wrong. When all is well
 it says **No failed or held deliveries.**
 
 Fix the cause, such as a changed mailbox password, then press **Retry** beside
-one, or **Retry all failed**. If penciled stopped in the middle of a send, it
+one, or **Retry all failed**. **Retry** sends only what has not gone out: if the
+customer got their email and your copy failed, only your copy is sent. If penciled stopped in the middle of a send, it
 tries again by itself, usually within a minute of starting.
 
 ## If sending is paused

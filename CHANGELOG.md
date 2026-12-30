@@ -17,6 +17,10 @@ Notable changes to penciled. Releases are tagged `vX.Y.Z` on GitHub.
 - A mail server that takes an email but never answers no longer gets it again
   within seconds, without end. Penciled gives it 30 seconds, notes a failed try,
   and tries again after its usual pauses, five times at most.
+- **The customer no longer gets the same email up to five times when the mail
+  server refuses your own address (#150),** and you no longer get your copy again
+  when it refuses the customer's. Each new try sends only what has not gone out.
+  A refused address is listed under **Delivery** at once, not after five tries.
 - Opening the desktop app twice no longer runs two servers. The second window
   says that Penciled is already open.
 - `penciled serve` refuses to start on a data folder that another server is

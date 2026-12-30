@@ -6,6 +6,7 @@ package fakesmtp
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"crypto/tls"
 	"encoding/base64"
 	"fmt"
@@ -13,6 +14,7 @@ import (
 	"net/textproto"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -36,9 +38,11 @@ type Options struct {
 	RefuseAuth    bool
 	RefuseData    bool
 	RefuseRcpt    string // an address refused at RCPT TO with 550
+	RcptReply     string // what RefuseRcpt gets instead of the 550
 	DropAfterRcpt bool   // close the connection right after refusing RefuseRcpt
 	RefuseRset    bool   // answer RSET with an error and stay inside the transaction
 	GreetingDelay time.Duration
+	SlowRcpt      string        // AcceptDelay holds only for mail to this address
 	AcceptDelay   time.Duration // take the whole message, then wait this long before saying so
 }
 
@@ -216,7 +220,7 @@ func (s *Server) serveConn(conn net.Conn) {
 			_ = tp.PrintfLine("250 2.1.0 OK")
 		case "RCPT":
 			if rcpt := extractAngleAddr(arg); s.opts.RefuseRcpt != "" && rcpt == s.opts.RefuseRcpt {
-				_ = tp.PrintfLine("550 5.1.1 User unknown")
+				_ = tp.PrintfLine("%s", cmp.Or(s.opts.RcptReply, "550 5.1.1 User unknown"))
 				if s.opts.DropAfterRcpt {
 					return
 				}
@@ -238,11 +242,15 @@ func (s *Server) serveConn(conn net.Conn) {
 				_ = tp.PrintfLine("451 Local storage error")
 				continue
 			}
+			delay := s.opts.AcceptDelay
+			if s.opts.SlowRcpt != "" && !slices.Contains(to, s.opts.SlowRcpt) {
+				delay = 0
+			}
 			from = ""
 			to = nil
 			inMail = false
 			select {
-			case <-time.After(s.opts.AcceptDelay):
+			case <-time.After(delay):
 			case <-s.closing:
 				return
 			}

@@ -17,7 +17,13 @@ import (
 
 func setupMeetMailEnv(t *testing.T) (string, *store.Store, *fakesmtp.Server, *mail.Notifier, *time.Time) {
 	t.Helper()
-	smtpSrv, err := fakesmtp.Start(fakesmtp.Options{Username: "shop", Password: "secret-pass"})
+	return setupMeetMailEnvWith(t, fakesmtp.Options{})
+}
+
+func setupMeetMailEnvWith(t *testing.T, opts fakesmtp.Options) (string, *store.Store, *fakesmtp.Server, *mail.Notifier, *time.Time) {
+	t.Helper()
+	opts.Username, opts.Password = "shop", "secret-pass"
+	smtpSrv, err := fakesmtp.Start(opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,6 +134,37 @@ func TestGoogleMeetConfirmationWaitsThenSendsFollowUpLink(t *testing.T) {
 	}
 	if !strings.Contains(string(followUp.ICS), "URL:"+meetURL) || !strings.Contains(string(followUp.ICS), "LOCATION:"+meetURL) {
 		t.Errorf("follow-up .ics missing Meet URL/LOCATION:\n%s", string(followUp.ICS))
+	}
+}
+
+// The customer has the confirmation without the link, and only the owner's copy
+// is tried again: the link must still reach the customer.
+func TestMeetLinkFollowsWhileTheOwnersCopyFails(t *testing.T) {
+	ctx := context.Background()
+	dir, st, smtpSrv, n, now := setupMeetMailEnvWith(t, fakesmtp.Options{SlowRcpt: "owner@example.com", AcceptDelay: time.Hour})
+	n.TotalTimeout = 200 * time.Millisecond
+	svc := &booking.Service{DataDir: dir, Store: st, AsyncNotify: true, Notifiers: []booking.Notifier{n}}
+	b, err := svc.Book(ctx, booking.Request{Type: "meet-call", Start: now.Add(2 * time.Hour), Name: "Ann Avery",
+		Email: "ann@example.com", Meeting: config.MethodGoogleMeet}, *now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := n.ProcessPending(ctx, 20); err == nil {
+		t.Fatal("the owner's copy did not fail")
+	}
+	if _, err := st.SetBookingMeetingURL(ctx, b.ID, "https://meet.google.com/abc-defg-hij", true, *now); err != nil {
+		t.Fatal(err)
+	}
+	*now = now.Add(time.Minute)
+	_, _ = n.ProcessPending(ctx, 20)
+	var subjects []string
+	for _, m := range smtpSrv.Messages() {
+		if m.To[0] == "ann@example.com" {
+			subjects = append(subjects, string(m.Raw))
+		}
+	}
+	if len(subjects) != 2 || !strings.Contains(subjects[1], "Subject: Your meeting link:") {
+		t.Errorf("%d emails to the customer, want the confirmation and the link", len(subjects))
 	}
 }
 
