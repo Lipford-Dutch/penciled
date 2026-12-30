@@ -15,6 +15,8 @@ and answers, and your private note.
 
 For visits, the schedule also shows the travel time between them.
 
+![Schedule on a phone: two visits with arrival windows, a phone number, an address, a note and 45 minutes of travel between them](../images/admin-phone.png){ width="300" }
+
 ## The week
 
 Press **Week** for Monday to Sunday at once. Closed days and holidays are

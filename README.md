@@ -13,8 +13,8 @@ program and one folder of files, with no account at anyone else's service
 and nothing to pay for.
 
 <p>
-  <img src="docs/images/booking-phone.png" alt="Booking page on a phone: a postal code check, a calendar of open days and the 1:00 PM to 3:00 PM arrival window" width="260">
-  <img src="docs/images/admin-phone.png" alt="Schedule on a phone: three visits in order with arrival windows, phone numbers, addresses, notes and the travel time between them" width="260">
+  <img src="docs/images/booking-phone.png" alt="Booking page on a phone: a postal code check and a calendar of open days" width="260">
+  <img src="docs/images/admin-phone.png" alt="Schedule on a phone: visits in order with arrival windows, phone numbers, addresses, notes and the travel time between them" width="260">
 </p>
 
 <img src="docs/images/booking-desktop.png" alt="Booking page on a computer: the visit's details beside the calendar and arrival windows" width="800">

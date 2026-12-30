@@ -6,6 +6,9 @@ and get an email.
 To see it as they do, open your **Public booking link** from the dashboard and
 book something with your own email address. Cancel it afterwards.
 
+![Booking page on a phone: the service, a postal code check and a calendar of open days](../images/booking-phone.png){ width="260" }
+![The page after booking, on a phone: You are booked, the time and address, and the buttons Add to calendar, Reschedule and Cancel booking](../images/booked-phone.png){ width="260" }
+
 ## Booking a time
 
 1. Your link opens a list of your services. The link to one service, such as

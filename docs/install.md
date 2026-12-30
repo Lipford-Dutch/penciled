@@ -447,4 +447,5 @@ can do it all by hand, or have a script or an assistant write them.
    listens on, so `--addr 127.0.0.1:3791` gives `http://127.0.0.1:3791`. The data folder comes from `--data`, then
    `PENCILED_DATA`, then `./data`.
 
-`penciled help` lists every command.
+`penciled help` lists every command, and [Command line](reference/command-line.md)
+explains them.
