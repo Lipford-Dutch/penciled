@@ -47,8 +47,16 @@ penciled creates your first service: a 30-minute intro call, or an estimate
 visit if you go to your customers. Your booking page is at
 <http://127.0.0.1:3003>.
 
-Or with Docker, from this folder: `docker compose up -d`, then the same
-address.
+Or with Docker:
+
+```console
+$ git clone --branch "$(curl -fsSL -o /dev/null -w '%{url_effective}' https://github.com/Lipford-Dutch/penciled/releases/latest | sed -n 's|^.*/releases/tag/\(v[0-9][0-9.]*\)$|\1|p')" https://github.com/Lipford-Dutch/penciled.git
+$ cd penciled
+$ docker compose up -d
+```
+
+The first command asks GitHub which release is the latest and fetches that one.
+Then open the same address. `docker compose logs penciled` shows the setup code.
 
 [docs/install.md](docs/install.md) goes from there to a page on the
 internet: calendars, mail, a service area, a reverse proxy or tunnel, and
