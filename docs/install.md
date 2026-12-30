@@ -81,6 +81,18 @@ Pick one of the two ways.
 
    On a Mac, use `shasum -a 256 -c checksums.txt --ignore-missing`.
 
+   `checksums.txt` covers only these four archives. From the release after
+   v0.3.3, the desktop app's installers have a file of their own,
+   `Penciled-<version>-desktop-checksums.txt`. Check an installer the same way:
+
+   ```console
+   $ sha256sum -c Penciled-<version>-desktop-checksums.txt --ignore-missing
+   ```
+
+   On a Mac, use `shasum -a 256 -c` in place of `sha256sum -c`. On Windows, run
+   `Get-FileHash <installer>` in PowerShell and compare the result with the
+   installer's line in the file.
+
 3. Unpack it and check it runs:
 
    ```console
