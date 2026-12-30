@@ -28,12 +28,12 @@ Under **Brand & embed**:
 - **Upload a logo**: a PNG, JPEG or WebP file of at most 256 KB.
 - **Custom footer text**: up to 500 characters at the bottom of customer emails.
 - **Embed on your website**: which sites may show your booking page, and the
-  code to paste. Until you list a site, none can.
+  code to paste. The steps are in [Booking on your website](website.md).
 
 ## Crews
 
 If two or more people or trucks take appointments at the same time, add them
-under **Crews**. Leave it empty if there is only you.
+under **Crews**. Leave it empty if there is only you. See [Crews](crews.md).
 
 ## Integrations
 

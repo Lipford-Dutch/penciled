@@ -19,7 +19,7 @@ email is off, it says so: people can still book, but nobody is emailed.
 | **Appointments** | Look up, add, move or cancel an appointment | [Appointments](guide/appointments.md), [Customers](guide/customers.md) |
 | **Services** | Choose what customers can book, when, and how you meet | [Services](guide/services.md) |
 | **Calendars & email** | Connect calendars, set up email, retry what failed | [Calendars, email and delivery](guide/calendars-and-email.md) |
-| **Settings** | Business details, days off, crews, colors and logo, password | [Settings](guide/settings.md), [Days off](guide/days-off.md) |
+| **Settings** | Business details, days off, crews, colors and logo, password | [Settings](guide/settings.md), [Days off](guide/days-off.md), [Crews](guide/crews.md) |
 
 ## I want to…
 
@@ -32,6 +32,9 @@ email is off, it says so: people can still book, but nobody is emailed.
 | Find a customer's past appointments | [Find a customer](guide/customers.md#find-a-customer) |
 | Send reminders | [Reminder emails](guide/services.md#reminder-emails) |
 | Ask a question on the booking form | [Questions on the booking form](guide/services.md#questions-on-the-booking-form) |
+| See what a customer sees | [What your customers see](guide/your-customers.md) |
+| Put booking on my website | [Booking on your website](guide/website.md) |
+| Send two trucks out at once | [Crews](guide/crews.md) |
 | Find out why an email did not go out | [Delivery](guide/calendars-and-email.md#delivery) |
 | Change my password | [Password](guide/settings.md#password) |
 
