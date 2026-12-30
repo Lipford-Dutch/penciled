@@ -1,90 +1,102 @@
 # Connecting Google Calendar
 
-penciled can read your busy time from Google Calendar and put each booking on
-your calendar. It talks to Google with an OAuth client that **you** create in
-your own Google Cloud project. That costs nothing, and no one else's server
-sits between penciled and your calendar.
+penciled can read your busy time from Google Calendar and put each appointment
+on your calendar. It signs in with a key that **you** make in your own Google
+account (Google calls it an OAuth client). That costs nothing, and no one
+else's server sits between penciled and your calendar.
 
 You do this once. It takes about ten minutes.
 
 What penciled does with the access:
 
-- Reads the events on the calendars you list under `busy`, from today to the
-  furthest any event type can be booked, and treats them as busy. Events you
-  marked *Free*, events you declined and cancelled events don't count.
-- Creates an event on the calendar named by `write` for each booking, moves it
-  when the booking is rescheduled and deletes it when the booking is cancelled.
-  The event's description has the visitor's name, email address and note.
-- For services that offer **Google Meet**, asks Google to create a fresh Meet
-  link when the event is created, stores the link on the booking and emails it
-  to the customer.
-- Lists your calendars once, right after you sign in, so you can see their ids.
+- Reads the events on the calendars you choose, as far ahead as any service can
+  be booked, and treats them as busy. Events you marked *Free*, events you
+  declined and cancelled events don't count.
+- Puts each appointment on the calendar you choose, moves it when the
+  appointment is rescheduled and deletes it when it is cancelled. The event has
+  the customer's name and email address, and when there is one, their phone
+  number, note, crew, address and how you meet.
+- For services that offer **Google Meet**, asks Google for a new Meet link for
+  each appointment and emails it to the customer.
+- Lists your calendars, so you can choose from them.
 
-It never invites the visitor through Google; booking mail is penciled's job.
+It never invites the customer through Google. penciled sends its own email.
 
 ## Which way to go
 
-| Your setup | Client type to create | How to sign in |
-|---|---|---|
-| penciled has a public `https` address (most installs, and every Docker install) | **Web application** | The **Connect Google Calendar** button on `/admin/calendars` ([step 3, option 1](#option-1-from-the-web-admin-admincalendars)) |
-| No public address yet, and a computer with a browser | **Desktop app** | `penciled connect google` ([step 3, option 2](#option-2-from-the-command-line-penciled-connect-google)) |
+| Your setup | Use |
+|---|---|
+| penciled has a public `https` address (most installs, and every Docker install) | [Connect in the admin](#connect-in-the-admin) |
+| No public address yet, and a computer with a browser | [Connect from the command line](#connect-from-the-command-line) |
 
-Either way you first create the client in step 1. The paths below
-(`data/secrets/...`) assume the data folder is `./data`; use yours.
+The two need different kinds of key from Google, so choose before you start.
 
-## 1. Create the OAuth client
+## Connect in the admin
 
-There are two ways. Use **Personal mode** if you can: it is simpler and avoids
-every warning and limit below.
+### 1. Copy your redirect address
 
-### Option A: Personal mode (recommended)
+1. Open **Calendars & email → Calendars** and find **Google Calendar**.
+2. Copy **Authorized redirect URI**. It is your public address followed by
+   `/admin/calendars/google/callback`, for example
+   `https://book.example.com/admin/calendars/google/callback`.
 
-Personal mode is for an app only you will sign in to, which is exactly what a
-penciled install is.
+If it doesn't start with your real `https` address, set **Public booking
+address** in **Settings** first. Google refuses `http` addresses, except on the
+computer you are sitting at.
+
+### 2. Make the key at Google
+
+Google has a short way for an app that only you sign in to, called
+**Personal mode**.
 
 1. Sign in to the Google account whose calendar penciled should use, then open
-   the Personal mode onboarding page:
    <https://console.cloud.google.com/auth/overview/personal>.
-2. Create a new Personal mode project (or pick one you already have).
-3. For **Application type** choose **Desktop app**.
-4. Accept the terms and click **Continue**.
-5. Copy the **Client ID** and the **Client secret** from the dialog. Google
-   shows the full secret only this once; you can also click *Download JSON*.
-6. Enable the Google Calendar API for the project: in the Cloud Console open
-   *APIs & Services → Library*, search for "Google Calendar API" and click
-   **Enable**.
+2. Create a new Personal mode project, or choose one you already have.
+3. For **Application type** choose **Web application**.
+4. Under the authorized redirect URIs, paste the address you copied. It must
+   match exactly.
+5. Accept the terms and click **Continue**.
+6. Copy the **Client ID** and the **Client secret**. Google shows the whole
+   secret only this once.
+7. Turn on the calendar service for the project: open *APIs & Services →
+   Library*, search for "Google Calendar API" and click **Enable**.
 
-Only the Google account that created a Personal mode app can sign in to it.
-Signing in with any other account fails with `client_user_mismatch`. A project
-can't be switched into or out of Personal mode later; to change, create a new
-project.
+If Google does not offer you Personal mode, see
+[Without Personal mode](#without-personal-mode).
 
-### Option B: an External app, published to production
+### 3. Connect
 
-Use this if Personal mode is not offered to your account.
+1. Back in penciled, paste the **Client ID** and **Client secret** and press
+   **Save credentials**.
+2. Press **Connect Google Calendar**. Google asks you to sign in and allow
+   access. Use the same Google account as in step 2.
+3. You come back to **Calendars**, which now says **Google Calendar connected.**
 
-1. In the Cloud Console create a project, then open *Google Auth Platform*
-   and fill in the app name and your email address.
-2. Under **Audience**, choose user type **External**.
-3. Under **Data Access**, add the two scopes penciled asks for (see below).
-4. Under **Clients**, create a client of type **Desktop app** and copy its
-   client ID and secret.
-5. Enable the Google Calendar API (*APIs & Services → Library*).
-6. Back under **Audience**, click **Publish app** so its status is
-   **In production**. **Don't skip this.** While an External app is in
-   *Testing* status, Google ends its sign-ins after 7 days and the refresh
-   token stops working. penciled would then report
-   "Google sign-in has expired" every week.
+### 4. Choose your calendars
 
-Because penciled asks for calendar scopes and you won't submit your private
-app to Google for verification, an External app shows an **"unverified app"**
-screen ("Google hasn't verified this app") when you sign in. That screen is
-about your own app, which you just made. Click *Advanced*, then *Go to
-&lt;your app name&gt; (unsafe)*, and continue. An unverified app is also limited to
-**100 new users** over the project's whole life. Only you sign in, so this
-limit doesn't matter.
+Nothing is read or written until you do this.
 
-## 2. Tell penciled about it
+1. Under **Count events as busy on**, tick each calendar that should block
+   times.
+2. Under **Write confirmed appointments to**, choose the calendar that gets
+   your appointments, or **Do not write appointments to Google**.
+3. Press **Save calendar selection**.
+
+**Sync status** at the top lists each calendar you ticked, with **Synced**
+beside it. While penciled runs, it reads them again every 15 minutes.
+
+## Connect from the command line
+
+Use this when penciled has no public address yet. Run the commands in the
+folder that holds your `data` folder, on a computer with a browser.
+
+### 1. Make a Desktop app key
+
+Follow [Make the key at Google](#2-make-the-key-at-google), but for
+**Application type** choose **Desktop app**. It needs no redirect address, so
+skip that step.
+
+### 2. Tell penciled about it
 
 Put the client secret in a file only you can read, inside the data folder:
 
@@ -101,45 +113,13 @@ Then add to `config.toml`:
 client_id = "1234-abc.apps.googleusercontent.com"
 client_secret_file = "secrets/google_client_secret"
 busy = ["primary"]   # calendars whose events block time
-write = "primary"    # calendar bookings are written to; "" turns this off
+write = "primary"    # the calendar that gets appointments; "" turns this off
 ```
 
-You can use `client_secret_env = "SOME_VARIABLE"` in place of
-`client_secret_file`. See [config.md](config.md#calendar-optional) for every key.
+`primary` is your main calendar. See [config.md](config.md#calendar-optional)
+for every key.
 
-## 3. Sign in
-
-You can connect Google Calendar either from the **web admin** (recommended when
-penciled has a public HTTPS address) or from the **command line**. The two flows
-use different OAuth client types in Google Cloud:
-
-### Option 1: From the web admin (`/admin/calendars`)
-
-The web admin redirects your browser back to `<base_url>/admin/calendars/google/callback`.
-Google refuses a **Desktop app** client for a web redirect (`redirect_uri_mismatch`),
-so create a **Web application** OAuth client instead:
-
-1. In Google Cloud Console, under *Google Auth Platform → Clients*, choose
-   application type **Web application**.
-2. Under **Authorized redirect URIs**, add the exact redirect URI shown on
-   `/admin/calendars`: `<base_url>/admin/calendars/google/callback` (for example
-   `https://book.example.com/admin/calendars/google/callback`). Google requires
-   `https://` for any non-loopback address; `http://localhost:<port>/...` and
-   `http://127.0.0.1:<port>/...` are allowed for local testing.
-3. Copy the **Client ID** and **Client secret** into `/admin/calendars`, click
-   **Save credentials**, then click **Connect Google Calendar**.
-4. After signing in, choose which calendars count as busy and which one receives
-   bookings, then click **Save calendar selection**.
-
-> **Personal mode note:** if Google's Personal mode onboarding only offers a
-> **Desktop app** client for your account, use Option 2 (`penciled connect
-> google`) instead, or create an External app published to production with a
-> **Web application** client.
-
-### Option 2: From the command line (`penciled connect google`)
-
-Use a **Desktop app** client (Option A or B above) and run this on a machine
-with a browser:
+### 3. Sign in
 
 ```sh
 penciled connect google
@@ -172,7 +152,8 @@ If penciled runs on a server without a browser, you can instead run
 `connect google` on your own computer against a copy of the data folder. Then copy
 `secrets/google-token.json` to the server with the same permissions (`chmod
 600`), owned by the user penciled runs as. Use `--no-browser` to print the
-address only. In a container, use option 1 instead.
+address only. In a container, [connect in the admin](#connect-in-the-admin)
+instead.
 
 Then read your calendars once and check everything:
 
@@ -185,60 +166,105 @@ penciled check
 `calendar google:primary: ok, synced 2m ago`. While `serve` runs, penciled
 reads your calendars again every `refresh` (15 minutes unless you change it).
 
+## Without Personal mode
+
+Use this if Google does not offer Personal mode to your account.
+
+1. In the Google Cloud Console create a project, then open *Google Auth
+   Platform* and fill in the app name and your email address.
+2. Under **Audience**, choose user type **External**.
+3. Under **Data Access**, add the two
+   [permissions penciled asks for](#which-permissions-penciled-asks-for-and-why).
+4. Under **Clients**, create a client. Choose **Web application** and add the
+   redirect address if you connect in the admin, or **Desktop app** if you use
+   the command line. Copy its client ID and secret.
+5. Enable the Google Calendar API (*APIs & Services → Library*).
+6. Back under **Audience**, click **Publish app** so its status is
+   **In production**. **Don't skip this.** While the status is *Testing*,
+   Google ends your sign-in after 7 days, and you would have to connect again
+   every week.
+
+When you sign in, Google says it **hasn't verified this app**. That is about
+the app you just made yourself. Click *Advanced*, then *Go to &lt;your app
+name&gt; (unsafe)*, and continue. Google also limits such an app to 100 users,
+which doesn't matter when only you sign in.
+
 ## Google Meet links per appointment
 
-Once Google Calendar is connected and calendar write-back (`write`) is set to
-a Google calendar, any service can offer **Google Meet** under *How you meet*
-(`method = "google_meet"` in its TOML file). Without Google connected and
-write-back on, the option is disabled in the admin and saving a service that
-requires it is refused.
+Once Google Calendar is connected and appointments are written to a Google
+calendar, any service can offer **Google Meet** under **How you meet**. Until
+then the box is grey.
 
-How it works:
-
-- When a customer books a Google Meet appointment, penciled confirms the
-  booking right away without waiting on Google. Until the link is ready, the
-  confirmation page says *"Your Google Meet link is on its way by email"*.
-- In the background, penciled creates the Google Calendar event with
-  `conferenceData.createRequest` (`hangoutsMeet`) and `conferenceDataVersion=1`,
-  reads back the Meet link, and stores it on the appointment. penciled never
-  adds the customer as a Google attendee.
-- The confirmation email waits briefly (up to 60 seconds) for the link. If the
-  link arrives in time, it goes out in the confirmation email; otherwise the
-  confirmation goes out first and a follow-up **"Your meeting link"** email
-  (with an updated `.ics` invite) is sent as soon as the link arrives.
-- Once stored, the link appears on the confirmation page, in reminders, in the
-  `.ics` file, in the admin (with a **Join** button), and in the API and MCP.
-- Rescheduling updates the Google event with `PATCH` and keeps the same Meet
-  link. Cancelling deletes the Google event as usual.
-- If creating the Meet link fails, the appointment stays confirmed. The error
-  shows on `/admin/delivery` and on the appointment's admin page, where you can
-  retry or enter a link by hand (`https://` only), which is then emailed to the
-  customer.
+- When a customer books, the appointment is confirmed right away. Until the
+  link is ready, the confirmation page says *"Your Google Meet link is on its
+  way by email"*.
+- penciled waits up to 60 seconds for the link, so it is normally in the
+  confirmation email. If Google takes longer, the confirmation goes first and
+  a second email, **"Your meeting link"**, follows with the link.
+- After that the link is on the confirmation page, in reminders, in the
+  calendar file, and in the admin with a **Join** button.
+- Rescheduling keeps the same link. Cancelling deletes the Google event.
+- If Google does not make a link, the appointment still stands. The reason is
+  on the appointment's page and under **Delivery**. Retry it there, or type a
+  link into **Meeting link** on the appointment's page and press **Save meeting
+  link**. penciled emails it to the customer.
 
 ## When something goes wrong
 
-- **"Google sign-in has expired; run `penciled connect google`"**: Google
-  stopped accepting the saved sign-in. `penciled sync`, `penciled check` and
-  `/admin` report this message, while public `/healthz` returns only an
-  aggregate status (`degraded` if a prior sync succeeded, or `unavailable` if
-  it never synced) so unauthenticated callers never see calendar IDs or error
-  details. penciled keeps the busy time it last read. Common causes: the app is still in
-  *Testing* status (see Option B, step 6), you removed penciled's access in
-  your Google account, or you changed your password. Run
-  `penciled connect google` again.
-- **"never synced, so no times are offered"**: penciled has not yet read this
-  calendar successfully. Until it has, it offers no times at all rather than
-  times that might be taken. Run `penciled sync` and read the error.
-- **A calendar fails later**: penciled keeps using the busy time it last read
-  and `check` says how old it is. It never opens times because a calendar is
-  unreachable.
-- **A booking did not reach your calendar**: the booking stands. penciled
-  retries the calendar write on every sync, and `check` shows how many are
-  waiting and why.
+### Google sign-in has expired
 
-To disconnect, run `penciled connect google --disconnect`. It deletes the
-saved token. To withdraw penciled's access on Google's side too, remove the
-app at <https://myaccount.google.com/permissions>.
+**Calendars** says **Needs attention** and "Google sign-in has expired". (It
+also names a command. You don't need it if you connected in the admin.)
+penciled keeps using the busy time it last read, so nothing you had then is
+offered again, but it can't see newer events or write appointments to Google.
+
+If you connected in the admin:
+
+1. Open **Calendars & email → Calendars**. Google Calendar may still say
+   **Connected**.
+2. Press **Disconnect Google**, then **Disconnect Google** again to confirm.
+   Your client ID, secret and choice of calendars are kept.
+3. Press **Connect Google Calendar**, sign in and allow access.
+4. Check that **Sync status** says **Synced**. If it doesn't yet, press
+   **Sync now**.
+
+If you connected from the command line, run `penciled connect google` again,
+then `penciled sync`.
+
+Appointments made in the meantime are written to your calendar after you
+connect.
+
+It usually happens because you removed penciled's access in your Google
+account, you changed your password, or the app's status at Google is still
+*Testing* ([Without Personal mode](#without-personal-mode), step 6).
+
+### Google shows an error when you connect
+
+| Google says | What to do |
+|---|---|
+| `redirect_uri_mismatch` | The address at Google is not exactly the **Authorized redirect URI** on **Calendars**, or the key is a **Desktop app** one. Correct the address, or make a **Web application** key. |
+| `client_user_mismatch` | You signed in with another Google account. A Personal mode key works only for the account that made it. |
+
+### Other problems
+
+- **"Never synced, so online booking is paused"**: penciled has not yet read
+  this calendar. Until it has, it offers no times at all rather than times
+  that might be taken. Press **Sync now** (or run `penciled sync`) and read the
+  reason.
+- **"Last sync failed (using older busy time)"**: penciled goes on with what it
+  last read, and tries again by itself. It never opens times because a calendar
+  can't be reached.
+- **An appointment is not on your calendar**: the appointment stands, and
+  penciled keeps trying. **Delivery** shows what is waiting and why.
+
+## Disconnecting
+
+Open **Calendars**, press **Disconnect Google** and confirm, or run
+`penciled connect google --disconnect`. Either deletes the saved sign-in.
+**Remove Google credentials** also deletes the client ID and secret.
+
+To take away penciled's access at Google too, remove the app at
+<https://myaccount.google.com/permissions>.
 
 ## Which permissions penciled asks for, and why
 
