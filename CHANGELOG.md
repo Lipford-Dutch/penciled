@@ -2,6 +2,13 @@
 
 Notable changes to penciled. Releases are tagged `vX.Y.Z` on GitHub.
 
+## Unreleased
+
+### Fixed
+
+- The desktop app opens the admin when you start it again. Before, it opened
+  your booking page, which has no way back to the admin.
+
 ## v0.3.3 (2026-12-29)
 
 Fixes only, and no setting changes. There is a database update (migration): the
