@@ -13,7 +13,7 @@ For owners:
 | [backup.md](backup.md) | Backing up the program or Docker, restoring, and checking the restored copy |
 | [updating.md](updating.md) | Updating the program or Docker, and going back to an older version |
 | [admin.md](admin.md) | The admin at a glance, with a task list |
-| [guide/](guide/) | One page per task: first-run setup, services, your day, appointments, customers, days off, calendars and email, settings, what customers see, booking on your website, crews |
+| [guide/](guide/) | One page per task: first-run setup, services, your day, appointments, customers, days off, calendars and email, settings, what customers see, booking on your website, crews, when something is wrong |
 | [DESKTOP.md](DESKTOP.md) | The desktop app: local workspace, remote server profiles, and security model |
 | [service-business.md](service-business.md) | Going to your customers: visits, arrival windows, service areas, travel time and the schedule |
 | [google-calendar.md](google-calendar.md) | Creating your own Google sign-in key and connecting your calendar |
