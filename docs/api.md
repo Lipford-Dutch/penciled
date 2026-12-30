@@ -1,12 +1,17 @@
-# The owner's API, MCP & Agent Discovery
+# API, MCP and webhooks
 
-penciled serves a scoped REST API (`/api/v1/`), a Model Context Protocol (MCP)
-server (`POST /mcp` over Streamable HTTP and `penciled mcp` over local stdio),
-and opt-out zero-PII discovery files (`/llms.txt`, `/.well-known/penciled.json`,
-plus bearer-authenticated `/api/skill.md`). Every transport runs directly over
-the shared `internal/ops` layer inside `penciled serve`, needs no extra
-service, and enforces identical scopes, validation, idempotency, and
-service-area rules.
+For programs and AI assistants that work with your appointments. penciled has:
+
+- a REST API at `/api/v1/`;
+- an MCP server, for AI assistants, at `/mcp`, or on the same computer with
+  `penciled mcp`;
+- [webhooks](#outbound-webhooks), which tell another program when something is
+  booked or changed;
+- [files that describe all this](#agent-discovery-onboarding) to a program that
+  finds your address.
+
+All of it is part of `penciled serve`. The API and MCP follow the same rules:
+the same permissions, the same checks and the same service area.
 
 ## Tokens
 
@@ -192,9 +197,9 @@ Errors are [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)
 ## Agent discovery & onboarding
 
 - `GET /llms.txt` (`text/plain`) and `GET /.well-known/penciled.json` (`application/json`)
-  are public, **zero-PII** discovery endpoints describing penciled's endpoints,
-  auth scheme, scopes, and MCP transport. They never include business contact
-  info, customer names, bookings, or tokens. Set `agent_discovery = false`
+  are public. They describe penciled's endpoints, how to sign in with a token,
+  the scopes and how to reach MCP. They never include your contact details,
+  customers' names, bookings or tokens. Set `agent_discovery = false`
   under `[server]` in `config.toml` or `PENCILED_AGENT_DISCOVERY=false` to
   disable both (returns `404`).
 - `GET /api/skill.md` (`text/markdown`, `Cache-Control: no-store`) requires a
@@ -207,7 +212,7 @@ Errors are [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)
 penciled implements MCP over both **Streamable HTTP** (`POST /mcp` with
 `Authorization: Bearer pen_v1_...`) and **local stdio** (`penciled mcp [--scope read,book,admin]`):
 
-- **Tools** (1:1 parity with `/api/v1`, with MCP `readOnlyHint`,
+- **Tools** (the same actions as `/api/v1`, with MCP `readOnlyHint`,
   `destructiveHint`, `idempotentHint`, and `openWorldHint: false` annotations):
   `get_token`, `list_event_types`, `get_event_type`, `list_slots`,
   `list_bookings`, `get_booking`, `get_day_sheet`, `create_booking` (with

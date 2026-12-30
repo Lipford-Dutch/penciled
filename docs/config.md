@@ -1,4 +1,4 @@
-# Configuration and Event-Type Files
+# Settings files
 
 Settings live in TOML files under the data folder (`--data <dir>` > `PENCILED_DATA` > `./data`):
 
@@ -64,8 +64,7 @@ still apply. Existing bookings do not move.
 ### `[[crews]]` (optional)
 
 Add two or more `[[crews]]` entries when your shop runs multiple trucks or
-technicians under one owner login. When `[[crews]]` is omitted, penciled runs
-in single-crew mode with zero crew UI chrome.
+technicians under one owner login. Leave `[[crews]]` out if there is only one.
 
 ```toml
 [[crews]]
@@ -121,7 +120,7 @@ base_url = "https://book.example.com"
 | `server.max_upcoming_per_email` | no | `3` | Upcoming confirmed bookings one email address may hold. `0` is no limit. |
 | `server.max_reschedules_per_booking` | no | `5` | Times a visitor may move one booking. `0` is no limit. |
 | `server.base_url` | no | `http://<addr>` | The public origin of the booking pages: an absolute `http` or `https` URL with a host and optional port, and no credentials, path, trailing slash, query or fragment (for example `https://book.example.com` or `http://localhost:3003`). When `addr` has no host or `0.0.0.0`, the default uses `localhost`. |
-| `server.agent_discovery` | no | `true` | Serve public zero-PII agent discovery endpoints (`GET /llms.txt` and `GET /.well-known/penciled.json`). Set to `false` to return `404`. |
+| `server.agent_discovery` | no | `true` | Serve `/llms.txt` and `/.well-known/penciled.json`, two public files that describe the API to programs. They hold no customer or contact details. Set to `false` to return `404`. |
 
 The three limits guard the public booking page and can be changed in the admin
 under Settings. They do not apply to bookings made from the command line. The
@@ -340,7 +339,7 @@ their error pages) send `frame-ancestors 'self'` followed by those origins.
 The admin, `/api`, `/mcp`, `/healthz`, `/llms.txt`, `/.well-known/` and
 static files always keep `frame-ancestors 'none'`.
 
-Add `?embed=1` to a booking link for the chromeless view meant for a frame:
+Add `?embed=1` to a booking link for the plain view meant for a frame:
 no logo link to the service list, no "All services" link and no footer. The
 flag is kept through picking a day, booking, and the booking's own page. When
 `allowed_origins` is set, the embedded page posts `{ type: "penciled:resize",
@@ -623,9 +622,9 @@ method chosen and what the customer was told about it, the answers to
 an event type's questions, and the queue of reminder emails. After deleting it, run `penciled sync` before
 bookings are taken again.
 
-## Testing Aid
+## Testing with a fixed time
 
-`slots`, `book`, `bookings`, `cancel`, `reschedule`, `serve`, `sync`, `check` and `day` accept `--now <RFC3339>` (for example `--now 2027-03-01T12:00:00Z`) to pin the clock for deterministic testing and goldens. It sets the minimum-notice and horizon reference, what counts as upcoming, the stored created and updated times, the calendar sync window and the ages `check` reports.
+`slots`, `book`, `bookings`, `cancel`, `reschedule`, `serve`, `sync`, `check` and `day` accept `--now <RFC3339>` (for example `--now 2027-03-01T12:00:00Z`) so that a test gives the same result every time. It sets the minimum-notice and horizon reference, what counts as upcoming, the stored created and updated times, the calendar sync window and the ages `check` reports.
 
 ## Webhooks
 
