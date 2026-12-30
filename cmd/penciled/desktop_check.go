@@ -1,10 +1,13 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"os"
 	"path"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -33,12 +36,14 @@ type process struct {
 	started     string // only ever compared, so that a reused number is noticed
 	command     string // the program and its arguments; never print or log it
 	parentName  string // the file name of the parent's program, "" when it is gone
+	hasData     bool   // it has the database of the folder open
+	dataUnknown bool   // the system did not say whether it has
 }
 
 // desktopCheck is what the desktop app asks before it starts its server: is
 // the data folder free? A server that an earlier run of the app left behind,
 // after a force quit or a crash, is stopped. One from v0.3.4 or older holds no
-// lock, so the running programs are looked at too.
+// lock, so the running programs are looked at too, and what they have open.
 //
 // A process is stopped only when all of this holds: its program is the server
 // inside an installed Penciled app, it was started the way the app starts it,
@@ -49,7 +54,7 @@ type desktopCheck struct {
 	list    func() ([]process, error)
 	stop    func(p process, force bool)
 	logf    func(format string, args ...any)
-	gentle  time.Duration // for a server to stop when asked
+	gentle  time.Duration // to finish and stop: serve needs up to 45s, if the mail server does not answer
 	forced  time.Duration // for one that was ended
 	inUse   time.Duration // for another copy of the app that is just quitting
 	between time.Duration
@@ -57,9 +62,9 @@ type desktopCheck struct {
 
 func newDesktopCheck(dir string, out io.Writer) *desktopCheck {
 	return &desktopCheck{
-		dir: dir, list: penciledProcesses, stop: stopProcess,
+		dir: dir, list: func() ([]process, error) { return dataProcesses(dir) }, stop: stopProcess,
 		logf:   func(format string, args ...any) { fmt.Fprintf(out, "penciled: "+format+"\n", args...) },
-		gentle: 20 * time.Second, forced: 5 * time.Second, inUse: 3 * time.Second, between: 200 * time.Millisecond,
+		gentle: 50 * time.Second, forced: 5 * time.Second, inUse: 3 * time.Second, between: 200 * time.Millisecond,
 	}
 }
 
@@ -101,6 +106,12 @@ func (c *desktopCheck) run() string {
 			case leftoverServer:
 				ours = true
 				if was, ok := asked[p.pid]; !ok || was.started != p.started {
+					if strings.HasSuffix(p.command, " --stop-with-app") {
+						// It knows that its app is gone. Windows could only end it.
+						c.logf("the server of an earlier run of the desktop app is still finishing (process %d); waiting for it", p.pid)
+						asked[p.pid] = p
+						break
+					}
 					c.logf("an earlier run of the desktop app left its server running (process %d); stopping it", p.pid)
 					asked[p.pid] = p
 					c.stop(p, false)
@@ -145,23 +156,27 @@ const (
 	leftoverServer             // the app started it, and that app is gone
 	openAppsServer             // the app started it, and is still there
 	unclearServer              // like the app's, but something else started it
-	otherServer                // started in another way
+	otherServer                // started in another way; never stopped, whatever it is
 )
 
 // appsArguments is how every released app starts its server, after the folder.
 var appsArguments = regexp.MustCompile(`^ --addr 127\.0\.0\.1:\d+( --stop-with-app)?$`)
 
 func (c *desktopCheck) kind(p process) serverKind {
-	program, args, ok := strings.Cut(strings.ReplaceAll(p.command, `"`, ""), " serve ")
+	command := strings.ReplaceAll(p.command, `"`, "")
+	if !strings.Contains(command+" ", " serve ") {
+		return notOnThisFolder // another command; they all work beside a server
+	}
+	program, args, _ := strings.Cut(command, " serve ")
 	program = strings.ReplaceAll(program, `\`, "/")
 	name := strings.TrimSuffix(path.Base(program), ".exe")
-	if !ok || name != "penciled" {
-		return notOnThisFolder
-	}
 	rest, ours := strings.CutPrefix(args, "--data "+c.dir)
-	if !ours || !appsArguments.MatchString(rest) || !strings.HasSuffix(path.Dir(program), "/resources/bin") {
-		if c.namesFolder(args) {
+	if !ours || name != "penciled" || !appsArguments.MatchString(rest) || !strings.HasSuffix(path.Dir(program), "/resources/bin") {
+		switch {
+		case p.hasData || c.namesFolder(command):
 			return otherServer
+		case p.dataUnknown:
+			return unclearServer
 		}
 		return notOnThisFolder
 	}
@@ -174,10 +189,11 @@ func (c *desktopCheck) kind(p process) serverKind {
 	return unclearServer
 }
 
-// namesFolder reports whether a server started by hand was given this folder.
-func (c *desktopCheck) namesFolder(args string) bool {
+// namesFolder reports whether a server started by hand was given this folder,
+// before or after the word serve.
+func (c *desktopCheck) namesFolder(command string) bool {
 	for _, flag := range []string{"--data ", "--data=", "-data ", "-data="} {
-		if _, after, ok := strings.Cut(args, flag+c.dir); ok && (after == "" || after[0] == ' ') {
+		if _, after, ok := strings.Cut(command, " "+flag+c.dir); ok && (after == "" || after[0] == ' ') {
 			return true
 		}
 	}
@@ -189,6 +205,27 @@ func (c *desktopCheck) namesFolder(args string) bool {
 func isDesktopApp(name string) bool {
 	name = strings.TrimSuffix(name, ".exe")
 	return name == "penciled-desktop" || name == "penciled-desktop"[:15]
+}
+
+// dataProcesses lists the programs called penciled, and which of them have the
+// database of dir open. That finds a server however it was given the folder:
+// by a relative name, by PENCILED_DATA, or by where it was started.
+func dataProcesses(dir string) ([]process, error) {
+	all, err := penciledProcesses()
+	db := filepath.Join(dir, "penciled.db")
+	if _, statErr := os.Stat(db); err != nil || len(all) == 0 || errors.Is(statErr, os.ErrNotExist) {
+		return all, err
+	}
+	pids := make([]int, len(all))
+	for i, p := range all {
+		pids[i] = p.pid
+	}
+	users, err := usersOf(db, pids)
+	for i := range all {
+		all[i].hasData = users[all[i].pid]
+		all[i].dataUnknown = err != nil
+	}
+	return all, nil
 }
 
 // stopProcess asks a server to stop, or ends it, if it is still the one that

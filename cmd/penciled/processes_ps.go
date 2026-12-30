@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -33,6 +34,32 @@ func penciledProcesses() ([]process, error) {
 		return nil, fmt.Errorf("ps: %w", err)
 	}
 	return parsePS(string(names), string(commands), os.Getpid())
+}
+
+// usersOf tells which of the processes have the file open.
+func usersOf(file string, pids []int) (map[int]bool, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	list := make([]string, len(pids))
+	for i, pid := range pids {
+		list[i] = strconv.Itoa(pid)
+	}
+	var out, problem strings.Builder
+	cmd := exec.CommandContext(ctx, "/usr/sbin/lsof", "-nPw", "-a", "-p", strings.Join(list, ","), "-F", "p", "--", file)
+	cmd.Stdout, cmd.Stderr = &out, &problem
+	// It ends with 1 and says nothing when none of them has the file open, and
+	// also when one of them is gone.
+	var ended *exec.ExitError
+	if err := cmd.Run(); err != nil && (!errors.As(err, &ended) || ctx.Err() != nil || problem.Len() > 0) {
+		return nil, fmt.Errorf("lsof: %w", err)
+	}
+	users := map[int]bool{}
+	for line := range strings.Lines(out.String()) {
+		if pid, err := strconv.Atoi(strings.TrimPrefix(strings.TrimSpace(line), "p")); err == nil {
+			users[pid] = true
+		}
+	}
+	return users, nil
 }
 
 func parsePS(names, commands string, self int) ([]process, error) {

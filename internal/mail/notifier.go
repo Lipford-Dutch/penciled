@@ -179,7 +179,9 @@ func (n *Notifier) ProcessPending(ctx context.Context, limit int) (int, error) {
 		if ctx.Err() != nil {
 			break
 		}
-		err := n.processJob(ctx, job)
+		// The end of ctx starts no more jobs, but never cuts the one being
+		// sent: the mail server may have it already, and would get it again.
+		err := n.processJob(context.WithoutCancel(ctx), job)
 		if errors.Is(err, errPaused) {
 			break // paused mid-batch: the rest stay pending
 		}
@@ -237,6 +239,7 @@ func (n *Notifier) processJob(ctx context.Context, job store.MailOutboxJob) erro
 	if errors.Is(sendErr, errPaused) {
 		return sendErr
 	}
+	now = n.now() // the pause before the next try starts after this one
 	if sendErr == nil {
 		if err := n.Store.MarkMailOutboxSent(ctx, job.ID, now); err != nil {
 			return err
@@ -535,9 +538,13 @@ func (n *Notifier) sendEvent(ctx context.Context, kind Kind, b booking.Booking, 
 		RootCAs:        n.RootCAs,
 	}
 
+	// One limit for both messages, however often a session has to be opened.
+	sendCtx, cancel := context.WithTimeout(ctx, sender.totalTimeout())
+	defer cancel()
+
 	// Open one SMTP session for both messages. If dial, TLS, or auth fails,
 	// fail fast and record both recipients as failed without a second dial.
-	sess, err := sender.Open(ctx)
+	sess, err := sender.Open(sendCtx)
 	if err != nil {
 		n.recordBothFailed(ctx, b.ID, kind, err, at)
 		return err
@@ -559,7 +566,7 @@ func (n *Notifier) sendEvent(ctx context.Context, kind Kind, b booking.Booking, 
 		// cost the other recipient their mail.
 		if sess.Broken() {
 			_ = sess.Close()
-			fresh, oerr := sender.Open(ctx)
+			fresh, oerr := sender.Open(sendCtx)
 			if oerr != nil {
 				errs = append(errs, fmt.Errorf("%s: %w", r.role, oerr))
 				_ = n.Store.RecordMail(ctx, store.MailLog{BookingID: b.ID, Kind: string(kind), RecipientRole: string(r.role),

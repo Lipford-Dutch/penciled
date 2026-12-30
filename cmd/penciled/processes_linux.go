@@ -62,3 +62,25 @@ func procStat(pid int) (name string, parent int, started string, ok bool) {
 	parent, err = strconv.Atoi(f[1])
 	return s[open+1 : end], parent, f[19], err == nil
 }
+
+// usersOf tells which of the processes have the file open.
+func usersOf(file string, pids []int) (map[int]bool, error) {
+	want, err := os.Stat(file)
+	if err != nil {
+		return nil, err
+	}
+	users := map[int]bool{}
+	for _, pid := range pids {
+		dir := filepath.Join("/proc", strconv.Itoa(pid), "fd")
+		fds, err := os.ReadDir(dir)
+		if err != nil {
+			continue // gone by now
+		}
+		for _, fd := range fds {
+			if got, err := os.Stat(filepath.Join(dir, fd.Name())); err == nil && os.SameFile(got, want) {
+				users[pid] = true
+			}
+		}
+	}
+	return users, nil
+}

@@ -94,3 +94,55 @@ func signalStop(pid int, _ bool) {
 		_ = p.Kill()
 	}
 }
+
+// rmProcessInfo is RM_PROCESS_INFO of the Restart Manager.
+type rmProcessInfo struct {
+	pid         uint32
+	started     syscall.Filetime
+	appName     [256]uint16
+	serviceName [64]uint16
+	appType     uint32
+	status      uint32
+	session     uint32
+	restartable int32
+}
+
+// usersOf tells which processes have the file open. It asks the Restart
+// Manager, which installers use to find who holds a file. Nothing is restarted.
+func usersOf(file string, _ []int) (map[int]bool, error) {
+	name, err := syscall.UTF16PtrFromString(file)
+	if err != nil {
+		return nil, err
+	}
+	dll := syscall.NewLazyDLL(filepath.Join(os.Getenv("SystemRoot"), "System32", "rstrtmgr.dll"))
+	call := func(what string, args ...uintptr) error {
+		proc := dll.NewProc(what)
+		if err := proc.Find(); err != nil {
+			return err
+		}
+		if code, _, _ := proc.Call(args...); code != 0 {
+			return fmt.Errorf("%s: %w", what, syscall.Errno(code))
+		}
+		return nil
+	}
+	var session uint32
+	var key [33]uint16
+	if err := call("RmStartSession", uintptr(unsafe.Pointer(&session)), 0, uintptr(unsafe.Pointer(&key[0]))); err != nil {
+		return nil, err
+	}
+	defer func() { _ = call("RmEndSession", uintptr(session)) }()
+	if err := call("RmRegisterResources", uintptr(session), 1, uintptr(unsafe.Pointer(&name)), 0, 0, 0, 0); err != nil {
+		return nil, err
+	}
+	infos := make([]rmProcessInfo, 64) // more than ever have the file open
+	needed, n, reasons := uint32(0), uint32(len(infos)), uint32(0)
+	if err := call("RmGetList", uintptr(session), uintptr(unsafe.Pointer(&needed)), uintptr(unsafe.Pointer(&n)),
+		uintptr(unsafe.Pointer(&infos[0])), uintptr(unsafe.Pointer(&reasons))); err != nil {
+		return nil, err
+	}
+	users := map[int]bool{}
+	for _, p := range infos[:n] {
+		users[int(p.pid)] = true
+	}
+	return users, nil
+}

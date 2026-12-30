@@ -13,11 +13,11 @@ use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::{Arc, Mutex};
-use std::thread;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 use tauri::menu::{Menu, MenuBuilder, MenuItemBuilder, SubmenuBuilder};
-use tauri::{AppHandle, Manager, RunEvent, State, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager, State, WebviewWindowBuilder};
 use url::Url;
 
 #[cfg(target_os = "windows")]
@@ -39,8 +39,18 @@ const MENU_RELOAD_VIEW: &str = "reload_view";
 /// Exit status of `penciled desktop-check`: its error output is for the owner.
 const NOT_CLEAR: i32 = 75;
 const LOCAL_START_TIMEOUT: Duration = Duration::from_secs(30);
+/// How long a server may take to finish before it is ended. It needs up to 45
+/// seconds, if it is sending an email and the mail server does not answer.
+const LOCAL_STOP_TIMEOUT: Duration = Duration::from_secs(50);
 
-type ChildSlot = Arc<Mutex<Option<Child>>>;
+type ChildSlot = Arc<Mutex<LocalServer>>;
+
+/// The bundled server, and those that were told to stop and may still finish.
+#[derive(Default)]
+struct LocalServer {
+    running: Option<Child>,
+    stopping: Vec<JoinHandle<()>>,
+}
 
 struct RuntimeState {
     store: ProfileStore,
@@ -63,6 +73,8 @@ struct RuntimeState {
 struct AppState {
     runtime: Arc<Mutex<RuntimeState>>,
     child_slot: ChildSlot,
+    /// Held while a server is started, so that two starts never overlap.
+    starting: Arc<Mutex<()>>,
     config_path: PathBuf,
     app_data_dir: PathBuf,
 }
@@ -342,16 +354,36 @@ fn check_http_ready(port: u16) -> bool {
     matches!(code, Some(200 | 302))
 }
 
-fn kill_child(mut child: Child) {
+/// Tells a server to stop by closing its input, and waits for it. It is ended
+/// only after `limit`: an email cut while it is sent would be sent again.
+fn finish_server(mut child: Child, limit: Duration) {
+    drop(child.stdin.take());
+    let deadline = Instant::now() + limit;
+    while matches!(child.try_wait(), Ok(None)) && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(25));
+    }
     let _ = child.kill();
     let _ = child.wait();
 }
 
-/// Stops the bundled local server if it is running.
+/// Tells the bundled local server to stop, if it is running. Does not wait.
 fn stop_backend(child_slot: &ChildSlot) {
-    let child = child_slot.lock().ok().and_then(|mut guard| guard.take());
-    if let Some(child) = child {
-        kill_child(child);
+    if let Ok(mut slot) = child_slot.lock() {
+        if let Some(child) = slot.running.take() {
+            slot.stopping
+                .push(thread::spawn(|| finish_server(child, LOCAL_STOP_TIMEOUT)));
+        }
+    }
+}
+
+/// Waits for the servers that were told to stop.
+fn wait_for_stopped(child_slot: &ChildSlot) {
+    let stopping = child_slot
+        .lock()
+        .map(|mut slot| std::mem::take(&mut slot.stopping))
+        .unwrap_or_default();
+    for server in stopping {
+        let _ = server.join();
     }
 }
 
@@ -652,6 +684,11 @@ fn start_local(handle: AppHandle, state: AppState, generation: u64) {
         Ok(p) => p,
         Err(e) => return show_error_if_current(&handle, &state, generation, &e),
     };
+    let starting = state
+        .starting
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    wait_for_stopped(&state.child_slot);
     if let Err(sentence) = clear_data_folder(&bin_path, &state.app_data_dir) {
         return show_error_if_current(&handle, &state, generation, &sentence);
     }
@@ -686,13 +723,14 @@ fn start_local(handle: AppHandle, state: AppState, generation: u64) {
             Some(child)
         } else {
             let mut slot = state.child_slot.lock().expect("child mutex poisoned");
-            slot.replace(child)
+            slot.running.replace(child)
         }
     };
     let superseded = !state.is_current_generation(generation);
     if let Some(old) = stale {
-        kill_child(old);
+        finish_server(old, LOCAL_STOP_TIMEOUT);
     }
+    drop(starting);
     if superseded {
         return;
     }
@@ -726,11 +764,11 @@ fn start_local(handle: AppHandle, state: AppState, generation: u64) {
         }
 
         // Give up early if the server exited.
-        let exited = state
-            .child_slot
-            .lock()
-            .ok()
-            .and_then(|mut slot| slot.as_mut().and_then(|c| c.try_wait().ok().flatten()));
+        let exited = state.child_slot.lock().ok().and_then(|mut slot| {
+            slot.running
+                .as_mut()
+                .and_then(|c| c.try_wait().ok().flatten())
+        });
         if let Some(status) = exited {
             if state.is_current_generation(generation) {
                 stop_backend(&state.child_slot);
@@ -950,10 +988,6 @@ fn return_to_active(handle: AppHandle, state: State<'_, AppState>) -> Result<(),
 }
 
 fn main() {
-    let child_slot: ChildSlot = Arc::new(Mutex::new(None));
-    let child_for_setup = Arc::clone(&child_slot);
-    let child_for_exit = Arc::clone(&child_slot);
-
     let app = tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             get_desktop_state,
@@ -995,7 +1029,8 @@ fn main() {
 
             let state = AppState {
                 runtime: Arc::clone(&runtime),
-                child_slot: Arc::clone(&child_for_setup),
+                child_slot: Arc::default(),
+                starting: Arc::default(),
                 config_path,
                 app_data_dir,
             };
@@ -1078,11 +1113,10 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("error while building Penciled desktop application");
 
-    app.run(move |_app_handle, event| {
-        if let RunEvent::Exit = event {
-            stop_backend(&child_for_exit);
-        }
-    });
+    // Nothing stops the server here. Its input closes when the app ends, on a
+    // quit as after a force quit, and then it finishes what it is doing. If it
+    // hangs, the next start ends it.
+    app.run(|_app_handle, _event| {});
 }
 
 #[cfg(test)]
@@ -1106,10 +1140,40 @@ mod tests {
                 last_error: None,
                 bundled_ui_base: default_bundled_ui_base().to_string(),
             })),
-            child_slot: Arc::new(Mutex::new(None)),
+            child_slot: Arc::default(),
+            starting: Arc::default(),
             config_path: dir.join("server-profiles.json"),
             app_data_dir: dir,
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_server_told_to_stop_may_finish_and_a_hung_one_is_ended() {
+        let start = |script: &str| {
+            Command::new("/bin/sh")
+                .args(["-c", script])
+                .stdin(Stdio::piped())
+                .spawn()
+                .unwrap()
+        };
+        let done = std::env::temp_dir().join(format!("penciled-stop-{}", rand::random::<u64>()));
+        let slot = ChildSlot::default();
+        slot.lock().unwrap().running = Some(start(&format!(
+            "cat; sleep 0.5; echo done > '{}'",
+            done.display()
+        )));
+        let began = Instant::now();
+        stop_backend(&slot);
+        assert!(began.elapsed() < Duration::from_millis(400), "it waited");
+        assert!(slot.lock().unwrap().running.is_none());
+        wait_for_stopped(&slot);
+        assert!(done.exists(), "it was cut off");
+        fs::remove_file(done).unwrap();
+
+        let began = Instant::now();
+        finish_server(start("exec sleep 30"), Duration::from_millis(200));
+        assert!(began.elapsed() < Duration::from_secs(10));
     }
 
     fn set_owner_password(state: &AppState) {

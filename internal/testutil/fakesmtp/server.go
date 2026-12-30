@@ -39,6 +39,7 @@ type Options struct {
 	DropAfterRcpt bool   // close the connection right after refusing RefuseRcpt
 	RefuseRset    bool   // answer RSET with an error and stay inside the transaction
 	GreetingDelay time.Duration
+	AcceptDelay   time.Duration // take the whole message, then wait this long before saying so
 }
 
 // Server is a running fake SMTP server.
@@ -51,6 +52,7 @@ type Server struct {
 	dialCount int
 	conns     map[net.Conn]struct{}
 	closed    bool
+	closing   chan struct{}
 	wg        sync.WaitGroup
 }
 
@@ -69,9 +71,10 @@ func Start(opts Options) (*Server, error) {
 		return nil, err
 	}
 	s := &Server{
-		opts:  opts,
-		ln:    ln,
-		conns: map[net.Conn]struct{}{},
+		opts:    opts,
+		ln:      ln,
+		conns:   map[net.Conn]struct{}{},
+		closing: make(chan struct{}),
 	}
 	s.wg.Add(1)
 	go s.acceptLoop()
@@ -103,7 +106,10 @@ func (s *Server) Messages() []Message {
 // Close stops accepting connections, closes active ones, and waits for handlers to exit.
 func (s *Server) Close() error {
 	s.mu.Lock()
-	s.closed = true
+	if !s.closed {
+		s.closed = true
+		close(s.closing)
+	}
 	for c := range s.conns {
 		_ = c.Close()
 	}
@@ -235,6 +241,11 @@ func (s *Server) serveConn(conn net.Conn) {
 			from = ""
 			to = nil
 			inMail = false
+			select {
+			case <-time.After(s.opts.AcceptDelay):
+			case <-s.closing:
+				return
+			}
 			_ = tp.PrintfLine("250 2.0.0 OK")
 		case "RSET":
 			if s.opts.RefuseRset {

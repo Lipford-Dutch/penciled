@@ -57,7 +57,8 @@ func (n *Notifier) ProcessReminders(ctx context.Context, limit int) (int, error)
 			}
 			continue
 		}
-		if err := n.processReminder(ctx, r); err != nil {
+		// As for other mail: the end of ctx never cuts one being sent.
+		if err := n.processReminder(context.WithoutCancel(ctx), r); err != nil {
 			errs = append(errs, fmt.Errorf("reminder %d (booking %d): %w", r.ID, r.BookingID, err))
 		}
 	}
@@ -93,6 +94,7 @@ func (n *Notifier) processReminder(ctx context.Context, r store.Reminder) error 
 	}
 
 	sendErr := n.sendReminder(ctx, b, now)
+	now = n.now()
 	if errors.Is(sendErr, errMailOff) {
 		return finish(store.ReminderSkipped, "mail is off")
 	}
