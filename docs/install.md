@@ -412,15 +412,20 @@ Everything is in the data folder:
 
 Keep a copy somewhere else, such as another computer or a USB drive. It
 holds your customers' names, phone numbers and addresses, and your passwords: store it as
-carefully as the server.
+carefully as the server. The commands below make a backup that only you can
+read.
 
-**Backup while penciled runs** (Option A and systemd). Copying
-`penciled.db` while it is in use can catch it half-written, so copy it with
-the `sqlite3` tool (built into macOS; `apt install sqlite3` on Debian and
-Ubuntu), which makes a clean copy:
+### Back up the program
+
+This works while penciled runs. It uses the `sqlite3` tool, because copying
+`penciled.db` while it is in use can catch it half-written. macOS has the tool;
+on Debian and Ubuntu, `apt install sqlite3`.
+
+In the folder that holds `data`:
 
 ```console
-$ b=backups/$(date +%Y-%m-%d-%H%M%S); mkdir -p backups && mkdir "$b" && sqlite3 data/penciled.db ".backup $b/penciled.db" && cp -Rp data/config.toml data/types data/secrets "$b"/ && { [ ! -d data/brand ] || cp -Rp data/brand "$b"/; } && ls "$b"
+$ b=backups/$(date +%Y-%m-%d-%H%M%S)
+$ (umask 077 && mkdir -p backups && mkdir "$b" && sqlite3 data/penciled.db ".backup $b/penciled.db" && cp -Rp data/config.toml data/types data/secrets "$b"/ && { [ ! -d data/brand ] || cp -Rp data/brand "$b"/; }) && ls "$b"
 brand
 config.toml
 penciled.db
@@ -428,28 +433,149 @@ secrets
 types
 ```
 
-(`brand` is there only if you have uploaded a logo.) Each backup gets a new
-folder, so nothing you have since deleted is carried into it.
-
-**Restore**: stop penciled (Ctrl-C, or `systemctl stop penciled`), put the
-current folder aside, copy the backup in its place, and start with outbound
-paused while you check the restored data:
+**With systemd**, the data is in `/var/lib/penciled`. As root:
 
 ```console
-$ mv data data-before-restore && cp -Rp backups/2026-12-03-090000 data
-$ ./penciled outbound pause --reason "restored from 2026-12-03 backup"
+# b=/var/backups/penciled/$(date +%Y-%m-%d-%H%M%S)
+# (umask 077 && mkdir -p /var/backups/penciled && mkdir "$b" && cd /var/lib/penciled && sqlite3 penciled.db ".backup $b/penciled.db" && cp -Rp config.toml types secrets "$b"/ && { [ ! -d brand ] || cp -Rp brand "$b"/; }) && ls "$b"
+brand
+config.toml
+penciled.db
+secrets
+types
+```
+
+`brand` is there only if you have uploaded a logo. If you see an error, or no
+list of files, there is no complete backup: put right what it says and run it
+again. Each backup gets a new folder, named for the day and time.
+
+### Back up Docker
+
+In the `penciled` folder. This stops penciled for a few seconds, copies its data
+into one file, and starts it again:
+
+```console
+$ (umask 077 && mkdir -p ~/penciled-backups)
+$ b=~/penciled-backups/penciled-$(date +%Y-%m-%d-%H%M%S).tar
+$ docker compose stop
+$ (umask 077 && docker cp "$(docker compose ps -aq penciled)":/data - > "$b")
+$ docker compose start
+$ tar -tf "$b"
+data/
+data/config.toml
+data/penciled.db
+...
+```
+
+The last command lists what is in the backup. If `data/penciled.db` is not in
+the list, the backup is not complete: make it again.
+
+### Restore
+
+A restore sets the data you have now aside, and puts the backup in its place
+with sending paused. You then [check it](#check-the-restored-copy). Nothing is
+deleted until you delete it yourself.
+
+Appointments made, moved or cancelled after the backup are not in it.
+
+Use your own backup's name in place of the one shown. If a command reports an
+error, stop, and [go back to the data you had](#if-something-is-wrong).
+
+On a new computer, install penciled and start it once, then do the same.
+
+**The program.** Stop penciled with Ctrl-C. Then, in the folder that holds
+`data`:
+
+```console
+$ old=data-before-$(date +%Y-%m-%d-%H%M%S)
+$ mv data "$old" && cp -Rp backups/2026-12-03-090000 data
+$ ./penciled outbound pause --reason "restored a backup"
 $ ./penciled serve
-penciled: outbound delivery is paused (restored from 2026-12-03 backup); run 'penciled outbound resume' to re-enable
+penciled: outbound delivery is paused (restored a backup); resume it from the admin dashboard or run 'penciled outbound resume'
 penciled: listening on http://127.0.0.1:3003
 ```
 
-Bookings made after the backup are not in it. Calendar busy time is read
-again on start. You can also start with `./penciled serve --restore` (or
-`PENCILED_RESTORE=1` in systemd/Docker) instead of running `outbound pause`
-first.
+**With systemd**, as root. `chown` gives the restored files back to the
+`penciled` user:
 
-**Restore protection (outbound pause)**: penciled records a stable instance
-ID and the last-acknowledged `base_url` origin in `penciled.db`.
+```console
+# systemctl stop penciled
+# old=/var/lib/penciled-before-$(date +%Y-%m-%d-%H%M%S)
+# mv /var/lib/penciled "$old" && cp -Rp /var/backups/penciled/2026-12-03-090000 /var/lib/penciled && chown -R penciled:penciled /var/lib/penciled
+# runuser -u penciled -- env PENCILED_DATA=/var/lib/penciled penciled outbound pause --reason "restored a backup"
+# systemctl start penciled
+```
+
+**With Docker**, the backup goes into a new volume, and the old volume stays as
+it is. In the `penciled` folder:
+
+1. Stop penciled:
+
+    ```console
+    $ docker compose stop
+    ```
+
+2. Make a file named `compose.override.yml` with these lines, and today's date
+   in the name. If you have the file from an earlier restore, change the name in
+   it to one you have not used:
+
+    ```yaml
+    volumes:
+      penciled-data:
+        name: penciled-data-2026-12-03
+    ```
+
+3. Copy the backup into the new volume, pause sending and start:
+
+    ```console
+    $ docker compose create
+    $ docker cp -a - "$(docker compose ps -aq penciled)":/ < ~/penciled-backups/penciled-2026-12-03-090000.tar
+    $ docker compose run --rm penciled outbound pause --reason "restored a backup"
+    $ docker compose up -d
+    ```
+
+Keep `compose.override.yml`. Without it, penciled goes back to the old volume.
+Docker may warn that the old volume "does not match the compose file" and "is
+left untouched". That is what you want for now.
+
+### Check the restored copy
+
+1. Open the admin and sign in with the password you had when the backup was
+   made. A banner says **Outbound delivery is paused**.
+2. Open **Appointments**. The ones you had when the backup was made are there.
+3. Open **Calendars & email → Calendars**. Each calendar says **Synced**.
+4. Open your booking page and choose a service. It offers times.
+5. Press **Resume sending** in the banner, and again on the next page. Then make
+   a test booking with your own email address. The email arrives and the
+   appointment is on your calendar. Cancel it.
+
+If all of that is right, the restore has worked. Keep the old data until you are
+sure you need nothing from it, then delete it: the folder whose name has
+`-before-` in it, or with Docker the old volume. `docker volume ls` lists them,
+and the first one is called `penciled_penciled-data`:
+
+```console
+$ docker volume rm penciled_penciled-data
+```
+
+### If something is wrong
+
+Go back to the data you had before the restore. If you were going back to an
+older version, install the newer one again first, because that data has been
+updated. Stop penciled, then:
+
+- the program or systemd: rename the restored folder, for example to
+  `data-restored`, give the `-before-` folder its old name (`data`, or
+  `/var/lib/penciled`), and start penciled;
+- Docker: rename `compose.override.yml` to `compose.override.yml.off`, or if you
+  had one before, put the earlier name back in it. Then run
+  `docker compose up -d`.
+
+### Why sending is paused after a restore
+
+Two copies of penciled that both send could email your customers twice.
+penciled records a stable instance ID and the last-acknowledged `base_url`
+origin in `penciled.db`.
 
 - **Restored to a different address** (for example, copying a production
   database to a staging or test URL): when `penciled serve` starts, it
@@ -476,41 +602,11 @@ ID and the last-acknowledged `base_url` origin in `penciled.db`.
   if you set it. That acknowledges the current `base_url` and lets queued jobs
   deliver on the next worker tick. Webhook delivery requires `serve`.
 
-**Docker**: stop the container for a moment and copy the volume out as a
-file; the copy keeps the files' owner, which a restore needs.
-
-```console
-$ docker compose stop
-$ docker cp "$(docker compose ps -aq penciled)":/data - > penciled-backup.tar
-$ docker compose start
-```
-
-To restore, replace the volume with a new one and copy the backup into it.
-`down -v` deletes the current volume, so check that `penciled-backup.tar`
-is the one you want first. `PENCILED_RESTORE=1` starts it with sending
-paused, as above:
-
-```console
-$ docker compose down -v
-$ PENCILED_RESTORE=1 docker compose create
-$ docker cp -a - "$(docker compose ps -aq penciled)":/ < penciled-backup.tar
-$ docker compose start
-$ docker compose exec penciled /penciled bookings
-1  confirmed  intro-call  2026-12-07 08:00 EST to 08:30  Before <b@example.com>  off
-```
-
-Once you have checked it, make the container again without the variable (it
-would pause sending at every start) and then resume:
-
-```console
-$ docker compose up -d
-$ docker compose exec penciled /penciled outbound resume
-```
-
 ## 11. Updating
 
-Back up first (step 10). The data folder carries over: a new version updates
-the database by itself on start, and never changes your settings files.
+[Back up](#10-backup-and-restore) first: you need that backup if you want to go
+back. The data folder carries over: a new version updates the database by itself
+on start, and never changes your settings files.
 
 ### Option A: the program
 
@@ -553,10 +649,41 @@ $ docker compose up -d --build
 ```
 
 If you downloaded the ZIP, download the new one, unpack it, and copy your
-`.env` file into it if you made one. Rename the old folder, for example to
+`.env` and `compose.override.yml` files into it if you made them. Rename the old folder, for example to
 `penciled-old`, and give the new one the old name and place. Then run
 `docker compose up -d --build` in it. With another folder name, Docker starts
 with an empty data folder. Keep the old folder until the new one runs.
+
+### Going back to an older version
+
+Never start an older version on updated data. It may open without an error, but
+it does not know what the newer version changed. Put back the backup you made
+before the update **before** you start the older version.
+
+Appointments made since that backup are not in it, so write down the new ones
+first.
+
+**The program.** Stop penciled. Download the older version's archive from
+[Releases](https://github.com/Lipford-Dutch/penciled/releases), check it as in
+[step 1](#1-install), and unpack its `penciled` over the newer one. With systemd,
+stop it with `systemctl stop penciled` and `install` the older program to
+`/usr/local/bin/penciled`. Do not start it yet: follow [Restore](#restore) with
+the backup from before the update.
+
+**Docker.** In the `penciled` folder, with the version you had:
+
+```console
+$ docker compose stop
+$ git checkout v0.3.2
+$ docker compose build
+```
+
+Then follow [Restore](#restore) from step 2, with the backup from before the
+update. Without Git, use the folder you kept from the older version, under the
+old name, and run the same `stop` and `build` in it.
+
+v0.2.0 and earlier cannot pause sending. Leave out the `outbound pause` command
+there; penciled then sends from the moment it starts.
 
 ### Updating from v0.1.0
 
