@@ -30,6 +30,10 @@ const (
 		"quit it there, then press Retry. If that does not help, restart the computer."
 )
 
+// stillFinishing goes to standard error, on a line of its own, when a server of an
+// earlier run takes long to finish. The app then says so to the owner.
+const stillFinishing = "finishing"
+
 // process is one running program, as far as the system tells.
 type process struct {
 	pid, parent int
@@ -54,16 +58,19 @@ type desktopCheck struct {
 	list    func() ([]process, error)
 	stop    func(p process, force bool)
 	logf    func(format string, args ...any)
+	waiting func() // called once, when a leftover server takes longer than notice
+	notice  time.Duration
 	gentle  time.Duration // to finish and stop: serve needs up to 45s, if the mail server does not answer
 	forced  time.Duration // for one that was ended
 	inUse   time.Duration // for another copy of the app that is just quitting
 	between time.Duration
 }
 
-func newDesktopCheck(dir string, out io.Writer) *desktopCheck {
+func newDesktopCheck(dir string, out, stderr io.Writer) *desktopCheck {
 	return &desktopCheck{
 		dir: dir, list: func() ([]process, error) { return dataProcesses(dir) }, stop: stopProcess,
-		logf:   func(format string, args ...any) { fmt.Fprintf(out, "penciled: "+format+"\n", args...) },
+		logf:    func(format string, args ...any) { fmt.Fprintf(out, "penciled: "+format+"\n", args...) },
+		waiting: func() { fmt.Fprintln(stderr, stillFinishing) }, notice: 3 * time.Second,
 		gentle: 50 * time.Second, forced: 5 * time.Second, inUse: 3 * time.Second, between: 200 * time.Millisecond,
 	}
 }
@@ -75,7 +82,7 @@ func cmdDesktopCheck(gf globalFlags, args []string, stdout, stderr io.Writer) in
 	if pos, err := parseInterspersed(fs, args); err != nil || len(pos) != 0 {
 		return exitUsage
 	}
-	if say := newDesktopCheck(config.DataDir(gf.dataDir), stdout).run(); say != "" {
+	if say := newDesktopCheck(config.DataDir(gf.dataDir), stdout, stderr).run(); say != "" {
 		fmt.Fprintln(stderr, say)
 		return exitNotClear
 	}
@@ -86,7 +93,7 @@ func cmdDesktopCheck(gf globalFlags, args []string, stdout, stderr io.Writer) in
 func (c *desktopCheck) run() string {
 	began := time.Now()
 	asked := map[int]process{}
-	forced := false
+	forced, noticed := false, false
 	for ; ; time.Sleep(c.between) {
 		waited := time.Since(began)
 		all, err := c.list()
@@ -126,6 +133,10 @@ func (c *desktopCheck) run() string {
 			case unclearServer:
 				unclear = true
 			}
+		}
+		if ours && waited > c.notice && !noticed {
+			noticed = true
+			c.waiting()
 		}
 		if ours && waited > c.gentle {
 			forced = true

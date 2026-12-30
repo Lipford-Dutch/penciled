@@ -110,7 +110,9 @@ func TestDesktopCheckStopsOnlyALeftoverServer(t *testing.T) {
 			}
 			var out bytes.Buffer
 			var stops []string
-			c := newDesktopCheck(dir, &out)
+			var note bytes.Buffer
+			c := newDesktopCheck(dir, &out, &note)
+			c.notice = 30 * time.Millisecond
 			c.gentle, c.forced, c.inUse, c.between = 60*time.Millisecond, 60*time.Millisecond, 60*time.Millisecond, 5*time.Millisecond
 			c.list = func() ([]process, error) { return running, tc.listErr }
 			c.stop = func(p process, force bool) {
@@ -133,6 +135,10 @@ func TestDesktopCheckStopsOnlyALeftoverServer(t *testing.T) {
 			}
 			if say := c.run(); say != tc.say {
 				t.Errorf("says %q, want %q", say, tc.say)
+			}
+			slow := strings.Contains(tc.stops, "end") // the leftover took its whole time
+			if got := note.String(); (slow && got != stillFinishing+"\n") || (!slow && got != "") {
+				t.Errorf("told the app %q, slow: %v", got, slow)
 			}
 			if got := strings.Join(stops, ", "); got != tc.stops {
 				t.Errorf("stopped %q, want %q", got, tc.stops)

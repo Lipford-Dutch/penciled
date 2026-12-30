@@ -133,7 +133,8 @@ For whoever looks after your computers.
   and stops it when you quit or connect to a server. After a force quit it stops
   too. It first finishes what it is doing, so it can stay a few seconds longer
   than the app, or up to 45 seconds if it is sending an email and the mail
-  server does not answer. If you open the app again before that, it waits. It
+  server does not answer. If you open the app again before that, it waits,
+  and says so after 3 seconds. It
   keeps one port per data folder in `local-ports.json`, and picks another only
   when that one is taken.
 - **One server at a time.** Before it starts, the app stops a server that an
