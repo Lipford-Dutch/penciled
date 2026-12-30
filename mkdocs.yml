@@ -82,7 +82,10 @@ exclude_docs: |
 
 nav:
   - Home: index.md
-  - Install: install.md
+  - Install:
+      - Install penciled: install.md
+      - Put it on the internet: on-the-internet.md
+      - Updating: updating.md
   - Using it:
       - The admin at a glance: admin.md
       - First-run setup: guide/first-run.md

@@ -8,7 +8,9 @@ For owners:
 
 | Guide | What is in it |
 |---|---|
-| [install.md](install.md) | Install (download or Docker), first-run setup, services, service area, calendars, email, putting it on the internet, backup and restore, updating; then the same by files and commands |
+| [install.md](install.md) | Install (download or Docker), first-run setup, services, service area, calendars, email, backup and restore; then the same by files and commands |
+| [on-the-internet.md](on-the-internet.md) | A public `https` address: a reverse proxy or a Cloudflare Tunnel |
+| [updating.md](updating.md) | Updating the program or Docker, and going back to an older version |
 | [admin.md](admin.md) | The admin at a glance, with a task list |
 | [guide/](guide/) | One page per task: first-run setup, services, your day, appointments, customers, days off, calendars and email, settings, what customers see, booking on your website, crews, when something is wrong |
 | [DESKTOP.md](DESKTOP.md) | The desktop app: local workspace, remote server profiles, and security model |

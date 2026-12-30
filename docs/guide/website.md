@@ -20,7 +20,7 @@ be set up for this.
 This shows the calendar on your site, so people do not leave it.
 
 You need penciled on the internet at an `https://` address: see
-[Put it on the internet](../install.md#9-put-it-on-the-internet). Check that
+[Put it on the internet](../on-the-internet.md). Check that
 **Settings → Business → Public booking address** has that address, because the
 code you copy uses it.
 
