@@ -41,7 +41,7 @@ jobs:
     permissions:
       contents: write
       actions: read
-    uses: Lipford-Dutch/goc-desktop-kit/.github/workflows/release-desktop.yml@1f90207128bab96a4fef7d5b37b1b22a9c41b594 # v0.1.0
+    uses: Lipford-Dutch/goc-desktop-kit/.github/workflows/release-desktop.yml@8093203b40970730d15dfa75ee0d17d56dcd667b # v0.1.2
     with:
       product: Penciled
       artifact_prefix: Penciled
