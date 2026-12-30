@@ -118,11 +118,11 @@ Pick one of the two ways.
 ### Option B: Docker
 
 If the computer already runs Docker, get the source of the latest release
-and start it from there. This command finds the latest release and puts it in
-a new folder named `penciled`:
+and start it from there. The first command asks GitHub which release is the
+latest and fetches that one into a new folder named `penciled`:
 
 ```console
-$ git clone --branch "$(curl -Ls -o /dev/null -w '%{url_effective}' https://github.com/Lipford-Dutch/penciled/releases/latest | sed 's|.*/||')" https://github.com/Lipford-Dutch/penciled.git
+$ git clone --branch "$(curl -fsSL -o /dev/null -w '%{url_effective}' https://github.com/Lipford-Dutch/penciled/releases/latest | sed -n 's|^.*/releases/tag/\(v[0-9][0-9.]*\)$|\1|p')" https://github.com/Lipford-Dutch/penciled.git
 $ cd penciled
 ```
 
@@ -509,41 +509,61 @@ $ docker compose exec penciled /penciled outbound resume
 
 ## 11. Updating
 
-Back up first (step 10). Then:
+Back up first (step 10). The data folder carries over: a new version updates
+the database by itself on start, and never changes your settings files.
 
-- **Option A**: download and check the new archive as in step 1, stop
-  penciled, unpack the new `penciled` over the old one and start it again.
-  With systemd, `install` it to `/usr/local/bin/penciled` again and run
-  `systemctl restart penciled`.
-- **Docker**: in the `penciled` folder, move to the latest release and build
-  it:
+### Option A: the program
 
-  ```console
-  $ git fetch --tags
-  $ git checkout "$(curl -Ls -o /dev/null -w '%{url_effective}' https://github.com/Lipford-Dutch/penciled/releases/latest | sed 's|.*/||')"
-  $ docker compose up -d --build
-  ```
+Download and check the new archive as in step 1, stop penciled, unpack the new
+`penciled` over the old one and start it again. With systemd, `install` it to
+`/usr/local/bin/penciled` again and run `systemctl restart penciled`.
 
-  If you used to update with `git pull`, your copy can be newer than the
-  latest release. Before the `git checkout` line, run `git describe --tags`. A
-  version alone, such as `v0.3.3`, is a release: go on. A version with more
-  after it, such as `v0.3.3-2-g0df3958`, is newer than that release: wait until
-  there is a release after the one it names. An older version must not start on
-  data a newer one has used.
+### Docker
 
-  If you downloaded the ZIP, download the new one, unpack it, copy your
-  `.env` file into it if you made one, and give it the old folder's name and
-  place. Then run `docker compose up -d --build` in it. With another folder
-  name, Docker starts with an empty data folder.
+In the `penciled` folder, ask GitHub which release is the latest, and switch to
+that one.
 
-**If you are updating from v0.1.0**, the port penciled listens on
-changed from 8080 to 3003. Point your reverse proxy or tunnel at the new one,
+If you used to update with `git pull`, your copy may be newer than the latest
+release. Check before switching so you never start an older version on
+updated data.
+
+```sh
+git fetch --tags
+release=$(curl -fsSL -o /dev/null -w '%{url_effective}' https://github.com/Lipford-Dutch/penciled/releases/latest | sed -n 's|^.*/releases/tag/\(v[0-9][0-9.]*\)$|\1|p') && printf '%s\n' "$release"
+git rev-list --count "refs/tags/$release..HEAD"
+```
+
+The second line prints the release name. If it prints nothing, check your
+connection and try again. Stop if any command reports an error.
+
+- **0**: go ahead with the update.
+- **Any higher number**: your copy has changes the release does not include,
+  so wait for the next release.
+
+Continue in the same terminal so Git uses the release you just checked.
+
+```sh
+git checkout "$release"
+```
+
+Then build the new version and start it in place of the old one:
+
+```console
+$ docker compose up -d --build
+```
+
+If you downloaded the ZIP, download the new one, unpack it, and copy your
+`.env` file into it if you made one. Rename the old folder, for example to
+`penciled-old`, and give the new one the old name and place. Then run
+`docker compose up -d --build` in it. With another folder name, Docker starts
+with an empty data folder. Keep the old folder until the new one runs.
+
+### Updating from v0.1.0
+
+The port penciled listens on changed from 8080 to 3003. Point your reverse proxy or tunnel at the new one,
 or keep the old one with `addr = "127.0.0.1:8080"` under `[server]` in
 `config.toml` (systemd: `PENCILED_ADDR`; Docker: `PENCILED_PORT=8080`). Copy
 the new `penciled.service` too, since it sets the port.
-
-The data folder carries over. A new version updates the database by itself
-on start; it never changes your settings files.
 
 ## Checking on it
 
