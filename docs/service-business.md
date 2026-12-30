@@ -25,7 +25,8 @@ visit**. Open **Services** and press **Edit** beside it. To make another, press
 5. Under **Arrival windows**, give each one a **Start**, an **End** and the
    **Appointments per window**: how many jobs you can take in it. Press **Add
    another window** for more.
-6. Fill in **Weekly hours**. Each window must fit inside them.
+6. Fill in **Weekly hours**. A window that does not fit inside them is not
+   offered that day, and you get no warning.
 7. Press **Save service**.
 
 The other boxes are in [Services](guide/services.md).
