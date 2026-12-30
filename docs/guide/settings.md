@@ -14,7 +14,8 @@ Open **Settings**. A second row of links leads to each page.
 | **Office address** | For services you hold at your office. Customers see it only after they book. |
 | **Public booking address** | The address customers use, such as `https://book.example.com`. If `PENCILED_BASE_URL` is set, that wins. |
 | **Appointment limits** | Stops one person, or a bot, from filling your calendar. 0 is no limit. |
-| **Service area**, **Zones**, **Travel table** | For visits. See [Going to your customers](../service-business.md). |
+| **Service area** | For visits: where you go. See [Say where you go](../service-business.md#2-say-where-you-go). |
+| **Zones**, **Travel table** | For visits: how long the drive is. See [Say how long the drive is](../service-business.md#3-say-how-long-the-drive-is). |
 
 Press **Save business settings**. You see **Business settings saved.**
 

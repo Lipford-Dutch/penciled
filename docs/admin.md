@@ -34,6 +34,7 @@ email is off, it says so: people can still book, but nobody is emailed.
 | Ask a question on the booking form | [Questions on the booking form](guide/services.md#questions-on-the-booking-form) |
 | See what a customer sees | [What your customers see](guide/your-customers.md) |
 | Put booking on my website | [Booking on your website](guide/website.md) |
+| Set the area I serve | [Say where you go](service-business.md#2-say-where-you-go) |
 | Send two trucks out at once | [Crews](guide/crews.md) |
 | Find out why an email did not go out | [Delivery](guide/calendars-and-email.md#delivery) |
 | Change my password | [Password](guide/settings.md#password) |
