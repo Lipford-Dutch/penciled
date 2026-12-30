@@ -94,7 +94,11 @@ nav:
       - Calendars, email and delivery: guide/calendars-and-email.md
       - Settings: guide/settings.md
       - Going to your customers: service-business.md
+      - Crews: guide/crews.md
       - Desktop app: DESKTOP.md
+  - Your booking page:
+      - What your customers see: guide/your-customers.md
+      - Booking on your website: guide/website.md
   - Connecting calendars:
       - Google Calendar: google-calendar.md
       - Apple iCloud and CalDAV: caldav.md

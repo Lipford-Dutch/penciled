@@ -10,7 +10,8 @@ and answers, and your private note.
   **Join** to start the meeting.
 - **Prev** and **Next** move a day at a time.
 - **Print** gives a sheet for a clipboard, with a box to tick for each one.
-- With two or more crews, choose a crew to see only its appointments.
+- With two or more [crews](crews.md), choose a crew to see only its
+  appointments.
 
 For visits, the schedule also shows the travel time between them.
 
