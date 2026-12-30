@@ -33,6 +33,9 @@ To see what your customers see, choose **Workspace → Open Booking Page**. To
 come back, choose **Workspace → Open Admin**. Both work on a
 [server](#use-it-with-a-server) too.
 
+Before you finish setup, the booking page says **No services are open for booking
+right now.** and **Open Admin** takes you back to the setup questions.
+
 **Public booking link** on the Dashboard also goes to the booking page. Once you
 have set a public address, it opens in your browser instead of the app.
 
