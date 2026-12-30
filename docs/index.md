@@ -28,7 +28,7 @@ code, travel time between visits from zones you write down, and crews.
     Services, appointments, today's schedule, calendars and email, all from
     the admin.
 
-    [The web admin](admin.md) · [Going to your customers](service-business.md)
+    [The admin at a glance](admin.md) · [Going to your customers](service-business.md)
 
 - **Connect your calendar**
 

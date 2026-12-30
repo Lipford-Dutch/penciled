@@ -103,6 +103,27 @@ booking 5 times. Each is a `[server]` key ([config.md](config.md)) and a field
 under Settings in the admin; 0 turns one off. A visitor over a limit gets a
 429 with a plain sentence.
 
+## Signing in to the admin
+
+- Sessions last 30 days, extended on use up to 90 days, and are stored as
+  SHA-256 hashes in `penciled.db`. Changing the password ends them all.
+- Sign-in attempts are limited: 5 failures per address and 30 across all
+  addresses in 15 minutes. Behind a reverse proxy on the same machine or a
+  private network (Caddy, a Cloudflare Tunnel, a Docker network), the address
+  counted is the visitor's, taken from the last entry the proxy adds to
+  `X-Forwarded-For`, so a stranger's wrong guesses do not lock you out. When
+  penciled is reached directly, that header is ignored.
+- The sign-in cookies are marked `Secure` when the request arrived over https:
+  TLS on the connection, or `X-Forwarded-Proto: https` from one of those
+  trusted proxies. A plain-http request, such as the desktop app's on
+  `127.0.0.1`, gets cookies without it, whatever the public address is.
+- Files under `secrets/` have mode `0600`.
+- The desktop app opens the setup page with the setup code filled in. That
+  needs `PENCILED_SETUP_PREFILL=1` (which only the app sets), a code from
+  `PENCILED_SETUP_CODE`, a request straight from this computer with no proxy
+  headers, and the same code in the page's address. A server install always
+  asks for the code.
+
 ## A new data folder
 
 `serve` on a data folder with no `config.toml` writes a minimal one and logs
