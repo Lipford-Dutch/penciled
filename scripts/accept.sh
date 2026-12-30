@@ -9,7 +9,11 @@ scratch="$(mktemp -d)"
 web_pid=""
 fake_pid=""
 smtp_pid=""
+# The bash of macOS ends with 0 when a variable is not set and there is a trap,
+# so only a script that got to its last line has passed.
+finished=""
 cleanup() {
+  local status=$?
   if [ -n "$fake_pid" ]; then
     kill "$fake_pid" 2>/dev/null || true
   fi
@@ -22,6 +26,8 @@ cleanup() {
     wait "$smtp_pid" 2>/dev/null || true
   fi
   rm -rf "$scratch"
+  [ -n "$finished" ] || [ "$status" -ne 0 ] || status=1
+  exit "$status"
 }
 trap cleanup EXIT
 bin="$scratch/penciled"
@@ -825,3 +831,4 @@ bash scripts/notices.sh --check
 bash scripts/accept-package.sh "$scratch"
 
 echo "accept: ok"
+finished=yes

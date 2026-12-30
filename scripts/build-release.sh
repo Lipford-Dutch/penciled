@@ -32,7 +32,16 @@ root="$(pwd)"
 mkdir -p "$outdir"
 outdir="$(cd "$outdir" && pwd)"
 stage="$(mktemp -d)"
-trap 'rm -rf "$stage"' EXIT
+# The bash of macOS ends with 0 when a variable is not set and there is a trap,
+# so only a script that got to its last line has passed.
+finished=""
+cleanup() {
+  local status=$?
+  rm -rf "$stage"
+  [ -n "$finished" ] || [ "$status" -ne 0 ] || status=1
+  exit "$status"
+}
+trap cleanup EXIT
 
 # Archive entries carry no local user or group name.
 if tar --version 2>/dev/null | grep -q 'GNU tar'; then
@@ -80,3 +89,4 @@ done
 # shellcheck disable=SC2086 # archives is a list of file names
 (cd "$outdir" && sha256 $archives > checksums.txt)
 echo "build-release: wrote$archives checksums.txt to $outdir"
+finished=yes
