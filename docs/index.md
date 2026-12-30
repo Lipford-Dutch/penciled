@@ -49,3 +49,8 @@ code, travel time between visits from zones you write down, and crews.
 ## What the owner sees
 
 ![Owner's dashboard: upcoming appointments, services, calendar and email status](images/admin-desktop.png)
+
+## For contributors
+
+The plan, the design system and the research notes are
+[in the repository on GitHub](https://github.com/Lipford-Dutch/penciled/tree/main/docs).

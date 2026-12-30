@@ -100,3 +100,67 @@ After April 2026, Cal.com’s commercial product is closed source; the self-host
 - Calendar connectors: Google API first; iCloud via CalDAV + app-specific password; HEY via ICS (busy read) and optionally hey-sdk for write; skip assuming CalDAV for HEY.
 - Prefer `modernc.org/sqlite` for the binary; use `go-webdav` for CalDAV with eyes open on release cadence; pick `arran4/golang-ical` or `emersion/go-ical` for ICS.
 - Do not depend on Calendly, Google Workspace admin features, or any paid SaaS for the default path — SMTP and user-owned OAuth/CalDAV only.
+
+## Google Calendar: sources for the guide
+
+Read on 2026-12-03. Google changes these pages, so check them if something
+here no longer matches what you see.
+
+- Personal mode, its limits and its setup steps; Testing and In production
+  status; the 7-day expiry in Testing; the unverified app warning and the
+  100-user cap for External apps: *Manage App Audience*,
+  <https://support.google.com/cloud/answer/15549945>, and *Get started with
+  the Google Auth Platform*, <https://support.google.com/cloud/answer/15544987>
+  (section "Quick setup for personal use").
+- The 7-day refresh token in Testing status: *Using OAuth 2.0 to Access Google
+  APIs*, section "Refresh token expiration",
+  <https://developers.google.com/identity/protocols/oauth2> (page last updated
+  2026-11-19).
+- The unverified app screen, which apps need no verification, and the
+  100-new-user cap: *Unverified apps*,
+  <https://support.google.com/cloud/answer/7454865>.
+- The Desktop app client type, loopback redirect to `127.0.0.1` on a random
+  port, PKCE, and that a desktop client secret can't be kept confidential:
+  *OAuth 2.0 for Desktop Apps*,
+  <https://developers.google.com/identity/protocols/oauth2/native-app> (last
+  updated 2026-11-19).
+- The Web application client type, exact authorized redirect URI matching
+  (`redirect_uri_mismatch`), HTTPS requirement on public hosts and localhost
+  exception: *Using OAuth 2.0 for Web Server Applications*,
+  <https://developers.google.com/identity/protocols/oauth2/web-server> (checked
+  2026-12-03).
+- That the device ("limited input") flow allows no Calendar scopes:
+  <https://developers.google.com/identity/protocols/oauth2/limited-input-device>,
+  section "Allowed scopes" (last updated 2026-11-19).
+- The Calendar scopes and their descriptions:
+  <https://developers.google.com/workspace/calendar/api/auth> (last updated
+  2026-09-03). The scopes each call accepts: the reference pages for
+  `events.list`, `events.insert` and `calendarList.list` under
+  <https://developers.google.com/workspace/calendar/api/v3/reference>.
+- Event ids chosen by the client (lowercase `a`–`v` and `0`–`9`, 5 to 1024
+  characters, unique per calendar): the `id` field of the Events resource,
+  <https://developers.google.com/workspace/calendar/api/v3/reference/events>.
+
+Confirmed against a real Google account on 2026-12-05 (issue #16): Personal
+mode was offered and gave a Desktop app client; `penciled connect google`
+signed in with no unverified-app screen and listed the calendars; a busy
+event closed its slots and marking it *Free* reopened them; a booking, a
+reschedule and a cancellation each showed on the calendar; and removing
+penciled at <https://myaccount.google.com/permissions> gave the "sign-in has
+expired" state. Google lists the app there under the project's name
+(`personal-mode-app` by default), not as "penciled".
+
+Not confirmed:
+
+- Whether Google classes `calendar.events` and
+  `calendar.calendarlist.readonly` as *sensitive*. The scope page doesn't say.
+  It affects only whether an External app shows the unverified app screen.
+  Personal mode shows no such screen either way.
+- That Personal mode is offered to every account, or whether Personal mode's
+  onboarding flow offers a **Web application** client in addition to **Desktop
+  app**. The help pages describe Personal mode without confirming every client
+  type available on every account. The run above used a Desktop app client
+  and the command line; the **Connect Google Calendar** button in the admin
+  (a Web application client) has only been tried against the local fake.
+- The exact menu names in the Cloud Console, which Google renames from time
+  to time.
