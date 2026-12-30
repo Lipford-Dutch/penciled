@@ -524,6 +524,13 @@ Back up first (step 10). Then:
   $ docker compose up -d --build
   ```
 
+  If you used to update with `git pull`, your copy can be newer than the
+  latest release. Before the `git checkout` line, run `git describe --tags`. A
+  version alone, such as `v0.3.3`, is a release: go on. A version with more
+  after it, such as `v0.3.3-2-g0df3958`, is newer than that release: wait until
+  there is a release after the one it names. An older version must not start on
+  data a newer one has used.
+
   If you downloaded the ZIP, download the new one, unpack it, copy your
   `.env` file into it if you made one, and give it the old folder's name and
   place. Then run `docker compose up -d --build` in it. With another folder
