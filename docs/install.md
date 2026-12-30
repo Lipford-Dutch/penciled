@@ -27,6 +27,9 @@ Penciled stops the local server. If you already run a server elsewhere,
 choose **Workspace → Switch Server / Workspace…** and add its HTTPS
 address. Switching servers leaves your local appointments on this computer.
 
+[Desktop app](DESKTOP.md) has the rest: using it with a server, backing up and
+updating.
+
 ### Coming in the next version: checking the installer
 
 From the release after v0.3.3, the installers come with a file of their own,

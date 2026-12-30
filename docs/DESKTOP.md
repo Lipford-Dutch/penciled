@@ -1,79 +1,127 @@
-# Desktop app: local workspace and remote server mode
+# Desktop app
 
-The Penciled desktop app (macOS, Windows, and Linux, built with Tauri v2) runs
-offline-first by default with a bundled local Go `penciled` server and SQLite
-database, and also supports connecting to any self-hosted remote Penciled
-server (for example, `https://penciled.example.org`).
+The desktop app runs penciled on your own computer, without a terminal. Use it
+to try penciled, to keep your own appointments, or to work with a penciled
+server you already have.
 
-## Modes
+**The desktop app alone does not put your booking page online.** The page is
+only on your computer, and stops when you quit. To take bookings online, run
+penciled on a computer that stays on: see
+[Running a standalone server](install.md#running-a-standalone-server). You can
+then use the app to [open that server](#use-it-with-a-server).
 
-### Local workspace (default)
+## Install and set up
 
-On first launch, Penciled starts in **Local workspace** mode with zero setup:
+1. Download the file for your computer from [Install](install.md#desktop-app)
+   and open it.
+2. Open **Penciled**. The first time, you see **Set up your booking page**, with
+   the setup code already filled in.
+3. Answer the questions and press **Finish setup**. They are explained in
+   [First-run setup](guide/first-run.md).
 
-- Launches the bundled `penciled` Go binary on a loopback port
-  (`127.0.0.1`). The app keeps one port per data folder in
-  `local-ports.json`, next to its own `server-profiles.json`, and reuses it
-  on every launch while it is free; only when another program holds it does
-  the app pick a new one and store that.
-- Sets `PENCILED_BASE_URL` to that loopback address only while `config.toml`
-  has no `[server] base_url`. Once you set your public address in
-  **Settings**, emailed links use it. A new loopback port never pauses
-  sending: penciled never records a loopback address, and once you set a
-  real one that is what each launch compares (see
-  [operations.md](operations.md#the-public-address-and-restore-protection)).
-- Makes a new setup code each launch and passes it as
-  `PENCILED_SETUP_CODE`, with `PENCILED_SETUP_PREFILL=1`. On first run the
-  window opens `/admin/setup` with the code filled in, so you only choose a
-  password. The code also stays out of `penciled.log`.
-- Stores `config.toml`, `types/`, `penciled.db`, and `penciled.log` in the
-  platform app data directory.
-- Stops the local server cleanly when you quit the app or switch to a remote
-  server.
+You are now in the admin, the same one as in a browser:
+[The admin at a glance](admin.md).
 
-### Remote server profiles
+## Use it with a server
 
-You can add one or more **Remote server** profiles to connect the desktop app
-to a self-hosted Penciled instance:
+1. In the menu, choose **Workspace → Switch Server / Workspace…**, or press
+   `Cmd+Shift+S` on a Mac, `Ctrl+Shift+S` on Windows and Linux.
+2. Press **Add a server**.
+3. Type the **Server address**, such as `https://book.example.com`, with nothing
+   after it. Give it a **Name** if you like.
+4. Press **Save and connect**, and sign in with that server's password.
 
-1. Open the switcher from the menu bar: **Workspace → Switch Server / Workspace…**
-   (or press `Cmd+Shift+S` on macOS / `Ctrl+Shift+S` on Windows and Linux).
-2. Click **Add a server**.
-3. Enter the server's origin URL (for example, `https://penciled.example.org`)
-   and an optional friendly name (for example, `Shop bookings`).
-4. Click **Save and connect**.
+The app remembers it and opens it next time. To go back, open the same menu and
+press **Connect** beside **Local workspace**. What is on your computer and what
+is on the server stay separate: nothing is copied between them.
 
-When a remote profile is active:
+If the server cannot be reached, you see **Could not reach the server**, with
+**Retry**, **Switch server…** and **Use local workspace**.
 
-- Penciled stops the bundled local `penciled` server if it is running so no
-  unnecessary background process is left behind.
-- Your active profile and saved remote profiles persist across restarts in
-  `server-profiles.json` inside the platform Tauri app config directory
-  (written with `0600` permissions on Unix).
-- If a remote server is offline or unreachable when connecting, Penciled shows
-  a recovery screen with **Retry**, **Switch server…**, and
-  **Use local workspace** instead of a dead browser error page.
+## Back up
 
-You can switch back to **Local workspace** at any time from the switcher;
-Penciled starts the local server again and navigates straight to your local
-workspace.
+This is for the **Local workspace**. A server has
+[its own backup](install.md#10-backup-and-restore).
 
-## Security model
+Everything is in one folder:
 
-- **Origin-only URL validation:** Remote profiles must be `https://` origins
-  without embedded credentials, paths, query strings, or fragments (for example,
-  `https://penciled.example.org` or `https://penciled.example.org:8443`). Plain
-  `http://` is permitted only for `http://localhost` and `http://127.0.0.1`
-  during local development. Non-HTTP schemes (`javascript:`, `file:`, `data:`,
-  `ftp:`) are rejected.
-- **Strict webview navigation:** The main webview only navigates within the
-  active profile's exact origin (plus Penciled's built-in launcher/switcher UI).
-  Any external `http(s)` link opens in your default system browser; non-HTTP
-  schemes and URLs containing credentials are blocked.
-- **No password storage:** The desktop app never stores raw passwords or API
-  tokens. Sign in normally on each remote server's `/admin` login page; the
-  webview keeps standard per-origin session cookies.
-- **Scoped desktop IPC:** Tauri commands (`connect_profile`,
-  `add_remote_profile`, etc.) are available only to the bundled local switcher
-  UI via `desktop/src-tauri/capabilities/default.json` (`"local": true`, no
-  `"remote"` entries) and are never exposed to remote web pages.
+| Computer | Folder |
+|---|---|
+| Mac | `~/Library/Application Support/com.lipforddutch.penciled` |
+| Windows | `%APPDATA%\com.lipforddutch.penciled` |
+| Linux | `~/.local/share/com.lipforddutch.penciled` |
+
+1. Quit Penciled.
+2. Open the folder that holds it. On a Mac, in Finder choose **Go → Go to
+   Folder…** and paste `~/Library/Application Support`. On Windows, press
+   `Windows+R`, type `%APPDATA%` and press Enter. On Linux, open
+   `~/.local/share` in your file manager.
+3. Copy the whole `com.lipforddutch.penciled` folder to another disk or a USB
+   drive, and put the date in the copy's name.
+
+The copy holds your customers' names, phone numbers and addresses, and your
+passwords. Keep it somewhere safe.
+
+### Put a backup back
+
+1. Quit Penciled.
+2. Rename the `com.lipforddutch.penciled` folder, for example to
+   `com.lipforddutch.penciled-old`.
+3. Copy your backup to the same place, and name it exactly
+   `com.lipforddutch.penciled`.
+4. Open Penciled and look at **Appointments**. Anything booked, moved or
+   cancelled after the backup is not in it.
+
+If email or a calendar is connected, penciled goes on from the backup, so a
+customer who cancelled since then could still get a reminder. Correct those
+appointments straight away.
+
+## Update
+
+The app does not update itself.
+
+1. [Back up](#back-up), then quit Penciled.
+2. Download the new version from the
+   [latest release](https://github.com/Lipford-Dutch/penciled/releases/latest).
+3. Install it over the old one. On a Mac, drag it to Applications and choose
+   **Replace**. On Windows and with the Linux package, open the file. With the
+   AppImage, use the new file in place of the old one.
+4. Open Penciled. Your appointments and settings are still there.
+
+If an installer offers to delete the application data, leave that box empty:
+that is your appointments and settings.
+
+To go back to an older version, install it and
+[put back the backup](#put-a-backup-back) from before the update, before you
+open it. Never open an older version on updated data.
+
+## If it does not start
+
+You see **Could not start Penciled**, with the reason. Press **Retry**. If that
+does not help, open `penciled.log` in the folder [above](#back-up): the last
+lines say what went wrong.
+
+## How it works
+
+For whoever looks after your computers.
+
+- **Local server.** The app starts its own copy of `penciled` on `127.0.0.1`
+  and stops it when you quit or connect to a server. It keeps one port per data
+  folder in `local-ports.json`, and picks another only when that one is taken.
+- **Public address.** `PENCILED_BASE_URL` is set to the local address only
+  while `config.toml` has no `[server] base_url`. A new port never pauses
+  sending: see
+  [restore protection](operations.md#the-public-address-and-restore-protection).
+- **Setup code.** The app makes a new one at each launch and fills it in. It is
+  not written to `penciled.log`.
+- **Saved servers** are in `server-profiles.json`, readable only by you on Mac
+  and Linux. On Linux, this file and `local-ports.json` are in
+  `~/.config/com.lipforddutch.penciled`; elsewhere they are in the data folder.
+- **Server addresses** must be `https://` with no path, user name or query.
+  `http://` works only for `localhost` and `127.0.0.1`.
+- **Links.** The window stays on the server you chose. Links to other sites
+  open in your browser.
+- **Passwords.** The app does not store them. You sign in on the server's own
+  page, which keeps a session cookie as a browser does.
+- **Web pages cannot control the app.** Its own commands work only from its
+  built-in server list.
