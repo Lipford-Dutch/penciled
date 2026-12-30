@@ -2,22 +2,34 @@
 
 Notable changes to penciled. Releases are tagged `vX.Y.Z` on GitHub.
 
-## Unreleased
+## v0.3.3 (2026-12-29)
+
+Fixes only, and no setting changes. There is a database update (migration): the
+first start of this version adds one column for webhook deliveries by itself.
+Back up first, as before any update. Going back to v0.3.2 is safe: stop the
+server, start the old version on the same data, and nothing needs restoring.
 
 ### Fixed
 
 - **Retry and Retry all leave webhooks already being sent alone (#106).**
   Pressing Retry no longer sends a second request while the first is in
   progress. If penciled stops during a send, it retries after about a minute
-  with the same `webhook-id`. You can go back to v0.3.2 after this database
-  update. Stop the running server before switching versions.
+  with the same `webhook-id`.
 - The Delivery page explains when a webhook may still be sending. After a
   large clock correction, you can retry even an interrupted first send.
+  If penciled stopped during a send and sending is then paused, the page can
+  keep saying the webhook may be in the middle of a send. Retry can still
+  queue it, and the notice clears when sending resumes. After a crash a
+  webhook can still arrive twice, so receivers should drop a repeated
+  `webhook-id`.
 - The admin explains save and sign-in failures, who can read a private note
   and what happened to each email and calendar update. Booking pages distinguish
   queued email from sent email and explain when to save the booking link.
   If a service is removed, customers see "Appointment" and cancellation
   emails leave out the broken "Book again" link.
+- When a service's questions change while a customer is filling in the form,
+  the page asks them to reload it instead of showing an internal field name.
+  The calendar file from the booking page now labels its link "View booking".
 - The schedules and Book anyway list identify appointments whose service
   was removed. Calendar updates for those appointments use the business
   time zone. The day schedule uses the same travel labels as the forms.
