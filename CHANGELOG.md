@@ -2,6 +2,20 @@
 
 Notable changes to penciled. Releases are tagged `vX.Y.Z` on GitHub.
 
+## Unreleased
+
+### Fixed
+
+- **The desktop app no longer leaves its server running (#146).** After a force
+  quit or a crash, the app's server went on by itself, and the next start ran a
+  second one on the same appointments. Customers could then get an email twice,
+  and a backup made at that moment could be damaged. Now the server stops when
+  the app is gone, and the app stops one that an older version left.
+- Opening the desktop app twice no longer runs two servers. The second window
+  says that Penciled is already open.
+- `penciled serve` refuses to start on a data folder that another server is
+  using. Every other command works beside a running server, as before.
+
 ## v0.3.4 (2026-12-30)
 
 No steps beyond the usual update.

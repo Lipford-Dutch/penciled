@@ -107,6 +107,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return exitOK
 	case cmd == "serve":
 		return cmdServe(gf, rest, stdout, stderr)
+	case cmd == "desktop-check": // for the desktop app only, so not in usage
+		return cmdDesktopCheck(gf, rest, stdout, stderr)
 	case cmd == "init":
 		return cmdInit(rest, stdout, stderr)
 	case cmd == "check":

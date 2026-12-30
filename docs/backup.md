@@ -14,6 +14,7 @@ Everything is in the data folder:
 | `brand/` | Your logo, once you upload one |
 | `secrets/` | Owner password hash, mail password, Google keys (readable only by penciled) |
 | `penciled.db` | Bookings, and a copy of calendar busy time (with `-wal` and `-shm` beside it while running) |
+| `server.lock` | Empty. Keeps a second server off the folder; a backup does not need it |
 
 Keep a copy somewhere else, such as another computer or a USB drive. It
 holds your customers' names, phone numbers and addresses, and your passwords: store it as

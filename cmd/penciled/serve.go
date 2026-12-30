@@ -16,6 +16,7 @@ import (
 
 	"github.com/Lipford-Dutch/penciled/internal/admin"
 	"github.com/Lipford-Dutch/penciled/internal/config"
+	"github.com/Lipford-Dutch/penciled/internal/datalock"
 	"github.com/Lipford-Dutch/penciled/internal/web"
 	"github.com/Lipford-Dutch/penciled/internal/webhook"
 )
@@ -26,9 +27,10 @@ func cmdServe(gf globalFlags, args []string, stdout, stderr io.Writer) int {
 	fs.StringVar(&gf.dataDir, "data", gf.dataDir, "data folder")
 	fs.StringVar(&gf.now, "now", gf.now, "pin the clock (RFC 3339)")
 	var addrFlag string
-	var restoreFlag bool
+	var restoreFlag, withApp bool
 	fs.StringVar(&addrFlag, "addr", "", "listen address (host:port)")
 	fs.BoolVar(&restoreFlag, "restore", false, "pause outbound calendar writes and emails on startup")
+	fs.BoolVar(&withApp, "stop-with-app", false, "for the desktop app: stop when standard input closes")
 
 	pos, err := parseInterspersed(fs, args)
 	if err != nil {
@@ -51,6 +53,9 @@ func cmdServe(gf globalFlags, args []string, stdout, stderr io.Writer) int {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	if withApp {
+		ctx = untilClosed(ctx, os.Stdin, stderr)
+	}
 
 	if err := serveWithRestore(ctx, addrFlag, gf.dataDir, restoreFlag, nowFn, stderr, nil); err != nil {
 		fmt.Fprintf(stderr, "penciled: serve: %v\n", err)
@@ -58,6 +63,22 @@ func cmdServe(gf globalFlags, args []string, stdout, stderr io.Writer) int {
 	}
 	return exitOK
 }
+
+// untilClosed returns a context that ends when in does. The desktop app holds
+// the other end of the pipe and never writes to it. The system closes that end
+// when the app is gone, however it went, so its server never outlives it.
+func untilClosed(ctx context.Context, in io.Reader, stderr io.Writer) context.Context {
+	ctx, cancel := context.WithCancel(ctx)
+	go func() {
+		_, _ = io.Copy(io.Discard, in)
+		fmt.Fprintln(stderr, "penciled: the desktop app is gone; stopping")
+		cancel()
+	}()
+	return ctx
+}
+
+// lockWait is how long serve waits for a server that is just stopping.
+var lockWait = 5 * time.Second
 
 // serveWithRestore starts the HTTP server on addrFlag (or [server] addr from config) and
 // shuts down gracefully when ctx is cancelled.
@@ -73,6 +94,18 @@ func serveWithRestore(ctx context.Context, addrFlag, dataDir string, restoreFlag
 	addr := cfg.Server.Addr
 	if addrFlag != "" {
 		addr = addrFlag
+	}
+
+	// Before the database is opened, since that can update it.
+	unlock, err := datalock.Take(dir, lockWait)
+	switch {
+	case errors.Is(err, datalock.ErrHeld):
+		return fmt.Errorf("another penciled server is already using the data folder %s; stop that one first, or choose another folder with --data", dir)
+	case err != nil:
+		// Not worth refusing to start: it worked without a lock before.
+		fmt.Fprintf(stderr, "penciled: the data folder %s cannot be locked (%v); make sure only one server uses it\n", dir, err)
+	default:
+		defer unlock()
 	}
 
 	svc, closeSvc, err := openService(ctx, dir, stderr)

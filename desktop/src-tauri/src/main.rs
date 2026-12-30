@@ -36,6 +36,8 @@ const MENU_OPEN_ADMIN: &str = "open_admin";
 const MENU_OPEN_BOOKING_PAGE: &str = "open_booking_page";
 const MENU_SWITCH_SERVER: &str = "switch_server";
 const MENU_RELOAD_VIEW: &str = "reload_view";
+/// Exit status of `penciled desktop-check`: its error output is for the owner.
+const NOT_CLEAR: i32 = 75;
 const LOCAL_START_TIMEOUT: Duration = Duration::from_secs(30);
 
 type ChildSlot = Arc<Mutex<Option<Child>>>;
@@ -228,6 +230,41 @@ fn find_penciled_binary(
     ))
 }
 
+/// Makes sure nothing else runs a server on the data folder, and stops one that
+/// an earlier run of the app left. Err is the sentence for the owner: start
+/// nothing then. What it did goes to penciled.log.
+fn clear_data_folder(bin_path: &Path, data_dir: &Path) -> Result<(), String> {
+    let mut cmd = Command::new(bin_path);
+    cmd.arg("desktop-check").arg("--data").arg(data_dir);
+    cmd.stdin(Stdio::null()).stdout(server_log(data_dir));
+    #[cfg(target_os = "windows")]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+
+    let failed = |how: String| {
+        format!(
+            "Penciled could not check that its data folder is free ({how}). Check penciled.log in your app data folder, then retry."
+        )
+    };
+    let out = cmd.output().map_err(|e| failed(e.to_string()))?;
+    if out.status.success() {
+        return Ok(());
+    }
+    let sentence = String::from_utf8_lossy(&out.stderr).trim().to_string();
+    if out.status.code() == Some(NOT_CLEAR) && !sentence.is_empty() {
+        return Err(sentence);
+    }
+    Err(failed(out.status.to_string()))
+}
+
+/// penciled.log, to add to; nothing when it cannot be opened.
+fn server_log(data_dir: &Path) -> Stdio {
+    OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(data_dir.join("penciled.log"))
+        .map_or_else(|_| Stdio::null(), Stdio::from)
+}
+
 /// Starts `penciled serve` for the data folder on 127.0.0.1:`port`. The
 /// loopback address becomes the public address only when config.toml has no
 /// base_url, so an owner's real address is never overridden. The setup code
@@ -240,29 +277,22 @@ fn spawn_penciled(
 ) -> Result<Child, String> {
     let addr = format!("127.0.0.1:{port}");
 
-    let log_path = data_dir.join("penciled.log");
-    let (stdout_cfg, stderr_cfg) =
-        match OpenOptions::new().create(true).append(true).open(&log_path) {
-            Ok(file) => match file.try_clone() {
-                Ok(err_file) => (Stdio::from(file), Stdio::from(err_file)),
-                Err(_) => (Stdio::null(), Stdio::from(file)),
-            },
-            Err(_) => (Stdio::null(), Stdio::null()),
-        };
-
     let mut cmd = Command::new(bin_path);
     cmd.arg("serve")
         .arg("--data")
         .arg(data_dir)
         .arg("--addr")
         .arg(&addr)
+        // The server stops when this closes, which the system does for us if the
+        // app is force quit or crashes. The child slot keeps it open till then.
+        .arg("--stop-with-app")
         .env("PENCILED_DATA", data_dir)
         .env("PENCILED_ADDR", &addr)
         .env("PENCILED_SETUP_CODE", setup_code)
         .env("PENCILED_SETUP_PREFILL", "1")
-        .stdin(Stdio::null())
-        .stdout(stdout_cfg)
-        .stderr(stderr_cfg);
+        .stdin(Stdio::piped())
+        .stdout(server_log(data_dir))
+        .stderr(server_log(data_dir));
 
     if local_server::config_has_base_url(data_dir) {
         cmd.env_remove("PENCILED_BASE_URL");
@@ -622,6 +652,9 @@ fn start_local(handle: AppHandle, state: AppState, generation: u64) {
         Ok(p) => p,
         Err(e) => return show_error_if_current(&handle, &state, generation, &e),
     };
+    if let Err(sentence) = clear_data_folder(&bin_path, &state.app_data_dir) {
+        return show_error_if_current(&handle, &state, generation, &sentence);
+    }
     // One port per data folder, kept next to the app's own settings, so the
     // local address stays the same from one launch to the next.
     let ports_path = state.config_path.with_file_name(local_server::PORTS_FILE);
@@ -701,13 +734,16 @@ fn start_local(handle: AppHandle, state: AppState, generation: u64) {
         if let Some(status) = exited {
             if state.is_current_generation(generation) {
                 stop_backend(&state.child_slot);
-                show_ui_error(
-                    &handle,
-                    &state,
-                    &format!(
-                        "The penciled server stopped while starting ({status}). Check penciled.log in your app data folder, then retry."
-                    ),
-                );
+                // Two apps opened at the same moment can both find the folder
+                // free. The server that came second stops, and this says why.
+                let message = clear_data_folder(&bin_path, &state.app_data_dir)
+                    .err()
+                    .unwrap_or_else(|| {
+                        format!(
+                            "The penciled server stopped while starting ({status}). Check penciled.log in your app data folder, then retry."
+                        )
+                    });
+                show_error_if_current(&handle, &state, generation, &message);
             }
             return;
         }
