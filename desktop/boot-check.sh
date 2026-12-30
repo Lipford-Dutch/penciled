@@ -10,7 +10,17 @@ addr=127.0.0.1:45317
 data="$(mktemp -d)"
 page="$(mktemp)"
 pid=
-trap 'kill "$pid" 2>/dev/null || true; rm -rf "$data" "$page"' EXIT
+finished=
+# The bash of macOS ends with 0 when a variable is not set and there is a trap,
+# so only a run that got to the last line has passed.
+on_exit() {
+  local status=$?
+  kill "$pid" 2>/dev/null || true
+  rm -rf "$data" "$page"
+  [ -n "$finished" ] || [ "$status" -ne 0 ] || status=1
+  exit "$status"
+}
+trap on_exit EXIT
 
 start() {
   PENCILED_DATA="$data" PENCILED_ADDR="$addr" PENCILED_BASE_URL="http://$addr" \
@@ -36,3 +46,4 @@ answers / "<html"
 kill "$pid"
 wait "$pid" || true
 echo "boot-check.sh: passed"
+finished=yes
