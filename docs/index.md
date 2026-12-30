@@ -5,7 +5,7 @@ call, a video meeting or a visit to your office, and the appointment lands on
 your calendar with an email to both of you. It is one program and one folder
 of files, with no account at anyone else's service and nothing to pay for.
 
-![Booking page on a computer: the service's details beside the calendar and open times](images/booking-desktop.png)
+![Booking page on a computer: the service's details beside the calendar and arrival windows](images/booking-desktop.png)
 
 It is for small businesses and freelancers: consultants, advisers, attorneys,
 coaches, trades, anyone with one calendar or a small team. If you go to your
