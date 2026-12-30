@@ -94,6 +94,8 @@ docker build -t penciled . && docker run --rm penciled version
 - `docs/RESEARCH.md` — background, with a list of what was and was not checked.
 
 ## Conventions & Gotchas
+- The public docs site is built from the latest published release, so a docs
+  change shows there with the next release.
 - Nothing in the build or at runtime may need a paid service. Calendars are
   Google Calendar (the owner's own free OAuth client), CalDAV (iCloud with an
   app-specific password, Fastmail, Nextcloud ...) and ICS feeds; mail is

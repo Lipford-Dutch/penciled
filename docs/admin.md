@@ -126,9 +126,9 @@ same from the command line.
   over https: TLS on the connection, or `X-Forwarded-Proto: https` from one
   of those trusted proxies. A plain-http request, such as the desktop app's
   on `127.0.0.1`, gets cookies without it, whatever the public address is.
-- Change your password any time under **Settings** (*Owner password*, at the
-  bottom of the page), or reset it from the command line with `penciled admin password`. Changing the password
-  signs out every active browser session.
+- Change your password any time under **Settings → Password**, or reset it from
+  the command line with `penciled admin password`. Changing the password signs
+  out every active browser session.
 
 ## Files remain the source of truth
 
@@ -288,6 +288,10 @@ appointment can happen, with each way's settings under its box.
   phone.
 - **Video call**: a fixed `https://` link (a Zoom personal room, Teams, Meet,
   Whereby or any other), with optional words for the customer.
+- **Google Meet**: a fresh link for each appointment, made by Google after the
+  customer books. It needs Google Calendar connected and set to receive your
+  bookings; until then the box is grey, with a link to set it up. See
+  [google-calendar.md](google-calendar.md#google-meet-links-per-appointment).
 - **Other**: what the customer is told, in your own words.
 
 With one way ticked, the booking form asks nothing extra. With several, it
@@ -409,7 +413,7 @@ you, and mail, calendar write-back and webhooks follow as for any booking.
 
 ## Change availability for one day
 
-Open **Settings → Days off and custom hours**. Under **Add a date**, choose
+Open **Settings → Days off**. Under **Add a date**, choose
 a date and optionally name it. Leave **Closed** selected for a day off or
 choose **Custom hours** and enter ranges such as `09:00-12:00, 13:00-15:00`.
 Choose **Save date**. Edit a saved date in place, or use **Remove** to

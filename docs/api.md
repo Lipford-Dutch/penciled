@@ -226,7 +226,7 @@ sent with `Cache-Control: no-store`.
 
 ## Outbound webhooks
 
-Open **Admin → Webhooks** at `/admin/webhooks` to add a receiver. Choose
+Open **Settings → Integrations → Webhooks** at `/admin/webhooks` to add a receiver. Choose
 events, copy the endpoint’s `whsec_` signing secret on creation, then use
 **Send test** to queue a signed `webhook.test` with empty data. Refresh the
 page to inspect the ten most recent deliveries, attempt counts and HTTP
@@ -259,6 +259,8 @@ Every POST contains a JSON object like this one.
 - `booking.updated` fires when the owner changes how an appointment happens
   (its meeting method) or edits the customer's details, without moving it.
   The owner's private note is never sent.
+- `booking.reassigned` fires when the owner moves an appointment to another
+  crew. It carries the same booking snapshot. The customer is not emailed.
 - `calendar.sync_failed` fires once per failed sync run. Its data is
   `{"status":"failed"}`. Source names, URLs, credentials and errors stay local.
 
