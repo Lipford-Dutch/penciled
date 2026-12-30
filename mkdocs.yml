@@ -41,9 +41,9 @@ extra_css:
 plugins:
   - search
 
-# Puts CHANGELOG.md on the Changelog page, leaving out what is not released.
+# Puts the released versions in CHANGELOG.md on the Changelog page.
 hooks:
-  - docs/hooks/changelog.py
+  - docs/_hooks/changelog.py
 
 markdown_extensions:
   - admonition
@@ -73,7 +73,7 @@ validation:
 # the folder on GitHub; the site's home page is docs/index.md.
 exclude_docs: |
   requirements.txt
-  /hooks/
+  /_hooks/
   /README.md
   /design/README.md
   /DESIGN.md
