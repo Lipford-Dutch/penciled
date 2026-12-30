@@ -16,8 +16,10 @@ then use the app to [open that server](#use-it-with-a-server).
    and open it.
 2. Open **Penciled**. The first time, you see **Set up your booking page**, with
    the setup code already filled in.
-3. Answer the questions and press **Finish setup**. They are explained in
-   [First-run setup](guide/first-run.md).
+3. Answer the questions. You must choose how you meet customers, since nothing is
+   chosen for you, and type a password of at least 12 characters twice.
+   [First-run setup](guide/first-run.md) explains the rest.
+4. Press **Finish setup**.
 
 You are now in the admin, the same one as in a browser:
 [The admin at a glance](admin.md).
@@ -28,15 +30,21 @@ You are now in the admin, the same one as in a browser:
    `Cmd+Shift+S` on a Mac, `Ctrl+Shift+S` on Windows and Linux.
 2. Press **Add a server**.
 3. Type the **Server address**, such as `https://book.example.com`, with nothing
-   after it. Give it a **Name** if you like.
-4. Press **Save and connect**, and sign in with that server's password.
+   after it. It must start with `https://`. Fill in **Name (optional)** if you
+   like.
+4. Press **Save and connect**, and sign in with that server's password. **Save**
+   only adds the server to the list.
 
-The app remembers it and opens it next time. To go back, open the same menu and
-press **Connect** beside **Local workspace**. What is on your computer and what
-is on the server stay separate: nothing is copied between them.
+The app remembers the server you used last and opens it next time. To go back,
+open the same menu and press **Connect** beside **Local workspace**. It can take
+a few seconds. (The button says **Open** when you are already using the local
+workspace.) What is on your computer and what is on the server stay separate:
+nothing is copied between them.
 
 If the server cannot be reached, you see **Could not reach the server**, with
-**Retry**, **Switch server…** and **Use local workspace**.
+**Retry**, **Switch server…** and **Use local workspace**. The app tries the same
+server each time it starts, so you see this again until the server is back or
+you press **Use local workspace**.
 
 ## Back up
 
@@ -69,8 +77,9 @@ passwords. Keep it somewhere safe.
    `com.lipforddutch.penciled-old`.
 3. Copy your backup to the same place, and name it exactly
    `com.lipforddutch.penciled`.
-4. Open Penciled and look at **Appointments**. Anything booked, moved or
-   cancelled after the backup is not in it.
+4. Open Penciled and sign in with your owner password.
+5. Look at **Appointments**. Anything booked, moved or cancelled after the backup
+   is not in it.
 
 If email or a calendar is connected, penciled goes on from the backup, so a
 customer who cancelled since then could still get a reminder. Correct those
@@ -114,9 +123,15 @@ For whoever looks after your computers.
   [restore protection](operations.md#the-public-address-and-restore-protection).
 - **Setup code.** The app makes a new one at each launch and fills it in. It is
   not written to `penciled.log`.
+- **The data folder** holds `config.toml`, `penciled.db` (with `-shm` and `-wal`
+  files beside it) and `penciled.log` after the first start, and `types` and
+  `secrets` once you have set penciled up.
 - **Saved servers** are in `server-profiles.json`, readable only by you on Mac
-  and Linux. On Linux, this file and `local-ports.json` are in
-  `~/.config/com.lipforddutch.penciled`; elsewhere they are in the data folder.
+  and Linux. The file appears when you add your first server. On Linux, it and
+  `local-ports.json` are in `~/.config/com.lipforddutch.penciled`; elsewhere they
+  are in the data folder.
+- **On Linux**, `XDG_DATA_HOME` moves the data folder and `XDG_CONFIG_HOME` the
+  one with the saved servers, if you have set them.
 - **Server addresses** must be `https://` with no path, user name or query.
   `http://` works only for `localhost` and `127.0.0.1`.
 - **Links.** The window stays on the server you chose. Links to other sites
