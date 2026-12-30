@@ -1,17 +1,18 @@
 # Connecting Apple iCloud and other CalDAV calendars
 
-penciled can read busy time from, and write bookings to, any calendar served
-over CalDAV (RFC 4791): Apple iCloud Calendar, Fastmail, Nextcloud, Radicale,
-Baikal and most self-hosted calendar servers. It signs in with a username and
+penciled can check when you are busy on your calendar, and put bookings on it.
+This page is for calendars that offer CalDAV, a common way to share a calendar
+with other apps: Apple iCloud, Fastmail, Nextcloud, Radicale, Baikal and most
+calendar servers you run yourself. It signs in with a username and
 password. No one else's server sits between penciled and your calendar, and
 nothing here costs money.
 
 What penciled does with the access:
 
 - With `busy = true` (the default), it reads the events on that calendar from
-  a day ago to a day after the furthest any event type can be booked, and
-  treats them as busy. Events marked free (`TRANSP:TRANSPARENT`), cancelled
-  events and penciled's own booking events don't count. Repeating events are
+  a day ago to a day after the furthest any service can be booked, and
+  treats them as busy. Events marked free, cancelled events and penciled's own
+  booking events don't count. Repeating events are
   expanded the same way as in an ICS feed.
 - With `write = true`, it puts each confirmed booking on that calendar as an
   event, moves the event when the booking is rescheduled and deletes it when
@@ -97,23 +98,17 @@ It signs in to each CalDAV calendar (or the one named) and prints `ok` with
 the calendar's name, or, for an address that is not a calendar, the calendars
 on the account. It exits 1 while one fails.
 
-## How writes are made
+## When a booking is made, moved or cancelled
 
-- A booking's event has the UID `penciled<booking id>t<created time>` and is
-  stored at `<calendar address><UID>.ics`, so penciled finds it again.
-- On a new booking penciled sends `PUT` with `If-None-Match: *` (create only).
-  If the event is already there (a retry whose first answer was lost, or a
-  reschedule) it replaces it, so a retry never makes a second event. A
-  reschedule raises the event's `SEQUENCE`.
-- On a cancel it sends `DELETE`. An event already gone (`404` or `410`) counts
-  as deleted.
-- Writes happen after the booking is saved and never hold it up. One that
-  fails is kept in the database and retried by `serve` after 30 seconds, then
-  1, 2, 4 and 8 minutes, then every 15 minutes, until it works; `penciled
-  check` and `/healthz` show that writes are waiting. A booking change retries
-  at once.
-- While outbound delivery is paused (`penciled outbound pause`, or a restored
-  backup), writes wait in the queue and nothing is sent; busy time is still read.
+penciled saves the booking first and then changes your calendar, so a slow or
+broken calendar never holds up a customer.
+
+If the change fails, penciled keeps it and tries again after 30 seconds, then 1,
+2, 4 and 8 minutes, then every 15 minutes, until it works. Trying again never
+makes a second event. `penciled check` tells you when changes are waiting.
+
+While [sending is paused](guide/calendars-and-email.md#if-sending-is-paused),
+changes wait and nothing is sent. Your busy time is still read.
 
 ## When something fails
 
@@ -131,3 +126,18 @@ the server sent back.
 | `404` | The calendar address is wrong, or the calendar was deleted. Run `penciled caldav test` to list the calendars. |
 | `that address is not a calendar` | Put one calendar's address in `url`, not the server's. |
 | `feed address is not allowed` | The address is on your own network; set `PENCILED_ALLOW_LOCAL_FEEDS=1`. |
+
+## Technical details
+
+For whoever looks after the calendar server.
+
+- penciled speaks CalDAV as in RFC 4791. Free events are the ones marked
+  `TRANSP:TRANSPARENT`.
+- A booking's event has the UID `penciled<booking id>t<created time>` and is
+  stored at `<calendar address><UID>.ics`, so penciled finds it again.
+- A new event is a `PUT` with `If-None-Match: *` (create only). If the event is
+  already there, penciled replaces it. Moving a booking raises the event's
+  `SEQUENCE`.
+- A cancelled booking is a `DELETE`. An event already gone (`404` or `410`)
+  counts as deleted.
+- While changes wait to be tried again, `/healthz` says `degraded`.
