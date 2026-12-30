@@ -7,3 +7,4 @@
 /desktop/src-tauri/target/
 /desktop/src-tauri/resources/bin/
 /desktop/src-tauri/gen/
+__pycache__/
