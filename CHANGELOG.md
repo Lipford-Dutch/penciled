@@ -2,12 +2,30 @@
 
 Notable changes to penciled. Releases are tagged `vX.Y.Z` on GitHub.
 
-## Unreleased
+## v0.3.4 (2026-12-30)
+
+No steps beyond the usual update.
 
 ### Fixed
 
-- The desktop app opens the admin when you start it again. Before, it opened
-  your booking page, which has no way back to the admin.
+- **The desktop app opens the admin when you start it again (#135).** After the
+  first start, it opened your booking page, with no way to the admin. The
+  Workspace menu now has **Open Admin** and **Open Booking Page**.
+
+### Documentation
+
+- The guide now has a page for each job in the admin, one on what your customers
+  see, and one on putting booking on your own website.
+- Installing, putting penciled on the internet, backing up and updating each have
+  their own page, including how to restore a backup and how to go back to an
+  older version.
+- New pages for when something is wrong and for the commands, clearer steps for
+  Google Calendar and the desktop app, and new pictures.
+
+### Added
+
+- The desktop installers come with a checksums file, so you can check that a
+  download arrived complete.
 
 ## v0.3.3 (2026-12-29)
 
