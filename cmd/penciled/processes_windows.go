@@ -1,0 +1,96 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+	"unsafe"
+)
+
+// createNoWindow is CREATE_NO_WINDOW: the app has no console, so without it a
+// black window would open for a moment.
+const createNoWindow = 0x08000000
+
+// commandLines asks for what a program was started with. It takes a second or
+// more, so it is only asked when another penciled.exe runs.
+const commandLines = `$ErrorActionPreference = "Stop"; [Console]::OutputEncoding = [Text.Encoding]::UTF8; ` +
+	`Get-CimInstance Win32_Process -Filter "Name='penciled.exe'" | ` +
+	`ForEach-Object { "{0}|{1}|{2}" -f $_.ProcessId, $_.CreationDate.ToUniversalTime().Ticks, $_.CommandLine }`
+
+// penciledProcesses lists the running programs called penciled.exe, but not
+// this one.
+func penciledProcesses() ([]process, error) {
+	names, parents, err := programNames()
+	if err != nil {
+		return nil, err
+	}
+	other := false
+	for pid, name := range names {
+		other = other || (pid != os.Getpid() && strings.EqualFold(name, "penciled.exe"))
+	}
+	if !other {
+		return nil, nil
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	powershell := filepath.Join(os.Getenv("SystemRoot"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+	cmd := exec.CommandContext(ctx, powershell, "-NoProfile", "-NonInteractive", "-Command", commandLines)
+	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: createNoWindow}
+	raw, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("powershell: %w", err)
+	}
+	var out []process
+	for line := range strings.Lines(string(raw)) {
+		f := strings.SplitN(strings.TrimSpace(line), "|", 3)
+		if len(f) != 3 {
+			continue
+		}
+		pid, err := strconv.Atoi(strings.TrimPrefix(f[0], "\ufeff"))
+		if err != nil || pid == os.Getpid() {
+			continue
+		}
+		p := process{pid: pid, parent: parents[pid], started: f[1], command: f[2]}
+		// The number of a parent that is gone stays, and can be another
+		// program's by now. So only the app itself counts as still there.
+		if name := strings.ToLower(names[p.parent]); isDesktopApp(name) {
+			p.parentName = name
+		}
+		out = append(out, p)
+	}
+	return out, nil
+}
+
+// programNames gives the file name and the parent of every process.
+func programNames() (names map[int]string, parents map[int]int, err error) {
+	snap, err := syscall.CreateToolhelp32Snapshot(syscall.TH32CS_SNAPPROCESS, 0)
+	if err != nil {
+		return nil, nil, fmt.Errorf("list of processes: %w", err)
+	}
+	defer syscall.CloseHandle(snap)
+	names, parents = map[int]string{}, map[int]int{}
+	var e syscall.ProcessEntry32
+	e.Size = uint32(unsafe.Sizeof(e))
+	for err = syscall.Process32First(snap, &e); err == nil; err = syscall.Process32Next(snap, &e) {
+		pid := int(e.ProcessID)
+		names[pid], parents[pid] = syscall.UTF16ToString(e.ExeFile[:]), int(e.ParentProcessID)
+	}
+	if len(names) == 0 {
+		return nil, nil, fmt.Errorf("list of processes: %w", err)
+	}
+	return names, parents, nil
+}
+
+// signalStop ends the process: Windows has no way to ask one without a window.
+func signalStop(pid int, _ bool) {
+	if p, err := os.FindProcess(pid); err == nil {
+		_ = p.Kill()
+	}
+}

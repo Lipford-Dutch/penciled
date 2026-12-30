@@ -130,8 +130,12 @@ lines say what went wrong.
 For whoever looks after your computers.
 
 - **Local server.** The app starts its own copy of `penciled` on `127.0.0.1`
-  and stops it when you quit or connect to a server. It keeps one port per data
+  and stops it when you quit or connect to a server. If the app is force quit,
+  its server stops by itself within a few seconds. It keeps one port per data
   folder in `local-ports.json`, and picks another only when that one is taken.
+- **One server at a time.** Before it starts, the app stops a server that an
+  earlier run left. If another copy of the app is open, or something else uses
+  the folder, it starts nothing and says so.
 - **Public address.** `PENCILED_BASE_URL` is set to the local address only
   while `config.toml` has no `[server] base_url`. A new port never pauses
   sending: see

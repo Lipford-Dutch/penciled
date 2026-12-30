@@ -64,8 +64,8 @@ jobs:
       - name: Acceptance
         run: bash scripts/accept.sh
 
-  # The desktop app runs the server on Windows. Its database is what depends on
-  # how Windows names files.
+  # The desktop app runs the server on Windows. What depends on Windows is how it
+  # names files, locks them and lists the running programs.
   store-windows:
     runs-on: windows-latest
     timeout-minutes: 20
@@ -78,6 +78,10 @@ jobs:
           go-version-file: go.mod
       - name: Test the database on Windows
         run: go test ./internal/store/
+      - name: Test the data folder's lock and the desktop check on Windows
+        run: |
+          go test ./internal/datalock/
+          go test ./cmd/penciled/ -run "DesktopCheck|SecondServe|AppIsGone"
 
   desktop:
     runs-on: ubuntu-latest

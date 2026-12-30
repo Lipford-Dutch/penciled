@@ -33,7 +33,7 @@ moment in New York.
 | `init <folder>` | Makes a data folder with sample settings and two services. |
 | `check` | Reads every setting and names the file and setting that is wrong. Also shows the state of calendars and email. |
 | `admin password` | Sets the owner password and signs out every browser. Asks twice, or reads it from a pipe. |
-| `serve` | Runs penciled. `--addr <host:port>` chooses where it listens. `--restore` starts with sending paused, for a restored backup. |
+| `serve` | Runs penciled. `--addr <host:port>` chooses where it listens. Only one can run on a data folder. `--restore` starts with sending paused, for a restored backup. |
 | `healthcheck` | Asks the running penciled whether it can take bookings. `--url <address>` asks another address. See [Operations](../operations.md#penciled-healthcheck). |
 | `version` | Prints the version. |
 
