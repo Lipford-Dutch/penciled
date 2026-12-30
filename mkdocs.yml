@@ -41,6 +41,10 @@ extra_css:
 plugins:
   - search
 
+# Puts CHANGELOG.md on the Changelog page, leaving out what is not released.
+hooks:
+  - docs/hooks/changelog.py
+
 markdown_extensions:
   - admonition
   - attr_list
@@ -64,17 +68,15 @@ validation:
   unrecognized_links: warn
   anchors: warn
 
-# Only for building the site or for the people working on the design, not
-# pages of it. docs/README.md is the index of the folder on GitHub; the site's
-# home page is docs/index.md.
+# Not pages of the site: files for building it, and documents for the people
+# building penciled, which they read on GitHub. docs/README.md is the index of
+# the folder on GitHub; the site's home page is docs/index.md.
 exclude_docs: |
   requirements.txt
+  /hooks/
   /README.md
   /design/README.md
-
-# Built, but not in the navigation: these are for the people building
-# penciled, not for the people running it.
-not_in_nav: |
+  /DESIGN.md
   /PLAN.md
   /RESEARCH.md
 
@@ -91,5 +93,5 @@ nav:
       - Settings: config.md
       - API: api.md
       - Operations: operations.md
-      - Design: DESIGN.md
+      - Changelog: reference/changelog.md
       - License: reference/license.md
