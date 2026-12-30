@@ -8,14 +8,14 @@ terminal. To run a server yourself, you will type a few commands.
 ## Desktop app
 
 Choose your download on the [Releases page](https://github.com/Lipford-Dutch/penciled/releases/latest).
-These are the filenames for v0.3.2.
+These are the filenames for v0.3.3.
 
 | Computer | Download | Install |
 |---|---|---|
-| Windows, x64 | `Penciled-v0.3.2-Windows-x64-setup.exe` | Run the installer. |
-| Mac with Apple silicon | `Penciled-v0.3.2-macOS-arm64-signed.dmg` | Open the disk image and drag Penciled to Applications. |
-| Linux, x86-64 (Debian or Ubuntu) | `Penciled-v0.3.2-Linux-amd64.deb` | Open the package in your software installer. |
-| Linux, x86-64 (AppImage) | `Penciled-v0.3.2-Linux-x86_64.AppImage` | Allow the file to run as a program, then open it. |
+| Windows, x64 | `Penciled-v0.3.3-Windows-x64-setup.exe` | Run the installer. |
+| Mac with Apple silicon | `Penciled-v0.3.3-macOS-arm64-signed.dmg` | Open the disk image and drag Penciled to Applications. |
+| Linux, x86-64 (Debian or Ubuntu) | `Penciled-v0.3.3-Linux-amd64.deb` | Open the package in your software installer. |
+| Linux, x86-64 (AppImage) | `Penciled-v0.3.3-Linux-x86_64.AppImage` | Allow the file to run as a program, then open it. |
 
 The desktop app includes the server. On first launch, it opens the local
 workspace with the setup code filled in. Choose how you meet customers,
