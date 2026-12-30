@@ -1,147 +1,127 @@
-# Going to your customers: visits, service area and travel
+# Going to your customers
 
-This guide is for an owner who visits customers at their address: a plumber,
-a cleaner, an HVAC tech, a window fitter, a mobile groomer. It walks through
-the settings that make penciled book visits as well as meetings. Answer
-*I go to them* or *Both* to "How do you meet customers?" at setup (or set
-`[business] mode = "visits"` or `"both"`), or the admin hides these settings. Every setting lives in the
-data folder's TOML files; [config.md](config.md) is the full reference.
+This page is for you if you visit customers at their address: a plumber, a
+cleaner, a window fitter, a mobile groomer. You set up three things:
 
-`penciled init ./data` writes a working sample of everything below, so the
-quickest start is to run it and edit the sample.
+1. a service that is a visit, with arrival windows;
+2. the area you serve;
+3. how long it takes to drive from one part of it to another.
 
-## 1. Make an event type a visit
+If you do not see these settings, open **Settings → Business** and choose **I
+go to them** or **Both** under **How you meet customers**.
 
-In `types/<slug>.toml`, offer arrival windows and ask for the address:
+## 1. Make a service that is a visit
 
-```toml
-name = "Estimate visit"
-kind = "window"          # "8:00 to 10:00" rather than an exact minute
-length = "1h"            # time on site
-minimum_notice = "24h"
-how_far_ahead = "21d"
-needs_address = true     # ask for phone, street, city and postal code
-travel_buffer = "30m"    # travel kept when the zone table has no answer
+If you chose **I go to them** at setup, you already have one, called **Estimate
+visit**. Open **Services** and press **Edit** beside it. To make another, press
+**New service**.
 
-[[windows]]
-start = "08:00"
-end = "10:00"
-capacity = 2             # jobs this window can take
+1. For **Scheduling style** choose **Arrival windows**. You then promise to
+   arrive between, say, 8:00 and 10:00, not at an exact minute.
+2. Set the **Appointment length**: the time you spend at the address.
+3. Set **Fallback travel time**, such as 30 minutes. It is kept free between
+   two visits when penciled does not know how far apart they are.
+4. Under **How you meet**, tick **At your address**.
+5. Under **Arrival windows**, give each one a **Start**, an **End** and the
+   **Appointments per window**: how many jobs you can take in it. Press **Add
+   another window** for more.
+6. Fill in **Weekly hours**. A window that does not fit inside them is not
+   offered that day, and you get no warning.
+7. Press **Save service**.
 
-[[windows]]
-start = "13:00"
-end = "15:00"
-capacity = 2
-
-[hours]
-mon = ["08:00-15:00"]
-tue = ["08:00-15:00"]
-```
-
-On the booking page a visitor first types their postal code and presses
-Check. Only then do they see days and windows, and the booking form arrives
-with the postal code filled in. A visit also needs a phone number, so you can
-reach the customer on the day. Changing the postal code later keeps whatever
-the customer has typed. A visit's times are always shown in the event type's
-own time zone, since you are going to them. Meetings (types without
-`needs_address`) ask for no phone or address, and let the visitor pick a zone.
+The other boxes are in [Services](guide/services.md).
 
 ## 2. Say where you go
 
-In `config.toml`:
+Open **Settings → Business** and find **Service area**.
 
-```toml
-[service_area]
-postal_codes = ["321", "32204"]
-outside_message = "We do not travel to that area yet. Call us on 555 0142."
-```
+- **Served postal codes or prefixes**: whole codes, or the start of codes, with
+  commas between them. `321, 32204` covers every code that starts with 321, and
+  32204. Leave it blank to go anywhere.
+- **Outside-area message**: what a customer from outside reads. Write it as you
+  would say it on the phone, and say how to reach you: "We do not travel to
+  that area yet. Call us on 555 0142."
 
-`postal_codes` lists whole codes or prefixes: `"321"` covers every code that
-starts with 321. A visitor outside the list sees your `outside_message`
-calmly, with no calendar, and nothing is booked. Write it as you would say
-it on the phone, and include how to reach you. Leave `postal_codes` out to
-serve everywhere.
+Press **Save business settings**. You see **Business settings saved.**
 
-Codes are compared without spaces or hyphens and in capitals, so UK codes
-like `SW1A 1AA` and US ZIP+4 codes like `32159-1234` match as you would
-expect.
+To check it, open your booking page, choose the service and type a postal code.
+Inside your area you see **We serve 32101. Pick a day and arrival window
+below.** Outside it you see your message, and no times.
 
-## 3. Tell penciled how far apart your areas are
+Spaces, hyphens and small letters do not matter: `sw1a 1aa` is the same as
+`SW1A1AA`, and `32159-1234` counts as 32159.
 
-Group codes into zones and give the minutes between them:
+## 3. Say how long the drive is
 
-```toml
-[[service_area.zones]]
-name = "north"
-postal_codes = ["3210"]
+If all your customers are close together, skip this: the **Fallback travel
+time** is used between every two visits.
 
-[[service_area.zones]]
-name = "south"
-postal_codes = ["3211", "32204"]
+Otherwise, on the same page:
 
-[[service_area.travel]]
-from = "north"
-to = "south"
-minutes = 45
-```
+1. Under **Zones**, press **Add zone** for each part of your area. Give it a
+   **Zone name** in small letters without spaces, such as `north`, and its
+   **Postal codes or prefixes**, such as `3210`. A code can be in one zone only.
+2. Under **Travel table**, press **Add travel row** for each pair of zones.
+   Fill in **From zone**, **To zone** and the **Minutes**. One row counts for
+   both directions.
+3. Press **Save business settings**.
 
-One travel row covers both directions. Inside one zone travel is 0 minutes
-unless you add a row from the zone to itself. Where penciled has no answer (a
-code in no zone, or two zones without a row) it keeps the event type's
-`travel_buffer`.
+penciled never looks anything up on a map. The minutes are yours, so be
+generous.
 
-penciled never looks anything up on a map: the zones and minutes are yours,
-so set them from experience, generously.
+- Inside one zone, the travel time is 0 unless you add a row from that zone to
+  itself. Add one if a zone is large.
+- For a code in no zone, or two zones without a row, the **Fallback travel
+  time** is used.
 
-### What travel time does to your windows
+To remove a zone or a row, clear its boxes and save.
 
-penciled plans for the worst case. A job booked in the 8:00 to 10:00 window
-might start at 9:59, so it is done at 11:00 at the latest (a one-hour job).
-With 45 minutes to the next zone, you could reach a customer there at 11:45.
-The 10:00 to 12:00 window is still offered to that customer, since 11:45 is
-before 12:00. With 90 minutes it is not: 12:30 would be too late. The same
-check runs the other way for a job already booked later in the day. Jobs in
-the same window do not add travel to each other; the window's capacity
-decides how many fit.
+### How the drive changes what customers can book
 
-Try it from the command line before you go live:
+penciled plans for the worst case, so you are not promised in two places at
+once. An example, with one-hour jobs:
 
-```bash
-penciled slots estimate-visit --postal 32110
-penciled book estimate-visit 2027-03-12T13:00:00Z --name "Ann Avery" \
-  --email ann@example.com --phone "555 123 4567" --street "1 Main St" --city Northtown --postal 32101
-penciled slots estimate-visit --postal 32110   # what is left for a customer in the south zone
-```
+- You have a job in the north, in the 8:00 to 10:00 window. You might arrive as
+  late as 10:00 and be done at 11:00.
+- A customer in the south looks at the 10:00 to 12:00 window. With a
+  **45-minute** drive you can be there at 11:45, so the window is offered.
+- With a **90-minute** drive it would be 12:30. That is too late, so they do
+  not see that window.
 
-Without `--postal`, `slots` uses the flat `travel_buffer` and says so.
+It works the same way for a job you already have later in the day. Jobs in the
+same window add no travel to each other. **Appointments per window** decides how
+many fit, so keep that number low if the drives inside a window are long.
 
-## 4. Your schedule (day sheet)
+## On the day
 
-The schedule (**Today** in the admin, `penciled day` on the command line)
-lists the day's confirmed appointments in order, with the window or time,
-customer, phone, address and note. Between visits, the admin shows the
-travel time and where it came from, either **Travel table** in Settings
-or **Fallback travel time** on the service form.
+Open **Today** for the list: each visit in order with its window, phone number,
+address and notes, and the travel time between them. Beside the minutes you see
+where they came from, **Travel table** or **Fallback travel time**.
 
-```bash
-penciled day                 # today
-penciled day 2027-03-12
-penciled day 2027-03-12 --json
-```
+- Tap a phone number to call, or an address to open it in your maps app.
+- Press **On the way** to tell the customer you have set off, and **Mark done**
+  when you finish: see [On the way, and done](guide/your-day.md#on-the-way-and-done).
+- Press **Print** for a paper list with a box to tick for each job.
 
-The same sheet is a page you can open on your phone and print at `/admin/day`
-after signing in to the [web admin](admin.md). Tap a phone number to call, an
-address to open it in your device's maps app, or an email address to write;
-penciled itself never looks an address up. The print layout drops the
-navigation bar and buttons and adds a tick box per job.
+The customer's phone number and address are also in the emails and on your
+calendar, so you can open the address from there.
 
-## 5. Check and run
+If more than one truck goes out, add [crews](guide/crews.md).
+
+## The same with files and commands
+
+Each of these settings is also a line in a file: the service in
+`types/<slug>.toml`, the area, zones and travel in `config.toml`. See
+[`[service_area]`](config.md#service_area-optional) and
+[Travel time](config.md#travel-time) in the settings reference.
+
+On the command line you can see what a customer in one postal code is offered,
+and print a day's list:
 
 ```bash
-penciled check     # names any file and key that is wrong
-penciled serve
+penciled check                                  # names any setting that is wrong
+penciled slots estimate-visit --postal 32110    # the open windows for that code
+penciled day 2027-03-12                         # that day's visits; leave the date out for today
 ```
 
-Confirmation mail, the attached invite and the Google Calendar event all
-carry the customer's phone number and address, so it shows up in your calendar app's map
-link.
+Without `--postal`, `slots` uses the fallback travel time and says so.
