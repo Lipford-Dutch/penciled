@@ -37,6 +37,7 @@ email is off, it says so: people can still book, but nobody is emailed.
 | Set the area I serve | [Say where you go](service-business.md#2-say-where-you-go) |
 | Send two trucks out at once | [Crews](guide/crews.md) |
 | Find out why an email did not go out | [Delivery](guide/calendars-and-email.md#delivery) |
+| Back up or update the desktop app | [Desktop app](DESKTOP.md#back-up) |
 | Change my password | [Password](guide/settings.md#password) |
 
 The admin works without JavaScript. Every setting is also a line in a text
