@@ -1,6 +1,6 @@
 # Updating penciled
 
-[Back up](install.md#10-backup-and-restore) first: you need that backup if you want to go
+[Back up](backup.md) first: you need that backup if you want to go
 back. The data folder carries over: a new version updates the database by itself
 on start, and never changes your settings files.
 
@@ -64,7 +64,7 @@ first.
 [Releases](https://github.com/Lipford-Dutch/penciled/releases), check it as in
 [Install](install.md#option-a-download-the-program), and unpack its `penciled` over the newer one. With systemd,
 stop it with `systemctl stop penciled` and `install` the older program to
-`/usr/local/bin/penciled`. Do not start it yet: follow [Restore](install.md#restore) with
+`/usr/local/bin/penciled`. Do not start it yet: follow [Restore](backup.md#restore) with
 the backup from before the update.
 
 **Docker.** In the `penciled` folder, with the version you had:
@@ -75,7 +75,7 @@ $ git checkout v0.3.2
 $ docker compose build
 ```
 
-Then follow [Restore](install.md#restore) from step 2, with the backup from before the
+Then follow [Restore](backup.md#restore) from step 2, with the backup from before the
 update. Without Git, use the folder you kept from the older version, under the
 old name, and run the same `stop` and `build` in it.
 

@@ -39,13 +39,13 @@ func TestComposePassesDocumentedVariables(t *testing.T) {
 	}
 }
 
-// The backup command in the install guide copies what the owner has now, and
+// The backup command in docs/backup.md copies what the owner has now, and
 // only that: a second backup the same day must not keep what was deleted
 // since the first. sqlite3 is stubbed; the rest runs as written.
 func TestDocumentedBackupCommandCopiesWhatIsThere(t *testing.T) {
-	m := regexp.MustCompile(`(?m)^\$ (b=backups/.*)\n\$ (.*)$`).FindStringSubmatch(repoFile(t, "docs/install.md"))
+	m := regexp.MustCompile(`(?m)^\$ (b=backups/.*)\n\$ (.*)$`).FindStringSubmatch(repoFile(t, "docs/backup.md"))
 	if m == nil {
-		t.Fatal("no backup command in install.md")
+		t.Fatal("no backup command in backup.md")
 	}
 	dir := t.TempDir()
 	write := func(name, body string, mode os.FileMode) {
