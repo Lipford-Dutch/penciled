@@ -24,6 +24,18 @@ then use the app to [open that server](#use-it-with-a-server).
 You are now in the admin, the same one as in a browser:
 [The admin at a glance](admin.md).
 
+## Every day
+
+Open **Penciled** and sign in with your owner password if it asks. You land in
+the admin.
+
+To see what your customers see, choose **Workspace → Open Booking Page**. To
+come back, choose **Workspace → Open Admin**. Both work on a
+[server](#use-it-with-a-server) too.
+
+**Public booking link** on the Dashboard also goes to the booking page. Once you
+have set a public address, it opens in your browser instead of the app.
+
 ## Use it with a server
 
 1. In the menu, choose **Workspace → Switch Server / Workspace…**, or press
