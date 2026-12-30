@@ -140,4 +140,4 @@ For whoever looks after the calendar server.
   `SEQUENCE`.
 - A cancelled booking is a `DELETE`. An event already gone (`404` or `410`)
   counts as deleted.
-- Waiting changes also show on `/healthz`.
+- While changes wait to be tried again, `/healthz` says `degraded`.
