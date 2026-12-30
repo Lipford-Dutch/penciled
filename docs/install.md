@@ -62,8 +62,8 @@ that.
 - About 50 MB of disk and 50 MB of memory for the standalone server.
 - For mail to your customers: your own mailbox's SMTP settings (any provider
   that lets you send with an app password works).
-- For customers to book from anywhere: an address on the internet. Part 1
-  step 9 shows two free ways.
+- For customers to book from anywhere: an address on the internet. [Put
+  it on the internet](on-the-internet.md) shows two free ways.
 
 penciled needs no account anywhere and no paid service. It stores
 everything in one folder, the **data folder**.
@@ -89,11 +89,11 @@ Pick one of the two ways.
 
 2. Put both in a new folder, say `~/penciled`, open a terminal there, and
    check that the download is complete and unchanged. This example is
-   release `v0.0.0-walk` on Linux; use the names of the files you downloaded:
+   release `v0.3.3` on Linux; use the names of the files you downloaded:
 
    ```console
    $ sha256sum -c checksums.txt --ignore-missing
-   penciled_v0.0.0-walk_linux_amd64.tar.gz: OK
+   penciled_v0.3.3_linux_amd64.tar.gz: OK
    ```
 
    On a Mac, use `shasum -a 256 -c checksums.txt --ignore-missing`.
@@ -101,7 +101,7 @@ Pick one of the two ways.
 3. Unpack it and check it runs:
 
    ```console
-   $ tar -xzf penciled_v0.0.0-walk_linux_amd64.tar.gz
+   $ tar -xzf penciled_v0.3.3_linux_amd64.tar.gz
    $ ls
    LICENSE
    README.md
@@ -109,9 +109,9 @@ Pick one of the two ways.
    checksums.txt
    penciled
    penciled.service
-   penciled_v0.0.0-walk_linux_amd64.tar.gz
+   penciled_v0.3.3_linux_amd64.tar.gz
    $ ./penciled version
-   penciled v0.0.0-walk
+   penciled v0.3.3
    ```
 
    On a Mac, if the system says penciled cannot be opened because the
@@ -156,7 +156,7 @@ shell; it runs as an ordinary user (uid 65532), not root, and checks its own
 health every 30 seconds.
 
 `compose.yaml` publishes penciled only to the computer itself, at
-`http://127.0.0.1:3003`. Step 9 makes it public. The settings you can give
+`http://127.0.0.1:3003`. Step 6 makes it public. The settings you can give
 it as environment variables are in a file named `.env` next to
 `compose.yaml`, one per line. You make this file yourself; without it the
 defaults apply. After changing it, run `docker compose up -d` again:
@@ -164,7 +164,7 @@ defaults apply. After changing it, run `docker compose up -d` again:
 | Variable | What it does |
 |---|---|
 | `PENCILED_BASE_URL` | The public address of your booking pages, for example `https://book.example.com`. Wins over the one set in the admin. |
-| `PENCILED_SETUP_CODE` | Your own code for the first-run setup page, in place of the one penciled makes and prints in its log. See step 9. |
+| `PENCILED_SETUP_CODE` | Your own code for the first-run setup page, in place of the one penciled makes and prints in its log. See [The setup code](guide/first-run.md#the-setup-code). |
 | `PENCILED_PORT` | The port on this computer, `3003` unless you set it. If you do, and have no public address yet, also set `PENCILED_BASE_URL` to `http://localhost:` and the port. |
 | `PENCILED_ADDR` | Where penciled listens. The image sets `0.0.0.0:3003`; leave it. |
 | `PENCILED_DATA` | The data folder. The image sets `/data`; leave it. |
@@ -241,31 +241,18 @@ press Ctrl-C. Docker and systemd start it for you.
 ## 3. First-run setup
 
 Open <http://127.0.0.1:3003/admin> in a browser on the same computer (with
-your own port in place of 3003 if you set `PENCILED_PORT`). The first time,
-it goes to the setup page, which asks:
+your own port in place of 3003 if you set `PENCILED_PORT`). The first time, you
+see **Set up your booking page**. It asks how you meet customers, for your video
+meeting link if you have one, the setup code, a password, and your business name
+and time zone. [First-run setup](guide/first-run.md) explains each question.
 
-1. **How do you meet customers?** *I meet them* (video, phone or my office),
-   *I go to them*, or *Both*. With *I meet them* the admin leaves out the
-   service area, travel and crews; you can change this later under
-   **Settings → Business**.
-2. **Setup code**: the code on the line about `/admin/setup` that penciled
-   printed when it started (`setup code: k3td-9xwq-4hmn-p7ra` above; yours is
-   different and changes each start, so if the log has several, use the last
-   one). With Docker read it with `docker compose logs`, with
-   systemd with `journalctl -u penciled`. It proves you are the one who
-   installed it.
-3. **Owner password**: at least 12 characters. It is how you sign in to the
-   admin.
-4. **Business details**: the name customers see, your time zone, and whether
-   to close on US national holidays.
+The **setup code** is on the line penciled printed when it started, such as
+`setup code: k3td-9xwq-4hmn-p7ra` above. Yours is different, and changes at each
+start: if there are several, use the last one. With Docker, read it with
+`docker compose logs`; with systemd, `journalctl -u penciled`.
 
-penciled creates your first service from the first answer: a 30-minute
-**Intro call** on weekdays from 09:00 to 17:00, or, if you go to your
-customers, an **Estimate visit** with two-hour arrival windows.
-
-Press **Finish setup**. You are signed in and see the dashboard, with a
-checklist of what to do before you share your booking link. The setup
-page is closed for good; from now on `/admin` asks for the password.
+Press **Finish setup**. You are signed in and see the dashboard, with your first
+service made and a checklist of what to do before you share your booking link.
 
 The admin works on a phone as well as on a computer. Your public booking
 page is the address shown on the dashboard, `http://127.0.0.1:3003` for now.
@@ -311,19 +298,28 @@ A customer types their postal code first and sees times only if you go
 there. [service-business.md](service-business.md) explains how travel time
 decides which windows are offered.
 
-## 6. Connect Google Calendar
+## 6. Put it on the internet
+
+So far only your own computer can open the booking page. To let customers in,
+give penciled a public `https` address, then type it in **Settings → Business →
+Public booking address**. [Put it on the internet](on-the-internet.md) shows two
+free ways, for a server and for a computer at home or the office.
+
+Do this before you connect Google Calendar: the sign-in uses this address.
+
+## 7. Connect Google Calendar
 
 penciled can read your busy time from Google Calendar and put each booking
 on it. You create a free sign-in key (an "OAuth client") in your own Google
 account once; it takes about ten minutes.
 [google-calendar.md](google-calendar.md) walks through it.
 
-In short: with a public `https` address (step 9), create a **Web
+In short: with a public `https` address (step 6), create a **Web
 application** client, paste its ID and secret into **Calendars & email → Calendars**, press
 **Connect Google Calendar** and choose your calendars. Without one, use the
 command `penciled connect google` on a computer with a browser.
 
-## 7. Add a calendar feed (ICS)
+## 8. Add a calendar feed (ICS)
 
 Any calendar that publishes a feed address can block times: open
 **Calendars & email → Calendars**, give the feed a short name (`work`) and paste its address.
@@ -331,7 +327,7 @@ penciled reads it now and every 15 minutes after.
 
 - **HEY Calendar**: HEY offers a feed per calendar ("Get an ICS feed" in the
   calendar's sharing options). penciled reads your busy time from it but
-  cannot write to HEY; you get each booking as a mailed invite (step 8).
+  cannot write to HEY; you get each booking as a mailed invite (step 9).
 - **Apple iCloud, Fastmail, Nextcloud and other CalDAV calendars**: connect
   them with an app-specific password instead, and penciled can also write
   bookings into them. See [caldav.md](caldav.md). A read-only feed works too:
@@ -344,7 +340,7 @@ Until a calendar has been read once, penciled offers no times at all rather
 than times that might be taken. If a feed fails later, penciled keeps the
 busy time it last read.
 
-## 8. Mail through your own mailbox
+## 9. Mail through your own mailbox
 
 Open **Calendars & email → Email** and enter your mailbox's outgoing (SMTP) settings: *SMTP
 host*, *Port* and *Security* (*STARTTLS (port 587)* or *TLS (port 465)*, as
@@ -356,50 +352,6 @@ mailbox's security settings, not your normal password. Save, then press
 From then on every booking, change and cancellation mails the customer and
 you, with an invite your calendar app can add. Customers' mail has links to
 cancel or move the booking.
-
-## 9. Put it on the internet
-
-So far only your own computer can open the booking page. To let customers
-in, give penciled a public `https` address. Two free ways:
-
-- **A reverse proxy** on a server with a public IP address and a domain
-  name pointing at it. [Caddy](https://caddyserver.com) gets the certificate
-  for you. Its whole configuration (`Caddyfile`) is:
-
-  ```
-  book.example.com {
-  	reverse_proxy 127.0.0.1:3003
-  }
-  ```
-
-- **A Cloudflare Tunnel**, for a computer at home or the office with no
-  public IP address. Cloudflare's free plan carries the traffic from your
-  domain to penciled without opening a port on your router. Install
-  `cloudflared`, create a tunnel and point a public hostname at
-  `http://localhost:3003`, following Cloudflare's guide at
-  <https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/>.
-
-Then tell penciled its public address, so links in mail and the Google
-sign-in use it: set **Public booking address** under **Settings → Business**
-(`base_url` in `config.toml`), or set `PENCILED_BASE_URL` (Docker, systemd).
-
-**If the address is public before you finish setup**, a stranger may find
-`/admin/setup` first. They cannot use it: the page asks for the setup code,
-which penciled prints only in its own log (step 3). To choose the code
-yourself instead, set `PENCILED_SETUP_CODE` before starting penciled. With
-Docker, add a line to `.env`:
-
-```console
-$ printf 'PENCILED_SETUP_CODE=walk-setup-code-123456\n' >> .env
-$ docker compose up -d
-$ docker compose logs --no-log-prefix
-penciled: no config.toml in /data; wrote a starter one (finish setup at /admin/setup)
-penciled: listening on http://[::]:3003
-penciled: admin setup is open at /admin/setup and requires PENCILED_SETUP_CODE
-```
-
-(Use your own code, not this one.) Or set the owner password from the
-command line before anything is public: `penciled admin password`.
 
 ## 10. Backup and restore
 
@@ -607,93 +559,8 @@ origin in `penciled.db`.
 
 ## 11. Updating
 
-[Back up](#10-backup-and-restore) first: you need that backup if you want to go
-back. The data folder carries over: a new version updates the database by itself
-on start, and never changes your settings files.
-
-### Option A: the program
-
-Download and check the new archive as in step 1, stop penciled, unpack the new
-`penciled` over the old one and start it again. With systemd, `install` it to
-`/usr/local/bin/penciled` again and run `systemctl restart penciled`.
-
-### Docker
-
-In the `penciled` folder, ask GitHub which release is the latest, and switch to
-that one.
-
-If you used to update with `git pull`, your copy may be newer than the latest
-release. Check before switching so you never start an older version on
-updated data.
-
-```sh
-git fetch --tags
-release=$(curl -fsSL -o /dev/null -w '%{url_effective}' https://github.com/Lipford-Dutch/penciled/releases/latest | sed -n 's|^.*/releases/tag/\(v[0-9][0-9.]*\)$|\1|p') && printf '%s\n' "$release"
-git rev-list --count "refs/tags/$release..HEAD"
-```
-
-The second line prints the release name. If it prints nothing, check your
-connection and try again. Stop if any command reports an error.
-
-- **0**: go ahead with the update.
-- **Any higher number**: your copy has changes the release does not include,
-  so wait for the next release.
-
-Continue in the same terminal so Git uses the release you just checked.
-
-```sh
-git checkout "$release"
-```
-
-Then build the new version and start it in place of the old one:
-
-```console
-$ docker compose up -d --build
-```
-
-If you downloaded the ZIP, download the new one, unpack it, and copy your
-`.env` and `compose.override.yml` files into it if you made them. Rename the old folder, for example to
-`penciled-old`, and give the new one the old name and place. Then run
-`docker compose up -d --build` in it. With another folder name, Docker starts
-with an empty data folder. Keep the old folder until the new one runs.
-
-### Going back to an older version
-
-Never start an older version on updated data. It may open without an error, but
-it does not know what the newer version changed. Put back the backup you made
-before the update **before** you start the older version.
-
-Appointments made since that backup are not in it, so write down the new ones
-first.
-
-**The program.** Stop penciled. Download the older version's archive from
-[Releases](https://github.com/Lipford-Dutch/penciled/releases), check it as in
-[step 1](#1-install), and unpack its `penciled` over the newer one. With systemd,
-stop it with `systemctl stop penciled` and `install` the older program to
-`/usr/local/bin/penciled`. Do not start it yet: follow [Restore](#restore) with
-the backup from before the update.
-
-**Docker.** In the `penciled` folder, with the version you had:
-
-```console
-$ docker compose stop
-$ git checkout v0.3.2
-$ docker compose build
-```
-
-Then follow [Restore](#restore) from step 2, with the backup from before the
-update. Without Git, use the folder you kept from the older version, under the
-old name, and run the same `stop` and `build` in it.
-
-v0.2.0 and earlier cannot pause sending. Leave out the `outbound pause` command
-there; penciled then sends from the moment it starts.
-
-### Updating from v0.1.0
-
-The port penciled listens on changed from 8080 to 3003. Point your reverse proxy or tunnel at the new one,
-or keep the old one with `addr = "127.0.0.1:8080"` under `[server]` in
-`config.toml` (systemd: `PENCILED_ADDR`; Docker: `PENCILED_PORT=8080`). Copy
-the new `penciled.service` too, since it sets the port.
+[Updating penciled](updating.md) has the steps for the program and for Docker,
+and how to go back to an older version. [Back up](#10-backup-and-restore) first.
 
 ## Checking on it
 

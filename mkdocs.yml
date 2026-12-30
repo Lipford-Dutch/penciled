@@ -82,7 +82,10 @@ exclude_docs: |
 
 nav:
   - Home: index.md
-  - Install: install.md
+  - Install:
+      - Install penciled: install.md
+      - Put it on the internet: on-the-internet.md
+      - Updating: updating.md
   - Using it:
       - The admin at a glance: admin.md
       - First-run setup: guide/first-run.md
@@ -96,6 +99,7 @@ nav:
       - Going to your customers: service-business.md
       - Crews: guide/crews.md
       - Desktop app: DESKTOP.md
+      - When something is wrong: guide/when-something-is-wrong.md
   - Your booking page:
       - What your customers see: guide/your-customers.md
       - Booking on your website: guide/website.md

@@ -12,7 +12,7 @@ can write each appointment to one of them.
 |---|---|
 | Google Calendar | [Google Calendar](../google-calendar.md) |
 | Apple iCloud, Fastmail, Nextcloud | [Apple iCloud and CalDAV](../caldav.md) |
-| HEY, Outlook and others with a feed address | [Add a calendar feed](../install.md#7-add-a-calendar-feed-ics): read only |
+| HEY, Outlook and others with a feed address | [Add a calendar feed](../install.md#8-add-a-calendar-feed-ics): read only |
 
 **Sync now** reads them all at once. Otherwise penciled reads them every 15
 minutes. Beside each calendar you see **Synced**, or **Needs attention** with
@@ -25,7 +25,7 @@ Removing a calendar asks first. Appointments already written to it stay there.
 penciled sends through your own mailbox. Open **Email**, fill in your
 provider's outgoing (SMTP) settings and press **Save mail settings**. Then use
 **Send test message** to check. The steps are in
-[Mail through your own mailbox](../install.md#8-mail-through-your-own-mailbox).
+[Mail through your own mailbox](../install.md#9-mail-through-your-own-mailbox).
 
 **Turn mail off** stops all email. Customers can still book, and the booking
 page tells them to save the page instead.
