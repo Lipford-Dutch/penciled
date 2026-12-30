@@ -157,7 +157,14 @@ docker build -t penciled . && docker run --rm penciled version
   commit; penciled's own parts are `.github/actions/desktop-stage` and
   `desktop/boot-check.sh`. The version in
   `desktop/src-tauri` (`tauri.conf.json`, `Cargo.toml`, `Cargo.lock`) must be
-  the tag's, and a file on a published release is never replaced.
+  the tag's.
+- `release.yml` makes the GitHub release; the desktop workflow no longer does.
+  It waits for that release for up to 90 minutes, then adds the four installers
+  and `Penciled-<tag>-desktop-checksums.txt`, all of them or none. If
+  `release.yml` fails, no installers go up: re-run it on the tag, then re-run
+  the desktop one. The desktop workflow never replaces a file on a published
+  release, so a bad installer means a new version. Started by hand with a tag,
+  from `main`, it tests and builds the tag's commit.
 - Stands alone: it must install and run without any other project.
 - All slot arithmetic is done in UTC with IANA zone names at the edges; never
   store or compare local wall-clock times.
