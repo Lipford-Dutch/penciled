@@ -60,9 +60,15 @@ if ! command -v docker >/dev/null 2>&1 || ! docker info >/dev/null 2>&1; then
 fi
 image="penciled:accept-$$"
 container="penciled-accept-$$"
+# The bash of macOS ends with 0 when a variable is not set and there is a trap,
+# so only a script that got to its last line has passed.
+finished=""
 cleanup() {
+  local status=$?
   docker rm -f "$container" >/dev/null 2>&1 || true
   docker rmi -f "$image" >/dev/null 2>&1 || true
+  [ -n "$finished" ] || [ "$status" -ne 0 ] || status=1
+  exit "$status"
 }
 trap cleanup EXIT
 docker build -q --build-arg VERSION="$version" -t "$image" . >/dev/null
@@ -99,3 +105,4 @@ if [ ! -f "$data/config.toml" ] || [ ! -f "$data/penciled.db" ]; then
   exit 1
 fi
 echo "image: ok (healthz answered on a mounted data folder)"
+finished=yes
