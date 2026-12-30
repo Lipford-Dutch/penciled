@@ -12,6 +12,8 @@ Notable changes to penciled. Releases are tagged `vX.Y.Z` on GitHub.
   - Opening the app a second time shows the window that is already open.
   - If the local server stops by itself, the app says so and **Retry** goes back
     to the page you were on.
+  - If the server cannot be reached or started just as the app opens, the app
+    says why. Before, it could stay on "connecting" (#124).
   - On macOS and Linux, quitting lets the local server finish what it is doing.
     A server that this version leaves running in a crash is stopped at the next
     start. One that v0.3.3 or older left keeps running until you restart the

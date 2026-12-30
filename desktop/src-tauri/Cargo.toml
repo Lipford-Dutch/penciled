@@ -11,7 +11,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 # The shell this app shares with the others: the window, the servers page and
 # running the bundled server.
-goc-desktop = { git = "https://github.com/Lipford-Dutch/goc-desktop-kit", rev = "1f90207128bab96a4fef7d5b37b1b22a9c41b594" } # v0.1.0
+goc-desktop = { git = "https://github.com/Lipford-Dutch/goc-desktop-kit", rev = "a0d115d5c181f7afde6a2d64f7835c754cc2b870" } # v0.1.1
 tauri = { version = "2", features = [] }
 
 [dev-dependencies]

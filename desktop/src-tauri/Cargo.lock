@@ -1267,7 +1267,7 @@ dependencies = [
 [[package]]
 name = "goc-desktop"
 version = "0.1.0"
-source = "git+https://github.com/Lipford-Dutch/goc-desktop-kit?rev=1f90207128bab96a4fef7d5b37b1b22a9c41b594#1f90207128bab96a4fef7d5b37b1b22a9c41b594"
+source = "git+https://github.com/Lipford-Dutch/goc-desktop-kit?rev=a0d115d5c181f7afde6a2d64f7835c754cc2b870#a0d115d5c181f7afde6a2d64f7835c754cc2b870"
 dependencies = [
  "libc",
  "rand",
