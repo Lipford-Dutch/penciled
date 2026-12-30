@@ -84,13 +84,22 @@ nav:
   - Home: index.md
   - Install: install.md
   - Using it:
-      - The web admin: admin.md
-      - Desktop app: DESKTOP.md
+      - The admin at a glance: admin.md
+      - First-run setup: guide/first-run.md
+      - Services: guide/services.md
+      - Your day: guide/your-day.md
+      - Appointments: guide/appointments.md
+      - Customers: guide/customers.md
+      - Days off: guide/days-off.md
+      - Calendars, email and delivery: guide/calendars-and-email.md
+      - Settings: guide/settings.md
       - Going to your customers: service-business.md
+      - Desktop app: DESKTOP.md
+  - Connecting calendars:
       - Google Calendar: google-calendar.md
       - Apple iCloud and CalDAV: caldav.md
   - Reference:
-      - Settings: config.md
+      - Settings files: config.md
       - API: api.md
       - Operations: operations.md
       - Changelog: reference/changelog.md
