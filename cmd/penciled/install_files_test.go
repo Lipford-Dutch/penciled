@@ -12,6 +12,8 @@ import (
 	"time"
 )
 
+// A document read here must also be listed under paths in
+// .github/workflows/ci.yml, or a change to it alone skips this test.
 func repoFile(t *testing.T, name string) string {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join("..", "..", name))
@@ -41,7 +43,7 @@ func TestComposePassesDocumentedVariables(t *testing.T) {
 // only that: a second backup the same day must not keep what was deleted
 // since the first. sqlite3 is stubbed; the rest runs as written.
 func TestDocumentedBackupCommandCopiesWhatIsThere(t *testing.T) {
-	m := regexp.MustCompile(`(?m)^\$ (b=backups/.*)$`).FindStringSubmatch(repoFile(t, "docs/install.md"))
+	m := regexp.MustCompile(`(?m)^\$ (b=backups/.*)\n\$ (.*)$`).FindStringSubmatch(repoFile(t, "docs/install.md"))
 	if m == nil {
 		t.Fatal("no backup command in install.md")
 	}
@@ -66,7 +68,7 @@ func TestDocumentedBackupCommandCopiesWhatIsThere(t *testing.T) {
 	seen := map[string]bool{}
 	backup := func(want []string) {
 		t.Helper()
-		cmd := exec.Command("sh", "-c", m[1])
+		cmd := exec.Command("sh", "-c", m[1]+"\n"+m[2])
 		cmd.Dir = dir
 		cmd.Env = append(os.Environ(), "PATH="+filepath.Join(dir, "bin")+string(os.PathListSeparator)+os.Getenv("PATH"))
 		if out, err := cmd.CombinedOutput(); err != nil {

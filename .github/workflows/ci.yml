@@ -14,7 +14,9 @@ on:
       - '!docs/**'
       - '!LICENSE'
       - '!.gitignore'
+      # Checked by scripts/notices.sh and by cmd/penciled/install_files_test.go.
       - 'THIRD_PARTY_NOTICES.md'
+      - 'docs/install.md'
   push:
     branches: [main]
     paths: *checked-paths
