@@ -164,7 +164,7 @@ rejected by `penciled check`, `penciled serve`, and the web admin. To upgrade:
 | `PENCILED_AGENT_DISCOVERY` | `true` or `false` (`1`/`0`), over `server.agent_discovery`. Controls `/llms.txt` and `/.well-known/penciled.json`. |
 | `PENCILED_PORT` | Docker Compose only: the port published on this computer. Default `3003`. |
 | `PENCILED_SETUP_CODE` | While no owner password exists, `/admin/setup` asks for a setup code: this one if set, otherwise one `penciled serve` makes at each start and prints in its log. See [The setup code](guide/first-run.md#the-setup-code). |
-| `PENCILED_RESTORE` | `1` pauses mail, webhooks and calendar changes when `penciled serve` starts, for the first start of a restored backup. Remove it afterwards. See [Backup and restore](install.md#10-backup-and-restore). |
+| `PENCILED_RESTORE` | `1` pauses mail, webhooks and calendar changes when `penciled serve` starts, for the first start of a restored backup. Remove it afterwards. See [Backup and restore](backup.md). |
 | `PENCILED_ALLOW_LOCAL_FEEDS` | `1` lets penciled read ICS feeds and CalDAV calendars on this computer or your private network, which it otherwise refuses. Set it only for a calendar server of your own. |
 | `PENCILED_ALLOW_LOCAL_WEBHOOKS` | `1` lets webhooks use plain HTTP and reach this computer or your private network. See [Webhooks](#webhooks). |
 | any name in `*_env` | A secret named by a `<name>_env` key (see [Secrets](#secrets)). |

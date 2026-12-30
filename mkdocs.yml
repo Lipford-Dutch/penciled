@@ -85,6 +85,7 @@ nav:
   - Install:
       - Install penciled: install.md
       - Put it on the internet: on-the-internet.md
+      - Backup and restore: backup.md
       - Updating: updating.md
   - Using it:
       - The admin at a glance: admin.md

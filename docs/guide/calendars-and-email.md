@@ -52,4 +52,4 @@ because a test copy could otherwise write to real customers.
 3. Press **Resume sending** again, or **Keep paused**.
 
 Do not resume a test copy. More about this is in
-[Backup and restore](../install.md#10-backup-and-restore).
+[Backup and restore](../backup.md).
