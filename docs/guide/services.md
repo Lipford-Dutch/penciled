@@ -15,7 +15,8 @@ estimate visit. Each has its own link to send to people.
 4. Fill in **Weekly hours**, such as `08:00-12:00, 13:00-17:00` or `8am-5pm`.
    Leave a day blank to keep it closed.
 5. For arrival windows, fill in a **Start**, an **End** and the **Appointments
-   per window** for each.
+   per window** for each. Each window must fit inside that day's hours: see
+   [below](#if-an-arrival-window-is-missing).
 6. Press **Save service**.
 
 The other boxes are optional:
@@ -29,6 +30,18 @@ The other boxes are optional:
 | **Online changes close** | How long before the start a customer can no longer cancel or move it from their link. After that, their page says to contact you and shows your business phone and email. You can still change it. |
 | **Daily cap** | The most appointments in one day. 0 is no limit. |
 | **Fallback travel time** | For visits: time kept between two visits when your travel table has no answer. |
+
+### If an arrival window is missing
+
+A window that does not fit inside the day's **Weekly hours** is not offered that
+day. The service still saves, and you get no warning. With hours of
+`08:00-14:00`, a window from 13:00 to 15:00 never shows.
+
+It must also fit inside one stretch of hours. With `08:00-11:00, 11:00-15:00`, a
+window from 10:00 to 12:00 is not offered. Write `08:00-15:00` instead.
+
+After you change hours or windows, open your booking page and look at each day
+of the week.
 
 ## How you meet
 

@@ -16,33 +16,52 @@ code, travel time between visits from zones you write down, and crews.
 
 <div class="grid cards" markdown>
 
-- **Install it**
+- **Try it on your computer**
 
-    Download the program or use Docker, open the admin, and follow the
-    first-run steps to a working booking page.
+    The desktop app needs no terminal. Set up your services and see your
+    booking page. Customers cannot reach it until you run a server.
 
-    [Install](install.md)
+    [Desktop app](DESKTOP.md)
 
-- **Run it from the browser**
+- **Take bookings online**
 
-    Services, appointments, today's schedule, calendars and email, all from
-    the admin.
+    Run penciled on a computer that stays on, with the program or Docker, and
+    give it an address on the internet.
+
+    [Install](install.md) · [Put it on the internet](on-the-internet.md)
+
+- **Run your day**
+
+    Services, appointments, today's schedule and email, in the browser on a
+    phone or a computer.
 
     [The admin at a glance](admin.md) · [Going to your customers](service-business.md)
 
+- **Your booking page**
+
+    What customers see and the emails they get, and how to put booking on your
+    own website.
+
+    [What your customers see](guide/your-customers.md) · [Booking on your website](guide/website.md)
+
 - **Connect your calendar**
 
-    Read busy time from Google Calendar, Apple iCloud and other CalDAV
-    calendars, or any calendar feed, and have appointments written back.
+    penciled reads when you are busy and can write appointments back. Other
+    calendars can be read through a feed address.
 
-    [Google Calendar](google-calendar.md) · [Apple iCloud and CalDAV](caldav.md)
+    [Google Calendar](google-calendar.md) · [Apple iCloud and CalDAV](caldav.md) · [Calendar feeds](install.md#8-add-a-calendar-feed-ics)
+
+- **Keep it running**
+
+    Back up, update, and find out what is wrong.
+
+    [Backup and restore](backup.md) · [Updating](updating.md) · [When something is wrong](guide/when-something-is-wrong.md)
 
 - **Set it up by files**
 
-    Every setting is a plain text file, so it can be written by hand, in the
-    browser or by an agent.
+    Every setting is in a plain text file, which you or a program can edit.
 
-    [Settings reference](config.md) · [Operations](operations.md)
+    [Settings files](config.md) · [Command line](reference/command-line.md) · [API](api.md)
 
 </div>
 
