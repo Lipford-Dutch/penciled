@@ -52,6 +52,19 @@ jobs:
       - name: Acceptance
         run: bash scripts/accept.sh
 
+  # The desktop app runs the server on Windows. Its database is what depends on
+  # how Windows names files.
+  store-windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: go.mod
+      - name: Test the database on Windows
+        run: go test ./internal/store/
+
   desktop:
     runs-on: ubuntu-latest
     timeout-minutes: 30
