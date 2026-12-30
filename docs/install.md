@@ -27,6 +27,20 @@ Penciled stops the local server. If you already run a server elsewhere,
 choose **Workspace → Switch Server / Workspace…** and add its HTTPS
 address. Switching servers leaves your local appointments on this computer.
 
+### Coming in the next version: checking the installer
+
+From the release after v0.3.3, the installers come with a file of their own,
+`Penciled-<version>-desktop-checksums.txt`, so you can check that a download
+is complete and unchanged. In the folder with both files, on Linux:
+
+```console
+$ sha256sum -c Penciled-<version>-desktop-checksums.txt --ignore-missing
+```
+
+On a Mac, use `shasum -a 256 -c` in place of `sha256sum -c`. On Windows, run
+`Get-FileHash <installer>` in PowerShell and compare the result with the
+installer's line in the file.
+
 ## Running a standalone server
 
 For a public booking page that stays available when you quit the app,
@@ -81,18 +95,6 @@ Pick one of the two ways.
 
    On a Mac, use `shasum -a 256 -c checksums.txt --ignore-missing`.
 
-   `checksums.txt` covers only these four archives. From the release after
-   v0.3.3, the desktop app's installers have a file of their own,
-   `Penciled-<version>-desktop-checksums.txt`. Check an installer the same way:
-
-   ```console
-   $ sha256sum -c Penciled-<version>-desktop-checksums.txt --ignore-missing
-   ```
-
-   On a Mac, use `shasum -a 256 -c` in place of `sha256sum -c`. On Windows, run
-   `Get-FileHash <installer>` in PowerShell and compare the result with the
-   installer's line in the file.
-
 3. Unpack it and check it runs:
 
    ```console
@@ -115,9 +117,24 @@ Pick one of the two ways.
 
 ### Option B: Docker
 
-If the computer already runs Docker, use the `Dockerfile` and
-`compose.yaml` in the penciled source folder (clone the repository, or
-download it as a ZIP from its GitHub page and unpack it). In that folder:
+If the computer already runs Docker, get the source of the latest release
+and start it from there. This command finds the latest release and puts it in
+a new folder named `penciled`:
+
+```console
+$ git clone --branch "$(curl -Ls -o /dev/null -w '%{url_effective}' https://github.com/Lipford-Dutch/penciled/releases/latest | sed 's|.*/||')" https://github.com/Lipford-Dutch/penciled.git
+$ cd penciled
+```
+
+Git then says a few lines about a "detached HEAD". That is expected: the
+folder holds one release, not work in progress.
+
+Without Git, download **Source code (zip)** from the
+[latest release](https://github.com/Lipford-Dutch/penciled/releases/latest),
+unpack it and rename the folder to `penciled`. Docker names your data after
+this folder, so keep the name the same when you update.
+
+In that folder:
 
 ```console
 $ docker compose up -d
@@ -256,15 +273,18 @@ A service is one thing customers can book. Open **Services → New service**.
 
 - **A meeting at an exact time** (a phone call, a video meeting, an
   appointment at your office): choose *Exact start times*, set the
-  *Appointment length* (`30m`), *Spacing between start times* (`30m`),
-  *Buffer after* (`10m`) and your hours.
+  *Appointment length* (30 minutes), *Spacing between start times* (30
+  minutes), *Buffer after* (10 minutes) and your *Weekly hours*. Under *How
+  you meet*, tick each way it can happen, such as *We call you*.
 - **A visit with arrival windows** ("we will arrive between 8:00 and
   10:00"), if you go to your customers: for *Scheduling style* choose
-  *Arrival windows*, set the *Appointment length* (`1h`), tick *Visit at the
-  customer's address*, add windows with *Appointments per window* (8:00 to
-  10:00, 2), and fill in *Weekly hours*. Set *Fallback travel time* (`30m`):
-  the time kept free between two visits when penciled cannot tell how far
+  *Arrival windows*, set the *Appointment length* (1 hour), tick *At your
+  address* under *How you meet*, add windows with *Appointments per window*
+  (8:00 to 10:00, 2), and fill in *Weekly hours*. Set *Fallback travel time*
+  (30 minutes): the time kept free between two visits when penciled cannot tell how far
   apart they are.
+
+Each length is a number and a unit: minutes, hours or days.
 
 Both kinds have *Minimum notice* (how soon a customer can book) and *How far
 ahead (days)*. Save, then open your booking page: each service has its own
@@ -357,8 +377,8 @@ in, give penciled a public `https` address. Two free ways:
   <https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/>.
 
 Then tell penciled its public address, so links in mail and the Google
-sign-in use it: set it in **Settings → Public booking address** (`base_url`), or with
-`PENCILED_BASE_URL` (Docker, systemd).
+sign-in use it: set **Public booking address** under **Settings → Business**
+(`base_url` in `config.toml`), or set `PENCILED_BASE_URL` (Docker, systemd).
 
 **If the address is public before you finish setup**, a stranger may find
 `/admin/setup` first. They cannot use it: the page asks for the setup code,
@@ -495,10 +515,21 @@ Back up first (step 10). Then:
   penciled, unpack the new `penciled` over the old one and start it again.
   With systemd, `install` it to `/usr/local/bin/penciled` again and run
   `systemctl restart penciled`.
-- **Docker**: get the new source folder and run `docker compose up -d
-  --build`.
+- **Docker**: in the `penciled` folder, move to the latest release and build
+  it:
 
-**If you ran a build from before version 1.0**, the port penciled listens on
+  ```console
+  $ git fetch --tags
+  $ git checkout "$(curl -Ls -o /dev/null -w '%{url_effective}' https://github.com/Lipford-Dutch/penciled/releases/latest | sed 's|.*/||')"
+  $ docker compose up -d --build
+  ```
+
+  If you downloaded the ZIP, download the new one, unpack it, copy your
+  `.env` file into it if you made one, and give it the old folder's name and
+  place. Then run `docker compose up -d --build` in it. With another folder
+  name, Docker starts with an empty data folder.
+
+**If you are updating from v0.1.0**, the port penciled listens on
 changed from 8080 to 3003. Point your reverse proxy or tunnel at the new one,
 or keep the old one with `addr = "127.0.0.1:8080"` under `[server]` in
 `config.toml` (systemd: `PENCILED_ADDR`; Docker: `PENCILED_PORT=8080`). Copy
