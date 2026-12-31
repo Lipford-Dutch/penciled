@@ -1,6 +1,6 @@
 [package]
 name = "penciled-desktop"
-version = "0.3.4"
+version = "0.3.5"
 description = "Penciled desktop wrapper"
 authors = ["Lipford-Dutch"]
 edition = "2021"

@@ -8,14 +8,18 @@ terminal. To run a server yourself, you will type a few commands.
 ## Desktop app
 
 Choose your download on the [Releases page](https://github.com/Lipford-Dutch/penciled/releases/latest).
-These are the filenames for v0.3.4.
+These are the filenames for v0.3.5.
 
 | Computer | Download | Install |
 |---|---|---|
-| Windows, x64 | `Penciled-v0.3.4-Windows-x64-setup.exe` | Run the installer. |
-| Mac with Apple silicon | `Penciled-v0.3.4-macOS-arm64-signed.dmg` | Open the disk image and drag Penciled to Applications. |
-| Linux, x86-64 (Debian or Ubuntu) | `Penciled-v0.3.4-Linux-amd64.deb` | Open the package in your software installer. |
-| Linux, x86-64 (AppImage) | `Penciled-v0.3.4-Linux-x86_64.AppImage` | Allow the file to run as a program, then open it. |
+| Windows, x64 | `Penciled-v0.3.5-Windows-x64-setup.exe` | Run the installer. |
+| Mac with Apple silicon | `Penciled-v0.3.5-macOS-arm64-signed.dmg` | Open the disk image and drag Penciled to Applications. |
+| Linux, x86-64 (Debian or Ubuntu) | `Penciled-v0.3.5-Linux-amd64.deb` | Open the package in your software installer. |
+| Linux, x86-64 (AppImage) | `Penciled-v0.3.5-Linux-x86_64.AppImage` | Needs Ubuntu 26.04 or newer. Allow the file to run as a program, then open it. |
+
+On Ubuntu 24.04 or Debian 13, use the `.deb` package. The AppImage does not start
+there: it needs glibc 2.43 or newer, a part of the system that `ldd --version`
+shows the version of.
 
 The desktop app includes the server. On first launch, it opens the local
 workspace with the setup code filled in. Choose how you meet customers,
@@ -91,11 +95,11 @@ Pick one of the two ways.
 
 2. Put both in a new folder, say `~/penciled`, open a terminal there, and
    check that the download is complete and unchanged. This example is
-   release `v0.3.4` on Linux; use the names of the files you downloaded:
+   release `v0.3.5` on Linux; use the names of the files you downloaded:
 
    ```console
    $ sha256sum -c checksums.txt --ignore-missing
-   penciled_v0.3.4_linux_amd64.tar.gz: OK
+   penciled_v0.3.5_linux_amd64.tar.gz: OK
    ```
 
    On a Mac, use `shasum -a 256 -c checksums.txt --ignore-missing`.
@@ -103,7 +107,7 @@ Pick one of the two ways.
 3. Unpack it and check it runs:
 
    ```console
-   $ tar -xzf penciled_v0.3.4_linux_amd64.tar.gz
+   $ tar -xzf penciled_v0.3.5_linux_amd64.tar.gz
    $ ls
    LICENSE
    README.md
@@ -111,9 +115,9 @@ Pick one of the two ways.
    checksums.txt
    penciled
    penciled.service
-   penciled_v0.3.4_linux_amd64.tar.gz
+   penciled_v0.3.5_linux_amd64.tar.gz
    $ ./penciled version
-   penciled v0.3.4
+   penciled v0.3.5
    ```
 
    On a Mac, if the system says penciled cannot be opened because the
