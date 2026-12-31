@@ -17,6 +17,7 @@ import (
 
 // Message holds the fields needed to assemble a raw RFC 5322 MIME email.
 type Message struct {
+	ID        string // optional Message-ID, without its domain; random when empty
 	From      mail.Address
 	To        mail.Address
 	ReplyTo   mail.Address // optional; when Address is non-empty, sets Reply-To
@@ -71,10 +72,13 @@ func BuildMIME(m Message) ([]byte, error) {
 	}
 	subj := mime.QEncoding.Encode("utf-8", sanitizeLine(m.Subject))
 	date := m.Date.UTC().Format(time.RFC1123Z)
-	msgID, err := newMessageID(m.BaseURL)
-	if err != nil {
-		return nil, err
+	id := m.ID
+	if id == "" {
+		if id, err = randomID(); err != nil {
+			return nil, err
+		}
 	}
+	msgID := fmt.Sprintf("<%s@%s>", id, baseURLHost(m.BaseURL))
 
 	var altBuf bytes.Buffer
 	altWriter := multipart.NewWriter(&altBuf)
@@ -230,10 +234,10 @@ func writeBase64Lines(w interface{ Write([]byte) (int, error) }, data []byte) er
 	return nil
 }
 
-func newMessageID(baseURL string) (string, error) {
+func randomID() (string, error) {
 	var b [12]byte
 	if _, err := rand.Read(b[:]); err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("<%s@%s>", hex.EncodeToString(b[:]), baseURLHost(baseURL)), nil
+	return hex.EncodeToString(b[:]), nil
 }

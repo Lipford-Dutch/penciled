@@ -2,6 +2,15 @@
 
 Notable changes to penciled. Releases are tagged `vX.Y.Z` on GitHub.
 
+## Unreleased
+
+### Fixed
+
+- **A repeated email can now be recognised as the same one (#154).** When a mail
+  server takes an email but its answer never comes, penciled has to send it
+  again. Every try now carries the same Message-ID, so that the customer's mail
+  service can drop the second one. Whether it does is up to that service.
+
 ## v0.3.5 (2026-12-30)
 
 Fixes for emails that customers got more than once, and for a desktop app that

@@ -93,7 +93,7 @@ func (n *Notifier) processReminder(ctx context.Context, r store.Reminder) error 
 		return finish(store.ReminderSkipped, "the appointment had already started")
 	}
 
-	sendErr := n.sendReminder(ctx, b, now)
+	sendErr := n.sendReminder(ctx, r.ID, b, now)
 	now = n.now()
 	if errors.Is(sendErr, errMailOff) {
 		return finish(store.ReminderSkipped, "mail is off")
@@ -113,8 +113,8 @@ func (n *Notifier) processReminder(ctx context.Context, r store.Reminder) error 
 
 var errMailOff = errors.New("mail is off")
 
-// sendReminder sends the visitor one reminder about b.
-func (n *Notifier) sendReminder(ctx context.Context, b booking.Booking, now time.Time) error {
+// sendReminder sends the visitor the reminder id about b.
+func (n *Notifier) sendReminder(ctx context.Context, id int64, b booking.Booking, now time.Time) error {
 	cfg, et, err := config.LoadType(n.DataDir, b.EventType)
 	if err != nil {
 		if cfg, err = config.LoadConfig(n.DataDir); err != nil {
@@ -151,6 +151,7 @@ func (n *Notifier) sendReminder(ctx context.Context, b booking.Booking, now time
 	}
 	to := mail.Address{Name: b.Name, Address: b.Email}
 	raw, err := BuildMIME(Message{
+		ID:       n.messageID(ctx, "reminder", id, to, rendered),
 		From:     cfg.Mail.From,
 		To:       to,
 		ReplyTo:  customerReplyTo(cfg),
