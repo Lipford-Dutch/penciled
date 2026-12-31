@@ -157,8 +157,8 @@ docker build -t penciled . && docker run --rm penciled version
   release, not a draft. `workflow_dispatch` without a tag is a dry run;
   `release.yml`'s also plays publishing against the newest release, reading only.
   The desktop one is a caller of `Lipford-Dutch/goc-desktop-kit`, pinned by
-  commit; penciled's own parts are `.github/actions/desktop-stage` and
-  `desktop/boot-check.sh`. The version in
+  commit; penciled's own parts are `.github/actions/desktop-stage`,
+  `desktop/boot-check.sh` and `desktop/server-version.sh`. The version in
   `desktop/src-tauri` (`tauri.conf.json`, `Cargo.toml`, `Cargo.lock`) must be
   the tag's.
 - `release.yml` makes the GitHub release; the desktop workflow no longer does.
@@ -177,6 +177,8 @@ docker build -t penciled . && docker run --rm penciled version
   itself: before a release run `go get toolchain@patch`. The archives' files have
   the time of the commit and the program holds nothing about the clone
   (`-buildvcs=false`), so the same commit and Go give the same archives.
+  That holds for archives packed on Linux, as the release's are: packed on a Mac
+  they differ, though the program in them is the same.
 - Re-run the *failed jobs* of `release.yml`, which upload the archives that were
   built first. A complete re-run builds again; if that comes out different, as
   with another Go, it is refused once files are up, and the answer is a new

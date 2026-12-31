@@ -1,15 +1,13 @@
 #!/usr/bin/env bash
-# Starts the desktop app's Linux packages in plain containers and compares each
-# result with what docs/install.md tells people. Needs Docker. Nothing starts it
+# Starts the desktop app's Linux packages in a plain Debian 13 and compares each
+# result with what docs/install.md tells people. In Ubuntu the release workflow
+# starts them itself (goc-desktop-kit). Needs Docker. Nothing starts this script
 # by itself: run it on a dry run's files before the tag, and on the published
 # ones when all five desktop files are on the release page.
 #   gh run download <dry run> -n desktop-linux -D files
 #   gh release download <tag> -p '*Linux*' -D files
-# Usage: linux-starts.sh <folder with one .deb and one .AppImage> [system]
+# Usage: linux-starts.sh <folder with one .deb and one .AppImage>
 # STARTS_LIMIT: seconds for each case (1200).
-#
-# Not to keep: once the pinned goc-desktop-kit starts both packages in Ubuntu
-# itself (its #39), cut this to Debian 13 or remove it in that pin's pull request.
 #
 # Every case ends with one of three results:
 #   starts          The window runs, and its server's first page, redirects
@@ -24,10 +22,6 @@ set -euo pipefail
 
 # system, package, result, and for "no" what the reason must name
 expected='
-ubuntu:24.04 deb      yes
-ubuntu:24.04 appimage no  GLIBC_2\.[0-9]+.*not.found
-ubuntu:26.04 deb      yes
-ubuntu:26.04 appimage yes
 debian:13    deb      yes
 debian:13    appimage no  GLIBC_2\.[0-9]+.*not.found|libgpg-error
 '
@@ -93,7 +87,6 @@ fi
 
 # ---- On this machine --------------------------------------------------------
 files="$(cd "$1" && pwd)"
-only="${2:-}"
 limit="${STARTS_LIMIT:-1200}"
 self="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
 for kind in deb AppImage; do
@@ -105,7 +98,6 @@ failed=0 cases=0 log="$(mktemp)"
 trap 'rm -f "$log"' EXIT
 while read -r system kind want why; do
   [ -n "$system" ] || continue
-  [ -z "$only" ] || [ "$only" = "$system" ] || continue
   for zones in without with; do
     cases=$((cases + 1)) status=0
     name="linux-starts-$$-$cases"
@@ -130,6 +122,5 @@ while read -r system kind want why; do
   done
 done <<< "$expected"
 
-[ "$cases" -gt 0 ] || { echo "No case for \"$only\"" >&2; exit 2; }
 echo "$((cases - failed)) of $cases cases as docs/install.md says"
 [ "$failed" = 0 ]

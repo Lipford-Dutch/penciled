@@ -13,13 +13,13 @@ These are the filenames for v0.3.5.
 | Computer | Download | Install |
 |---|---|---|
 | Windows, x64 | `Penciled-v0.3.5-Windows-x64-setup.exe` | Run the installer. |
-| Mac with Apple silicon | `Penciled-v0.3.5-macOS-arm64-signed.dmg` | Open the disk image and drag Penciled to Applications. |
+| Mac with Apple silicon | `Penciled-v0.3.5-macOS-arm64-signed.dmg` | Versions after v0.3.5 need macOS 15 or newer. Open the disk image and drag Penciled to Applications. |
 | Linux, x86-64 (Debian or Ubuntu) | `Penciled-v0.3.5-Linux-amd64.deb` | Open the package in your software installer. |
-| Linux, x86-64 (AppImage) | `Penciled-v0.3.5-Linux-x86_64.AppImage` | Needs Ubuntu 26.04 or newer. Allow the file to run as a program, then open it. |
+| Linux, x86-64 (AppImage) | `Penciled-v0.3.5-Linux-x86_64.AppImage` | v0.3.5 needs Ubuntu 26.04 or newer, later versions Ubuntu 24.04 or newer. Allow the file to run as a program, then open it. |
 
-On Ubuntu 24.04 or Debian 13, use the `.deb` package. The AppImage does not start
-there: it needs glibc 2.43 or newer, a part of the system that `ldd --version`
-shows the version of.
+On Debian 13, use the `.deb` package, and on Ubuntu 24.04 too for v0.3.5. The
+AppImage of v0.3.5 does not start there: it needs glibc 2.43 or newer, a part of
+the system that `ldd --version` shows the version of.
 
 The desktop app includes the server. On first launch, it opens the local
 workspace with the setup code filled in. Choose how you meet customers,
