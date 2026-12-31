@@ -14,7 +14,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, TryLockError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 use tauri::menu::{Menu, MenuBuilder, MenuItemBuilder, SubmenuBuilder};
@@ -396,6 +396,25 @@ fn stop_backend(child_slot: &ChildSlot) {
     }
 }
 
+/// Waits until no other start is under way. That takes long only when the other
+/// one waits for a server to finish, so `finishing` is called then.
+fn wait_for_turn<'a>(starting: &'a Mutex<()>, finishing: &dyn Fn()) -> MutexGuard<'a, ()> {
+    let began = Instant::now();
+    let mut told = false;
+    loop {
+        match starting.try_lock() {
+            Ok(turn) => return turn,
+            Err(TryLockError::Poisoned(e)) => return e.into_inner(),
+            Err(TryLockError::WouldBlock) => {}
+        }
+        if !told && began.elapsed() > SAY_FINISHING_AFTER {
+            told = true;
+            finishing();
+        }
+        thread::sleep(Duration::from_millis(25));
+    }
+}
+
 /// Waits for the servers that were told to stop. `finishing` is called if that
 /// takes long.
 fn wait_for_stopped(child_slot: &ChildSlot, finishing: &dyn Fn()) {
@@ -711,10 +730,6 @@ fn start_local(handle: AppHandle, state: AppState, generation: u64) {
         Ok(p) => p,
         Err(e) => return show_error_if_current(&handle, &state, generation, &e),
     };
-    let starting = state
-        .starting
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner);
     let told = Cell::new(false);
     let finishing = || {
         if state.is_current_generation(generation) {
@@ -722,6 +737,7 @@ fn start_local(handle: AppHandle, state: AppState, generation: u64) {
             show_ui_status(&handle, &state, SAY_FINISHING);
         }
     };
+    let starting = wait_for_turn(&state.starting, &finishing);
     wait_for_stopped(&state.child_slot, &finishing);
     if let Err(sentence) = clear_data_folder(&bin_path, &state.app_data_dir, &finishing) {
         return show_error_if_current(&handle, &state, generation, &sentence);
@@ -1211,6 +1227,27 @@ mod tests {
         let began = Instant::now();
         finish_server(start("exec sleep 30"), Duration::from_millis(200));
         assert!(began.elapsed() < Duration::from_secs(10));
+    }
+
+    #[test]
+    fn a_second_start_says_that_it_waits_for_the_first() {
+        let starting = Mutex::new(());
+        let told = Cell::new(0);
+        let say = || told.set(told.get() + 1);
+        drop(wait_for_turn(&starting, &say));
+        assert_eq!(told.get(), 0, "nobody was starting");
+        thread::scope(|s| {
+            let (held, wait) = std::sync::mpsc::channel();
+            let starting = &starting;
+            s.spawn(move || {
+                let _first = starting.lock().unwrap();
+                held.send(()).unwrap();
+                thread::sleep(SAY_FINISHING_AFTER + Duration::from_millis(700));
+            });
+            wait.recv().unwrap();
+            drop(wait_for_turn(starting, &say));
+        });
+        assert_eq!(told.get(), 1);
     }
 
     #[cfg(unix)]
