@@ -7,6 +7,10 @@
 # darwin/arm64. Each becomes <outdir>/penciled_<version>_<os>_<arch>.tar.gz
 # holding the binary, LICENSE, README.md and THIRD_PARTY_NOTICES.md, and
 # <outdir>/checksums.txt lists their SHA-256. Bash 3.2 compatible (macOS).
+#
+# The same commit gives the same archives, byte for byte: the Go is exactly the
+# one on the toolchain line of go.mod (fetched if this machine has another), and
+# every file in an archive has the time of the commit.
 set -eu
 
 if [ "$#" -lt 2 ]; then
@@ -42,6 +46,20 @@ cleanup() {
   exit "$status"
 }
 trap cleanup EXIT
+
+# A toolchain line alone only means "at least this one".
+GOTOOLCHAIN="$(sed -n 's/^toolchain //p' go.mod)"
+if [ -z "$GOTOOLCHAIN" ]; then
+  echo "build-release: go.mod has no toolchain line to say which Go to build with" >&2
+  exit 1
+fi
+export GOTOOLCHAIN
+
+# Without a commit to ask, as in an unpacked source archive, it is now.
+time="$(git log -1 --format=%ct 2>/dev/null || date +%s)"
+if stamp="$(date -u -d "@$time" +%Y%m%d%H%M.%S 2>/dev/null)"; then :; else
+  stamp="$(date -u -r "$time" +%Y%m%d%H%M.%S)" # macOS
+fi
 
 # Archive entries carry no local user or group name.
 if tar --version 2>/dev/null | grep -q 'GNU tar'; then
@@ -81,8 +99,10 @@ for target in $targets; do
     chmod 644 "$dir/penciled.service"
     files="$files penciled.service"
   fi
+  (cd "$dir" && TZ=UTC touch -t "$stamp" ./*)
   # shellcheck disable=SC2086 # tar_owner and files are lists
-  tar $tar_owner -czf "$outdir/$name.tar.gz" -C "$dir" $files
+  tar $tar_owner -cf "$stage/$name.tar" -C "$dir" $files
+  gzip -n -c "$stage/$name.tar" > "$outdir/$name.tar.gz"
   archives="$archives $name.tar.gz"
 done
 

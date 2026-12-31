@@ -2,6 +2,8 @@ module github.com/Lipford-Dutch/penciled
 
 go 1.27
 
+toolchain go1.27.5
+
 require (
 	github.com/BurntSushi/toml v1.6.0
 	github.com/emersion/go-ical v0.0.0-20261112170022-46c5b53a1723

@@ -19,6 +19,12 @@ if [ "$host" = "$cross" ]; then
   cross=darwin/arm64
 fi
 bash scripts/build-release.sh "$version" "$rel" "$host" "$cross" >/dev/null
+# Built again it is the same, so a release that ran twice has nothing to replace.
+bash scripts/build-release.sh "$version" "$rel-again" "$host" "$cross" >/dev/null
+cmp "$rel/checksums.txt" "$rel-again/checksums.txt" || {
+  echo "accept: two builds of the release archives differ" >&2
+  exit 1
+}
 
 if command -v sha256sum >/dev/null 2>&1; then
   (cd "$rel" && sha256sum -c checksums.txt >/dev/null)
