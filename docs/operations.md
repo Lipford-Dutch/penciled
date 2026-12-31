@@ -16,6 +16,17 @@ While a calendar has never been read, visitors see "Online booking is paused"
 of services and existing bookings' pages still work, and cancelling still
 works. The cause goes to the log, never to the visitor.
 
+## Stopping
+
+When it is asked to stop, `serve` finishes the requests it is answering (up to
+10 seconds), starts waiting emails for up to 5 seconds more, and finishes the
+email it is sending (up to 30 seconds). Usually that takes less than a second.
+`compose.yaml` and `penciled.service` allow it 60 seconds. If it is ended sooner,
+an email that was being sent is sent again after the next start, because nobody
+can know whether it arrived. See
+[Updating](updating.md#if-you-installed-v034-or-earlier) for an installation from
+before that.
+
 ## The public address and restore protection
 
 With no `base_url` (in `config.toml` or `PENCILED_BASE_URL`), the public
