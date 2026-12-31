@@ -2,7 +2,10 @@ package mail
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
 	"crypto/x509"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"html"
@@ -206,7 +209,7 @@ func (n *Notifier) processJob(ctx context.Context, job store.MailOutboxJob) erro
 		if reason := staleStatus(job, b); reason != "" {
 			return n.Store.MarkMailOutboxSkipped(ctx, job.ID, reason, now)
 		}
-		sendErr = n.sendStatusEvent(ctx, Kind(job.Kind), b, job.Note)
+		sendErr = n.sendStatusEvent(ctx, Kind(job.Kind), b, job)
 	case string(KindMeetingLink):
 		switch {
 		case b.Status != booking.StatusConfirmed:
@@ -214,7 +217,7 @@ func (n *Notifier) processJob(ctx context.Context, job store.MailOutboxJob) erro
 		case !config.ValidVideoURL(b.Meeting.URL):
 			return n.Store.MarkMailOutboxSkipped(ctx, job.ID, "no meeting link", now)
 		}
-		sendErr = n.sendMeetingLink(ctx, b)
+		sendErr = n.sendMeetingLink(ctx, b, job)
 	default:
 		if job.Kind == string(KindConfirmation) && b.Meeting.Method == config.MethodGoogleMeet && b.Meeting.URL == "" {
 			if ev, ok, err := n.Store.CalendarEvent(ctx, b.ID, "google"); err == nil && ok && ev.State == store.EventPending {
@@ -327,7 +330,7 @@ func staleStatus(job store.MailOutboxJob, b booking.Booking) string {
 	return ""
 }
 
-func (n *Notifier) sendStatusEvent(ctx context.Context, kind Kind, b booking.Booking, note string) error {
+func (n *Notifier) sendStatusEvent(ctx context.Context, kind Kind, b booking.Booking, job store.MailOutboxJob) error {
 	if n.Store != nil {
 		if paused, err := n.Store.IsOutboundPaused(ctx); err != nil {
 			return err
@@ -373,7 +376,7 @@ func (n *Notifier) sendStatusEvent(ctx context.Context, kind Kind, b booking.Boo
 		Kind:          kind,
 		Role:          RoleVisitor,
 		Booking:       b,
-		StatusNote:    note,
+		StatusNote:    job.Note,
 		EventName:     eventName,
 		BusinessName:  cfg.Business.Name,
 		BusinessPhone: cfg.Business.Phone,
@@ -391,6 +394,7 @@ func (n *Notifier) sendStatusEvent(ctx context.Context, kind Kind, b booking.Boo
 	}
 	to := mail.Address{Name: b.Name, Address: b.Email}
 	raw, err := BuildMIME(Message{
+		ID:       n.messageID(ctx, "mail", job.ID, to, rendered),
 		From:     cfg.Mail.From,
 		To:       to,
 		ReplyTo:  customerReplyTo(cfg),
@@ -424,7 +428,7 @@ func (n *Notifier) sendStatusEvent(ctx context.Context, kind Kind, b booking.Boo
 
 // sendMeetingLink sends the follow-up "Your meeting link" email (with an
 // updated .ics invite carrying the join URL) to the customer only.
-func (n *Notifier) sendMeetingLink(ctx context.Context, b booking.Booking) error {
+func (n *Notifier) sendMeetingLink(ctx context.Context, b booking.Booking, job store.MailOutboxJob) error {
 	if n.Store != nil {
 		if paused, err := n.Store.IsOutboundPaused(ctx); err != nil {
 			return err
@@ -481,7 +485,7 @@ func (n *Notifier) sendMeetingLink(ctx context.Context, b booking.Booking) error
 	}
 	defer func() { _ = sess.Close() }()
 	to := mail.Address{Name: b.Name, Address: b.Email}
-	if err := n.sendOne(sess, cfg, eventName, KindMeetingLink, RoleVisitor, to, b, nil, false, seq, at); err != nil {
+	if err := n.sendOne(ctx, sess, cfg, eventName, KindMeetingLink, RoleVisitor, to, b, nil, false, seq, at, &job); err != nil {
 		record(store.MailStatusFailed, err.Error())
 		return err
 	}
@@ -582,7 +586,7 @@ func (n *Notifier) sendEvent(ctx context.Context, kind Kind, b booking.Booking, 
 			}
 			sess = fresh
 		}
-		sendErr := n.sendOne(sess, cfg, eventName, kind, r.role, r.to, b, old, details, seq, at)
+		sendErr := n.sendOne(ctx, sess, cfg, eventName, kind, r.role, r.to, b, old, details, seq, at, job)
 		status := store.MailStatusSent
 		errText := ""
 		if sendErr != nil {
@@ -607,6 +611,7 @@ func (n *Notifier) sendEvent(ctx context.Context, kind Kind, b booking.Booking, 
 }
 
 func (n *Notifier) sendOne(
+	ctx context.Context,
 	sess *Session,
 	cfg *config.Config,
 	eventName string,
@@ -618,6 +623,7 @@ func (n *Notifier) sendOne(
 	details bool,
 	seq int,
 	at time.Time,
+	job *store.MailOutboxJob,
 ) error {
 	var logoData []byte
 	var logoType, logoCID string
@@ -672,7 +678,12 @@ func (n *Notifier) sendOne(
 		method = "CANCEL"
 	}
 
+	id := ""
+	if job != nil {
+		id = n.messageID(ctx, "mail", job.ID, to, rendered)
+	}
 	raw, err := BuildMIME(Message{
+		ID:        id,
 		From:      cfg.Mail.From,
 		To:        to,
 		ReplyTo:   replyTo,
@@ -691,6 +702,25 @@ func (n *Notifier) sendOne(
 		return err
 	}
 	return sess.Send(cfg.Mail.From.Address, to.Address, raw)
+}
+
+// messageID is the Message-ID of a queued email to one person: the same on every
+// try, so that a mail service that has the email already can drop the second one
+// (#154). If the words have changed since the last try, such as when a meeting
+// link was added, it is another email and gets another ID. It cannot be guessed:
+// a stranger who sent an email with the same ID first could make ours vanish.
+// Empty, for a random one, when there is no key to make it with.
+func (n *Notifier) messageID(ctx context.Context, queue string, id int64, to mail.Address, r Rendered) string {
+	if n.Store == nil {
+		return ""
+	}
+	st, err := n.Store.InstanceState(ctx)
+	if err != nil || st.InstanceID == "" {
+		return ""
+	}
+	h := hmac.New(sha256.New, []byte(st.InstanceID))
+	fmt.Fprintf(h, "%s %d %q %q %q", queue, id, to.Address, r.Subject, r.Text)
+	return hex.EncodeToString(h.Sum(nil)[:16])
 }
 
 const inlineLogoCID = "penciled-logo"
