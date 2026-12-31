@@ -520,13 +520,13 @@ func (n *Notifier) sendEvent(ctx context.Context, kind Kind, b booking.Booking, 
 
 	password, err := cfg.Mail.Password(n.DataDir)
 	if err != nil {
-		n.recordBothFailed(ctx, b.ID, kind, err, at)
+		n.recordFailed(ctx, b.ID, kind, job, err, at)
 		return err
 	}
 
 	seq, err := n.Store.NextICSSequence(ctx, b.ID)
 	if err != nil {
-		n.recordBothFailed(ctx, b.ID, kind, err, at)
+		n.recordFailed(ctx, b.ID, kind, job, err, at)
 		return err
 	}
 
@@ -543,10 +543,10 @@ func (n *Notifier) sendEvent(ctx context.Context, kind Kind, b booking.Booking, 
 	defer cancel()
 
 	// Open one SMTP session for both messages. If dial, TLS, or auth fails,
-	// fail fast and record both recipients as failed without a second dial.
+	// fail fast and record it without a second dial.
 	sess, err := sender.Open(sendCtx)
 	if err != nil {
-		n.recordBothFailed(ctx, b.ID, kind, err, at)
+		n.recordFailed(ctx, b.ID, kind, job, err, at)
 		return err
 	}
 	defer func() { _ = sess.Close() }()
@@ -565,7 +565,7 @@ func (n *Notifier) sendEvent(ctx context.Context, kind Kind, b booking.Booking, 
 	}
 
 	for _, r := range roles {
-		if job != nil && (r.role == RoleVisitor && job.VisitorSent || r.role == RoleOwner && job.OwnerSent) {
+		if job.Sent(string(r.role)) {
 			continue
 		}
 		// A session the last message broke (the server dropped the connection
@@ -721,8 +721,13 @@ func (n *Notifier) loadLogo(cfg *config.Config) ([]byte, string, string) {
 	return data, ct, inlineLogoCID
 }
 
-func (n *Notifier) recordBothFailed(ctx context.Context, bookingID int64, kind Kind, err error, at time.Time) {
+// recordFailed notes a try that failed before it reached anyone, for everyone
+// who still waits for their email. Whoever has it keeps "sent".
+func (n *Notifier) recordFailed(ctx context.Context, bookingID int64, kind Kind, job *store.MailOutboxJob, err error, at time.Time) {
 	for _, role := range []string{store.MailRoleVisitor, store.MailRoleOwner} {
+		if job.Sent(role) {
+			continue
+		}
 		_ = n.Store.RecordMail(ctx, store.MailLog{
 			BookingID:     bookingID,
 			Kind:          string(kind),

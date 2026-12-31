@@ -4,6 +4,10 @@ Notable changes to penciled. Releases are tagged `vX.Y.Z` on GitHub.
 
 ## Unreleased
 
+There is a database update (migration): the table of emails to send gets two new
+columns. It runs by itself at the first start. Back up first, as for every
+update.
+
 ### Fixed
 
 - **The desktop app no longer leaves its server running (#146).** After a force

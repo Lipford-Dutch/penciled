@@ -47,6 +47,12 @@ type MailOutboxJob struct {
 	VisitorSent, OwnerSent bool
 }
 
+// Sent reports whether the email to role has gone out in an earlier try. It is
+// false without a job.
+func (j *MailOutboxJob) Sent(role string) bool {
+	return j != nil && (role == MailRoleVisitor && j.VisitorSent || role == MailRoleOwner && j.OwnerSent)
+}
+
 // MailLog is one row of the mail_log table.
 type MailLog struct {
 	ID            int64
@@ -172,15 +178,16 @@ func (s *Store) LatestMailStatus(ctx context.Context, ids []int64) (map[int64]Ma
 func (s *Store) VisitorMail(ctx context.Context, bookingID int64) (string, error) {
 	var kind, status string
 	var attempts int
-	err := s.db.QueryRowContext(ctx, `SELECT kind, status, attempts FROM mail_outbox
-		WHERE booking_id = ? AND status <> ? ORDER BY id DESC LIMIT 1`, bookingID, MailStatusSkipped).Scan(&kind, &status, &attempts)
+	var visitorSent bool
+	err := s.db.QueryRowContext(ctx, `SELECT kind, status, attempts, visitor_sent FROM mail_outbox
+		WHERE booking_id = ? AND status <> ? ORDER BY id DESC LIMIT 1`, bookingID, MailStatusSkipped).Scan(&kind, &status, &attempts, &visitorSent)
 	if errors.Is(err, sql.ErrNoRows) {
 		return MailStatusOff, nil
 	}
 	if err != nil {
 		return "", err
 	}
-	if status == MailStatusPending && attempts == 0 {
+	if status == MailStatusPending && attempts == 0 && !visitorSent {
 		return MailStatusPending, nil
 	}
 	// The job covers both mails; the log says how the visitor's own went.
