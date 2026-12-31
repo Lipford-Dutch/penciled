@@ -2,7 +2,8 @@ name: Release
 
 # A pushed tag v* runs the acceptance on Linux and macOS, builds the release
 # archives with scripts/build-release.sh and attaches them to the published
-# GitHub release for that tag (creating it if it does not already exist).
+# GitHub release for that tag (creating it if it does not already exist). It
+# does not mark the release Latest.
 #
 # Run by hand (Actions > Release > Run workflow) it is a dry run: the same
 # acceptance and build, with the archives uploaded as workflow artifacts and
@@ -82,7 +83,9 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --verify-tag --generate-notes --title "penciled $TAG" \
+            # Not Latest yet: the desktop installers come later. A person marks it
+            # after the checks on the published files (AGENTS.md).
+            gh release create "$TAG" --verify-tag --latest=false --generate-notes --title "penciled $TAG" \
               || gh release view "$TAG" >/dev/null
           fi
           gh release upload "$TAG" dist/*.tar.gz dist/checksums.txt --clobber

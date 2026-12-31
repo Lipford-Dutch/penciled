@@ -167,6 +167,13 @@ docker build -t penciled . && docker run --rm penciled version
   the desktop one. The desktop workflow never replaces a file on a published
   release, so a bad installer means a new version. Started by hand with a tag,
   from `main`, it tests and builds the tag's commit.
+- A new release is not marked Latest by itself, because its installers come later
+  than the release. When all ten files are up and the checks on the published
+  files have passed, a person runs `gh release edit vX.Y.Z --latest`. Until then
+  `releases/latest`, which the install page, the website and the update commands
+  use, leads to the older version on purpose. Make no other `gh release edit` on
+  the new release before that: by GitHub's documentation an edit may move Latest
+  (not tried). After any edit, look where `releases/latest` leads.
 - Stands alone: it must install and run without any other project.
 - All slot arithmetic is done in UTC with IANA zone names at the edges; never
   store or compare local wall-clock times.
