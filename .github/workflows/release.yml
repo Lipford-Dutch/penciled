@@ -2,12 +2,14 @@ name: Release
 
 # A pushed tag v* runs the acceptance on Linux and macOS, builds the release
 # archives with scripts/build-release.sh and attaches them to the published
-# GitHub release for that tag (creating it if it does not already exist). It
-# does not mark the release Latest.
+# GitHub release for that tag (creating it if it does not already exist) with
+# scripts/publish-release.sh, which never replaces a file. It does not mark the
+# release Latest. Only the publish job may write, and it builds nothing.
 #
 # Run by hand (Actions > Release > Run workflow) it is a dry run: the same
-# acceptance and build, with the archives uploaded as workflow artifacts and
-# no release created.
+# acceptance and build, with the archives kept as a workflow artifact and no
+# release created. In place of publishing, it asks GitHub the same questions
+# about the newest release and prints what would be done.
 on:
   push:
     tags: ['v*']
@@ -43,12 +45,14 @@ jobs:
       - name: Acceptance
         run: bash scripts/accept.sh
 
-  release:
+  build:
     needs: accept
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    permissions:
-      contents: write # only used by the release publish step, on a tag
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      sha: ${{ steps.version.outputs.sha }}
+      artifact: ${{ steps.keep.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -62,7 +66,10 @@ jobs:
           INPUT_VERSION: ${{ inputs.version }}
         run: |
           if [ "$EVENT" = push ]; then v="$TAG"; else v="$INPUT_VERSION"; fi
-          echo "version=$v" >> "$GITHUB_OUTPUT"
+          {
+            echo "version=$v"
+            echo "sha=$(git rev-parse HEAD)"
+          } >> "$GITHUB_OUTPUT"
       - name: Build archives
         env:
           VERSION: ${{ steps.version.outputs.version }}
@@ -71,21 +78,52 @@ jobs:
           tar -xzf "dist/penciled_${VERSION}_linux_amd64.tar.gz" -C "$RUNNER_TEMP" penciled
           test "$("$RUNNER_TEMP/penciled" version)" = "penciled $VERSION"
           cat dist/checksums.txt
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - id: keep
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: penciled-${{ steps.version.outputs.version }}
           path: dist/
           if-no-files-found: error
-      - name: Publish release assets
-        if: github.event_name == 'push'
+
+  publish:
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # makes the release and uploads; no other job may write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.build.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact }}
+          path: dist
+      - name: Publish the archives
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-        run: |
-          if ! gh release view "$TAG" >/dev/null 2>&1; then
-            # Not Latest yet: the desktop installers come later. A person marks it
-            # after the checks on the published files (AGENTS.md).
-            gh release create "$TAG" --verify-tag --latest=false --generate-notes --title "penciled $TAG" \
-              || gh release view "$TAG" >/dev/null
-          fi
-          gh release upload "$TAG" dist/*.tar.gz dist/checksums.txt --clobber
+          SHA: ${{ needs.build.outputs.sha }}
+        run: bash scripts/publish-release.sh dist
+
+  rehearse:
+    if: github.event_name == 'workflow_dispatch'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.build.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact }}
+          path: dist
+      - name: Ask what publishing asks, about the newest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: bash scripts/rehearse-publish.sh dist "$VERSION"

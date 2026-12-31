@@ -19,6 +19,12 @@ if [ "$host" = "$cross" ]; then
   cross=darwin/arm64
 fi
 bash scripts/build-release.sh "$version" "$rel" "$host" "$cross" >/dev/null
+# Built again it is the same, so a release that ran twice has nothing to replace.
+bash scripts/build-release.sh "$version" "$rel-again" "$host" "$cross" >/dev/null
+cmp "$rel/checksums.txt" "$rel-again/checksums.txt" || {
+  echo "accept: two builds of the release archives differ" >&2
+  exit 1
+}
 
 if command -v sha256sum >/dev/null 2>&1; then
   (cd "$rel" && sha256sum -c checksums.txt >/dev/null)
@@ -50,6 +56,11 @@ tar -xzf "$rel/penciled_${version}_${host%/*}_${host#*/}.tar.gz" -C "$rel/x"
 got="$("$rel/x/penciled" version)"
 if [ "$got" != "penciled $version" ]; then
   echo "accept: release binary says '$got', want 'penciled $version'" >&2
+  exit 1
+fi
+# Else the program would differ from clone to clone, by the tags that it has.
+if go version -m "$rel/x/penciled" | grep -Eq 'vcs|penciled[[:space:]]+v'; then
+  echo "accept: the release binary holds a version from git" >&2
   exit 1
 fi
 echo "release archives: ok ($host, $cross)"

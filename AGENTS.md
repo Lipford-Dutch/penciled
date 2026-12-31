@@ -154,7 +154,8 @@ docker build -t penciled . && docker run --rm penciled version
   log, or `PENCILED_SETUP_CODE`.
 - Pushing a `v*` tag publishes: `release.yml` (CLI archives) and
   `release-desktop.yml` (signed desktop builds) upload to a published GitHub
-  release, not a draft. `workflow_dispatch` without a tag is a dry run.
+  release, not a draft. `workflow_dispatch` without a tag is a dry run;
+  `release.yml`'s also plays publishing against the newest release, reading only.
   The desktop one is a caller of `Lipford-Dutch/goc-desktop-kit`, pinned by
   commit; penciled's own parts are `.github/actions/desktop-stage` and
   `desktop/boot-check.sh`. The version in
@@ -163,10 +164,33 @@ docker build -t penciled . && docker run --rm penciled version
 - `release.yml` makes the GitHub release; the desktop workflow no longer does.
   It waits for that release for up to 90 minutes, then adds the four installers
   and `Penciled-<tag>-desktop-checksums.txt`, all of them or none. If
-  `release.yml` fails, no installers go up: re-run it on the tag, then re-run
-  the desktop one. The desktop workflow never replaces a file on a published
-  release, so a bad installer means a new version. Started by hand with a tag,
-  from `main`, it tests and builds the tag's commit.
+  `release.yml` fails, no installers go up: re-run its failed jobs, then re-run
+  the desktop one. Started by hand with a tag, from `main`, the desktop one tests
+  and builds the tag's commit.
+- Neither workflow ever replaces a file on a published release, so a bad file
+  means a new version. In `release.yml` only the `publish` job may write; it
+  uploads what `build` kept, with `scripts/publish-release.sh`: missing files go
+  up, the same ones are skipped, and if one differs, or the tag no longer names
+  the commit that was built, nothing is uploaded.
+- The Go that builds the archives is the `toolchain` line in `go.mod`, exactly;
+  `scripts/build-release.sh` sees to it. A Go security fix does not come by
+  itself: before a release run `go get toolchain@patch`. The archives' files have
+  the time of the commit and the program holds nothing about the clone
+  (`-buildvcs=false`), so the same commit and Go give the same archives.
+- Re-run the *failed jobs* of `release.yml`, which upload the archives that were
+  built first. A complete re-run builds again; if that comes out different, as
+  with another Go, it is refused once files are up, and the answer is a new
+  version.
+- An upload that broke off part way can leave a file on the release that is not
+  whole, and then the job is refused as well. Where GitHub's state of the file is
+  not `uploaded`, the job prints the command to delete that one file by hand;
+  run it, then re-run the failed jobs:
+  `gh api --method DELETE repos/Lipford-Dutch/penciled/releases/assets/<id>`. For
+  any other file that differs it prints both sizes and digests and no command,
+  because it may be a good one. The script never deletes.
+- **Never re-run `release.yml` for v0.3.5 or older; it would replace the published
+  archives.** A re-run uses the workflow of its own tag, and those still upload
+  with `--clobber`.
 - A new release is not marked Latest by itself, because its installers come later
   than the release. When all ten files are up and the checks on the published
   files have passed, a person runs `gh release edit vX.Y.Z --latest`. Until then
