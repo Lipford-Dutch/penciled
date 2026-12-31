@@ -4,6 +4,9 @@
 back. The data folder carries over: a new version updates the database by itself
 on start, and never changes your settings files.
 
+If you press **Retry** beside an email that v0.3.4 or earlier had queued, the
+customer can get it again, because those versions did not note who already had it.
+
 ## The program
 
 Download and check the new archive as in

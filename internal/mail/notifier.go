@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"html"
 	"net/mail"
+	"slices"
 	"strings"
 	"time"
 
@@ -161,8 +162,8 @@ func (n *Notifier) enqueueTx(ctx context.Context, tx *store.Tx, kind Kind, b boo
 }
 
 // ProcessPending delivers due mail_outbox jobs, scheduling retries with backoff
-// on failure and marking jobs failed after maxMailAttempts. Returns the number
-// of jobs processed.
+// on failure and marking jobs failed after maxMailAttempts, or at once when the
+// mail server refuses the address. Returns the number of jobs processed.
 func (n *Notifier) ProcessPending(ctx context.Context, limit int) (int, error) {
 	if paused, err := n.Store.IsOutboundPaused(ctx); err != nil {
 		return 0, err
@@ -234,23 +235,20 @@ func (n *Notifier) processJob(ctx context.Context, job store.MailOutboxJob) erro
 			o.End = job.OldEnd
 			old = &o
 		}
-		sendErr = n.sendEvent(ctx, Kind(job.Kind), b, old, job.Note == NoteDetails)
+		sendErr = n.sendEvent(ctx, Kind(job.Kind), b, old, job.Note == NoteDetails, &job)
 	}
 	if errors.Is(sendErr, errPaused) {
 		return sendErr
 	}
 	now = n.now() // the pause before the next try starts after this one
+	if job.VisitorSent && job.Kind == string(KindConfirmation) && b.Meeting.Method == config.MethodGoogleMeet && b.Meeting.URL == "" {
+		_ = n.Store.EnqueueMeetingLinkIfNeeded(ctx, b.ID, now)
+	}
 	if sendErr == nil {
-		if err := n.Store.MarkMailOutboxSent(ctx, job.ID, now); err != nil {
-			return err
-		}
-		if job.Kind == string(KindConfirmation) && b.Meeting.Method == config.MethodGoogleMeet && b.Meeting.URL == "" {
-			_ = n.Store.EnqueueMeetingLinkIfNeeded(ctx, b.ID, now)
-		}
-		return nil
+		return n.Store.MarkMailOutboxSent(ctx, job.ID, now)
 	}
 	attempts := job.Attempts + 1
-	if attempts >= maxMailAttempts {
+	if attempts >= maxMailAttempts || onlyRefused(sendErr) {
 		_ = n.Store.MarkMailOutboxFailed(ctx, job.ID, attempts, sendErr.Error(), now)
 	} else {
 		_ = n.Store.MarkMailOutboxRetry(ctx, job.ID, attempts, now.Add(mailRetryDelay(attempts)), sendErr.Error(), now)
@@ -302,7 +300,7 @@ func (n *Notifier) deliverSync(ctx context.Context, kind Kind, b booking.Booking
 			}
 		}
 	}
-	return ignorePaused(n.sendEvent(ctx, kind, b, old, details))
+	return ignorePaused(n.sendEvent(ctx, kind, b, old, details, nil))
 }
 
 // ignorePaused treats a paused send as no error: the job stays queued.
@@ -491,7 +489,9 @@ func (n *Notifier) sendMeetingLink(ctx context.Context, b booking.Booking) error
 	return nil
 }
 
-func (n *Notifier) sendEvent(ctx context.Context, kind Kind, b booking.Booking, old *booking.Booking, details bool) error {
+// sendEvent emails the visitor, and a copy to the owner. With a job, it leaves
+// out whoever has had theirs from an earlier try, and notes who gets it now.
+func (n *Notifier) sendEvent(ctx context.Context, kind Kind, b booking.Booking, old *booking.Booking, details bool, job *store.MailOutboxJob) error {
 	if n.Store != nil {
 		if paused, err := n.Store.IsOutboundPaused(ctx); err != nil {
 			return err
@@ -520,13 +520,13 @@ func (n *Notifier) sendEvent(ctx context.Context, kind Kind, b booking.Booking, 
 
 	password, err := cfg.Mail.Password(n.DataDir)
 	if err != nil {
-		n.recordBothFailed(ctx, b.ID, kind, err, at)
+		n.recordFailed(ctx, b.ID, kind, job, err, at)
 		return err
 	}
 
 	seq, err := n.Store.NextICSSequence(ctx, b.ID)
 	if err != nil {
-		n.recordBothFailed(ctx, b.ID, kind, err, at)
+		n.recordFailed(ctx, b.ID, kind, job, err, at)
 		return err
 	}
 
@@ -543,10 +543,10 @@ func (n *Notifier) sendEvent(ctx context.Context, kind Kind, b booking.Booking, 
 	defer cancel()
 
 	// Open one SMTP session for both messages. If dial, TLS, or auth fails,
-	// fail fast and record both recipients as failed without a second dial.
+	// fail fast and record it without a second dial.
 	sess, err := sender.Open(sendCtx)
 	if err != nil {
-		n.recordBothFailed(ctx, b.ID, kind, err, at)
+		n.recordFailed(ctx, b.ID, kind, job, err, at)
 		return err
 	}
 	defer func() { _ = sess.Close() }()
@@ -559,8 +559,15 @@ func (n *Notifier) sendEvent(ctx context.Context, kind Kind, b booking.Booking, 
 		{RoleVisitor, mail.Address{Name: b.Name, Address: b.Email}},
 		{RoleOwner, cfg.Mail.OwnerTo},
 	}
+	if job != nil && job.Attempts%2 == 1 {
+		// The first one may have used up the time of the last try.
+		slices.Reverse(roles)
+	}
 
 	for _, r := range roles {
+		if job.Sent(string(r.role)) {
+			continue
+		}
 		// A session the last message broke (the server dropped the connection
 		// or would not reset) is replaced, so one refused address does not
 		// cost the other recipient their mail.
@@ -582,6 +589,10 @@ func (n *Notifier) sendEvent(ctx context.Context, kind Kind, b booking.Booking, 
 			status = store.MailStatusFailed
 			errText = sendErr.Error()
 			errs = append(errs, fmt.Errorf("%s: %w", r.role, sendErr))
+		} else if job != nil {
+			_ = n.Store.MarkMailRecipientSent(ctx, job.ID, string(r.role))
+			job.VisitorSent = job.VisitorSent || r.role == RoleVisitor
+			job.OwnerSent = job.OwnerSent || r.role == RoleOwner
 		}
 		_ = n.Store.RecordMail(ctx, store.MailLog{
 			BookingID:     b.ID,
@@ -710,8 +721,13 @@ func (n *Notifier) loadLogo(cfg *config.Config) ([]byte, string, string) {
 	return data, ct, inlineLogoCID
 }
 
-func (n *Notifier) recordBothFailed(ctx context.Context, bookingID int64, kind Kind, err error, at time.Time) {
+// recordFailed notes a try that failed before it reached anyone, for everyone
+// who still waits for their email. Whoever has it keeps "sent".
+func (n *Notifier) recordFailed(ctx context.Context, bookingID int64, kind Kind, job *store.MailOutboxJob, err error, at time.Time) {
 	for _, role := range []string{store.MailRoleVisitor, store.MailRoleOwner} {
+		if job.Sent(role) {
+			continue
+		}
 		_ = n.Store.RecordMail(ctx, store.MailLog{
 			BookingID:     bookingID,
 			Kind:          string(kind),

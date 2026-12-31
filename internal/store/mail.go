@@ -43,6 +43,14 @@ type MailOutboxJob struct {
 	LastError    string
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
+	// Which of the two emails of the job have gone out.
+	VisitorSent, OwnerSent bool
+}
+
+// Sent reports whether the email to role has gone out in an earlier try. It is
+// false without a job.
+func (j *MailOutboxJob) Sent(role string) bool {
+	return j != nil && (role == MailRoleVisitor && j.VisitorSent || role == MailRoleOwner && j.OwnerSent)
 }
 
 // MailLog is one row of the mail_log table.
@@ -170,15 +178,16 @@ func (s *Store) LatestMailStatus(ctx context.Context, ids []int64) (map[int64]Ma
 func (s *Store) VisitorMail(ctx context.Context, bookingID int64) (string, error) {
 	var kind, status string
 	var attempts int
-	err := s.db.QueryRowContext(ctx, `SELECT kind, status, attempts FROM mail_outbox
-		WHERE booking_id = ? AND status <> ? ORDER BY id DESC LIMIT 1`, bookingID, MailStatusSkipped).Scan(&kind, &status, &attempts)
+	var visitorSent bool
+	err := s.db.QueryRowContext(ctx, `SELECT kind, status, attempts, visitor_sent FROM mail_outbox
+		WHERE booking_id = ? AND status <> ? ORDER BY id DESC LIMIT 1`, bookingID, MailStatusSkipped).Scan(&kind, &status, &attempts, &visitorSent)
 	if errors.Is(err, sql.ErrNoRows) {
 		return MailStatusOff, nil
 	}
 	if err != nil {
 		return "", err
 	}
-	if status == MailStatusPending && attempts == 0 {
+	if status == MailStatusPending && attempts == 0 && !visitorSent {
 		return MailStatusPending, nil
 	}
 	// The job covers both mails; the log says how the visitor's own went.
@@ -227,7 +236,7 @@ func (s *Store) DueMailOutbox(ctx context.Context, now time.Time, limit int) ([]
 	if limit <= 0 {
 		limit = 20
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT id, booking_id, kind, old_start, old_end, note, booking_start, status, attempts, next_try_at, last_error, created_at, updated_at
+	rows, err := s.db.QueryContext(ctx, `SELECT id, booking_id, kind, old_start, old_end, note, booking_start, status, attempts, next_try_at, last_error, created_at, updated_at, visitor_sent, owner_sent
 		FROM mail_outbox WHERE status = ? AND next_try_at <= ? ORDER BY id LIMIT ?`,
 		MailStatusPending, formatTime(now), limit)
 	if err != nil {
@@ -238,7 +247,7 @@ func (s *Store) DueMailOutbox(ctx context.Context, now time.Time, limit int) ([]
 	for rows.Next() {
 		var j MailOutboxJob
 		var oldStart, oldEnd, bookingStart, nextTry, created, updated string
-		if err := rows.Scan(&j.ID, &j.BookingID, &j.Kind, &oldStart, &oldEnd, &j.Note, &bookingStart, &j.Status, &j.Attempts, &nextTry, &j.LastError, &created, &updated); err != nil {
+		if err := rows.Scan(&j.ID, &j.BookingID, &j.Kind, &oldStart, &oldEnd, &j.Note, &bookingStart, &j.Status, &j.Attempts, &nextTry, &j.LastError, &created, &updated, &j.VisitorSent, &j.OwnerSent); err != nil {
 			return nil, err
 		}
 		if oldStart != "" {
@@ -268,6 +277,19 @@ func (s *Store) DueMailOutbox(ctx context.Context, now time.Time, limit int) ([]
 		out = append(out, j)
 	}
 	return out, rows.Err()
+}
+
+// MarkMailRecipientSent notes that the job's email to one recipient has gone
+// out, so that no later try, by itself or by hand, sends it again.
+func (s *Store) MarkMailRecipientSent(ctx context.Context, id int64, role string) error {
+	column := "visitor_sent"
+	if role == MailRoleOwner {
+		column = "owner_sent"
+	}
+	return s.WithTx(ctx, func(tx *Tx) error {
+		_, err := tx.q.ExecContext(ctx, `UPDATE mail_outbox SET `+column+` = 1 WHERE id = ?`, id)
+		return err
+	})
 }
 
 // MarkMailOutboxSent marks job id as sent.

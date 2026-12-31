@@ -40,7 +40,8 @@ func (s *Store) SetBookingMeetingURL(ctx context.Context, bookingID int64, rawUR
 	return changed, err
 }
 
-// NotifyMeetingLinkMail either releases a held confirmation mail job so it
+// NotifyMeetingLinkMail either releases a confirmation mail job that the
+// customer has not had yet, so it
 // goes out immediately with the new link, or enqueues a follow-up
 // "meeting_link" mail job when confirmation has already been sent (or when
 // forceFollowUp is true, e.g. the owner manually entered or replaced a link).
@@ -48,7 +49,7 @@ func (tx *Tx) NotifyMeetingLinkMail(ctx context.Context, bookingID int64, forceF
 	ts := formatTime(now)
 	res, err := tx.q.ExecContext(ctx, `UPDATE mail_outbox
 		SET next_try_at = ?, updated_at = ?
-		WHERE booking_id = ? AND kind = ? AND status = ?`,
+		WHERE booking_id = ? AND kind = ? AND status = ? AND visitor_sent = 0`,
 		ts, ts, bookingID, MailKindConfirmation, MailStatusPending)
 	if err != nil {
 		return err

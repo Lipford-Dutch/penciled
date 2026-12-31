@@ -4,9 +4,11 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"errors"
 	"fmt"
 	"net"
 	"net/smtp"
+	"net/textproto"
 	"strconv"
 	"strings"
 	"time"
@@ -139,6 +141,27 @@ func (s *Sender) Open(ctx context.Context) (*Session, error) {
 	return &Session{client: client}, nil
 }
 
+// refusedError means that the mail server will not take mail for the address,
+// now or later (a 5xx reply to RCPT). Another try would get the same answer.
+type refusedError struct{ err error }
+
+func (e *refusedError) Error() string { return "rcpt to: " + e.err.Error() }
+func (e *refusedError) Unwrap() error { return e.err }
+
+// onlyRefused reports whether every email that err is about was refused.
+func onlyRefused(err error) bool {
+	if joined, ok := err.(interface{ Unwrap() []error }); ok {
+		for _, one := range joined.Unwrap() {
+			if !onlyRefused(one) {
+				return false
+			}
+		}
+		return true
+	}
+	var refused *refusedError
+	return errors.As(err, &refused)
+}
+
 // Send transmits one raw RFC 5322 message over the open session.
 func (sess *Session) Send(from, to string, raw []byte) error {
 	if strings.ContainsAny(from, "\r\n\x00") || strings.ContainsAny(to, "\r\n\x00") {
@@ -154,6 +177,9 @@ func (sess *Session) Send(from, to string, raw []byte) error {
 	// turned away as a nested MAIL command.
 	if err := sess.client.Rcpt(to); err != nil {
 		sess.broken = sess.client.Reset() != nil
+		if reply := (*textproto.Error)(nil); errors.As(err, &reply) && reply.Code >= 500 {
+			return &refusedError{err}
+		}
 		return fmt.Errorf("rcpt to: %w", err)
 	}
 	wc, err := sess.client.Data()
