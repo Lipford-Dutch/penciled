@@ -4,6 +4,13 @@ Notable changes to penciled. Releases are tagged `vX.Y.Z` on GitHub.
 
 ## Unreleased
 
+### Updating
+
+- **The Mac app now needs macOS 15 or newer.** v0.3.5 is the last version of the
+  desktop app for an older Mac. The standalone server is not affected.
+- **The Linux AppImage now runs on Ubuntu 24.04 and Debian 13 too.**
+  v0.3.5's needed Ubuntu 26.04.
+
 ### Fixed
 
 - **A repeated email can now be recognised as the same one (#154).** When a mail

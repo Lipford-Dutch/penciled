@@ -1,7 +1,7 @@
 # The signed desktop installers. How they are built, signed, checked and
 # published is in Lipford-Dutch/goc-desktop-kit (docs/RELEASE.md there), used
 # at the commit pinned below; what is penciled's own is in
-# .github/actions/desktop-stage and desktop/boot-check.sh.
+# .github/actions/desktop-stage, desktop/boot-check.sh and desktop/server-version.sh.
 name: Release Desktop
 
 on:
@@ -41,12 +41,16 @@ jobs:
     permissions:
       contents: write
       actions: read
-    uses: Lipford-Dutch/goc-desktop-kit/.github/workflows/release-desktop.yml@a929281d3ce5373dbd18a27c6990804915cec95b # goc-desktop-kit main after #37
+    uses: Lipford-Dutch/goc-desktop-kit/.github/workflows/release-desktop.yml@3b483e5b74cb6f90877d7e6b2d1b14a03b1e3611 # goc-desktop-kit main after #42
     with:
       product: Penciled
       artifact_prefix: Penciled
       release_tag: ${{ inputs.release_tag }}
       compare_with: ${{ inputs.compare_with }}
+      # The app has a shell of its own, not the kit's crate.
+      own_shell: true
+      # desktop/server-version.sh prints the label that desktop-stage stamps in.
+      server_version: label
       # release.yml makes the release; the installers are added once it is out.
       wait_for_release: true
     secrets:

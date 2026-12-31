@@ -1,15 +1,13 @@
 #!/usr/bin/env bash
-# Starts the desktop app's Linux packages in plain containers and compares each
-# result with what docs/install.md tells people. Needs Docker. Nothing starts it
+# Starts the desktop app's Linux packages in a Debian 13 and compares each
+# result with what docs/install.md tells people. In Ubuntu the release workflow
+# starts them itself (goc-desktop-kit). Needs Docker. Nothing starts this script
 # by itself: run it on a dry run's files before the tag, and on the published
 # ones when all five desktop files are on the release page.
 #   gh run download <dry run> -n desktop-linux -D files
 #   gh release download <tag> -p '*Linux*' -D files
-# Usage: linux-starts.sh <folder with one .deb and one .AppImage> [system]
+# Usage: linux-starts.sh <folder with one .deb and one .AppImage>
 # STARTS_LIMIT: seconds for each case (1200).
-#
-# Not to keep: once the pinned goc-desktop-kit starts both packages in Ubuntu
-# itself (its #39), cut this to Debian 13 or remove it in that pin's pull request.
 #
 # Every case ends with one of three results:
 #   starts          The window runs, and its server's first page, redirects
@@ -19,18 +17,9 @@
 #                   which.
 #   no result       The app was not tried to the end, such as when a download broke
 #                   off or no time was left. It is never taken for another one.
-# It is red if a case has no result, or another one than is written below.
+# It is red unless every case starts. The AppImage of v0.3.5 and older does not:
+# it was built on a newer system than Debian 13.
 set -euo pipefail
-
-# system, package, result, and for "no" what the reason must name
-expected='
-ubuntu:24.04 deb      yes
-ubuntu:24.04 appimage no  GLIBC_2\.[0-9]+.*not.found
-ubuntu:26.04 deb      yes
-ubuntu:26.04 appimage yes
-debian:13    deb      yes
-debian:13    appimage no  GLIBC_2\.[0-9]+.*not.found|libgpg-error
-'
 
 # ---- In the container: <deb|appimage> <with|without> time zone files --------
 inside() {
@@ -41,10 +30,13 @@ inside() {
   export DEBIAN_FRONTEND=noninteractive HOME=/root/home
   mkdir -p "$HOME" /work
 
+  # The first line is what this check itself uses. The second is only what each of
+  # Debian 13's desktops installs (task-*-desktop), which an AppImage leaves to the
+  # system. libgpg-error0 is one of them; a system without a desktop does not have it.
   stage "installing what a desktop has"
   must apt-get update
-  must apt-get install -y --no-install-recommends xvfb xauth dbus-x11 curl procps iproute2 \
-    libgtk-3-0t64 libegl1 libgl1 libgles2 libfontconfig1 fonts-dejavu-core ca-certificates tzdata
+  must apt-get install -y --no-install-recommends xvfb xauth dbus-x11 curl procps iproute2 tzdata \
+    libgtk-3-0t64 libegl1 libgl1 libgles2 libfontconfig1 libgpg-error0 fonts-dejavu-core ca-certificates
 
   stage "installing the package"
   if [ "$kind" = deb ]; then
@@ -93,7 +85,6 @@ fi
 
 # ---- On this machine --------------------------------------------------------
 files="$(cd "$1" && pwd)"
-only="${2:-}"
 limit="${STARTS_LIMIT:-1200}"
 self="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
 for kind in deb AppImage; do
@@ -103,9 +94,8 @@ done
 
 failed=0 cases=0 log="$(mktemp)"
 trap 'rm -f "$log"' EXIT
-while read -r system kind want why; do
-  [ -n "$system" ] || continue
-  [ -z "$only" ] || [ "$only" = "$system" ] || continue
+system=debian:13
+for kind in deb appimage; do
   for zones in without with; do
     cases=$((cases + 1)) status=0
     name="linux-starts-$$-$cases"
@@ -119,17 +109,15 @@ while read -r system kind want why; do
     elif [ -z "$result" ]; then
       result="no result: ended with $status while ${at:-getting the container}: $(tail -1 "$log")"
     fi
-    case "$want:$result" in
-      yes:starts:*) verdict=ok ;;
-      no:"does not start:"*) if grep -qE "$why" <<< "$result"; then verdict=ok; else verdict="WRONG REASON"; fi ;;
-      *:"no result:"*) verdict="NO RESULT" ;;
-      *) verdict=SURPRISE ;;
+    case "$result" in
+      starts:*) verdict=ok ;;
+      "no result:"*) verdict="NO RESULT" ;;
+      *) verdict=WRONG ;;
     esac
     [ "$verdict" = ok ] || failed=$((failed + 1))
     printf '%-12s %-12s %-8s %-7s time zones  %s\n' "$verdict" "$system" "$kind" "$zones" "$result"
   done
-done <<< "$expected"
+done
 
-[ "$cases" -gt 0 ] || { echo "No case for \"$only\"" >&2; exit 2; }
-echo "$((cases - failed)) of $cases cases as docs/install.md says"
+echo "$((cases - failed)) of $cases cases start; docs/install.md says that all do"
 [ "$failed" = 0 ]
