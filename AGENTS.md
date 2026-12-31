@@ -175,17 +175,22 @@ docker build -t penciled . && docker run --rm penciled version
 - The Go that builds the archives is the `toolchain` line in `go.mod`, exactly;
   `scripts/build-release.sh` sees to it. A Go security fix does not come by
   itself: before a release run `go get toolchain@patch`. The archives' files have
-  the time of the commit, so the same commit and Go give the same archives.
+  the time of the commit and the program holds nothing about the clone
+  (`-buildvcs=false`), so the same commit and Go give the same archives.
 - Re-run the *failed jobs* of `release.yml`, which upload the archives that were
   built first. A complete re-run builds again; if that comes out different, as
   with another Go, it is refused once files are up, and the answer is a new
   version.
 - An upload that broke off part way can leave a file on the release that is not
-  whole, and then the job is refused as well. It prints both sizes and digests.
-  Only if the one there is not `uploaded`, or is smaller than ours in a re-run of
-  the failed jobs, delete that one file by hand and re-run the failed jobs:
-  `gh api --method DELETE repos/Lipford-Dutch/penciled/releases/assets/<id>` (the
-  job prints it with the id, where that can be the case). The script never deletes.
+  whole, and then the job is refused as well. Where GitHub's state of the file is
+  not `uploaded`, the job prints the command to delete that one file by hand;
+  run it, then re-run the failed jobs:
+  `gh api --method DELETE repos/Lipford-Dutch/penciled/releases/assets/<id>`. For
+  any other file that differs it prints both sizes and digests and no command,
+  because it may be a good one. The script never deletes.
+- **Never re-run `release.yml` for v0.3.5 or older; it would replace the published
+  archives.** A re-run uses the workflow of its own tag, and those still upload
+  with `--clobber`.
 - A new release is not marked Latest by itself, because its installers come later
   than the release. When all ten files are up and the checks on the published
   files have passed, a person runs `gh release edit vX.Y.Z --latest`. Until then

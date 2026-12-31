@@ -9,8 +9,9 @@
 # <outdir>/checksums.txt lists their SHA-256. Bash 3.2 compatible (macOS).
 #
 # The same commit gives the same archives, byte for byte: the Go is exactly the
-# one on the toolchain line of go.mod (fetched if this machine has another), and
-# every file in an archive has the time of the commit.
+# one on the toolchain line of go.mod (fetched if this machine has another),
+# every file in an archive has the time of the commit, and the program holds
+# nothing about the clone it was built in, whose tags may differ (-buildvcs).
 set -eu
 
 if [ "$#" -lt 2 ]; then
@@ -86,7 +87,7 @@ for target in $targets; do
   dir="$stage/$name"
   mkdir -p "$dir"
   echo "build-release: $name"
-  CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" go build -trimpath \
+  CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" go build -trimpath -buildvcs=false \
     -ldflags "-s -w -X main.version=$version" -o "$dir/penciled" ./cmd/penciled
   cp "$root/LICENSE" "$root/README.md" "$root/THIRD_PARTY_NOTICES.md" "$dir/"
   chmod 755 "$dir/penciled"

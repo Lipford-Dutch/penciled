@@ -59,6 +59,7 @@ answer="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --j
   | "release \(.id) \(.draft)", (.assets[] | "asset \(.id) \(.state) \(.size) \(.digest) \(.name)")')"
 releases="$(grep -c '^release ' <<< "$answer" || true)"
 [ "$releases" -le 1 ] || refuse "there are $releases releases for $TAG"
+draft="$(awk '$1 == "release" { print $3 }' <<< "$answer")"
 
 upload=()
 differ=""
@@ -80,10 +81,11 @@ for name in "${names[@]}"; do
   echo "$name: already there, and NOT the same"
   echo "  there: $state, $size bytes, $digest"
   echo "  ours:  $bytes bytes, sha256:$ours"
-  # Only where it can be so, and never in a dry run, which looks at good files.
-  if [ -z "$dry" ] && { [ "$state" != uploaded ] || [ "$size" -lt "$bytes" ]; }; then
-    echo "  Its upload may have broken off. AGENTS.md says how to tell. If it did, delete"
-    echo "  this one file by hand and re-run the failed jobs:"
+  # Only for a file that GitHub says is not whole. One that is smaller than ours
+  # can be good: the tag may have been pushed again on another commit.
+  if [ -z "$dry" ] && [ "$state" != uploaded ]; then
+    echo "  Its upload broke off (AGENTS.md). Delete this one file by hand and re-run"
+    echo "  the failed jobs:"
     echo "    gh api --method DELETE repos/$GITHUB_REPOSITORY/releases/assets/$id"
   fi
 done
@@ -107,3 +109,6 @@ if [ "${#upload[@]}" -gt 0 ]; then
   gh release upload "$TAG" "${upload[@]}"
 fi
 echo "Uploaded ${#upload[@]} of ${#names[@]} files to $TAG."
+if [ "$draft" = true ]; then
+  echo "::warning::The release $TAG is a draft, which nobody else can see and the desktop workflow waits for. A person has to publish it."
+fi

@@ -58,6 +58,11 @@ if [ "$got" != "penciled $version" ]; then
   echo "accept: release binary says '$got', want 'penciled $version'" >&2
   exit 1
 fi
+# Else the program would differ from clone to clone, by the tags that it has.
+if go version -m "$rel/x/penciled" | grep -Eq 'vcs|penciled[[:space:]]+v'; then
+  echo "accept: the release binary holds a version from git" >&2
+  exit 1
+fi
 echo "release archives: ok ($host, $cross)"
 
 if ! command -v docker >/dev/null 2>&1 || ! docker info >/dev/null 2>&1; then

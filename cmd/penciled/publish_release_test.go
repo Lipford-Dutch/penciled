@@ -64,10 +64,10 @@ func TestPublishReleaseNeverReplaces(t *testing.T) {
 
 	// change gets the assets of a release that has all five files.
 	type setup struct {
-		noRelease, noAnswer, twoReleases bool
-		tagNames                         string
-		change                           func([]fakeAsset) []fakeAsset
-		spoil                            func(dist string) error
+		noRelease, noAnswer, twoReleases, draft bool
+		tagNames                                string
+		change                                  func([]fakeAsset) []fakeAsset
+		spoil                                   func(dist string) error
 	}
 	upload := func(which ...string) string { return "release upload v1.2.3 " + strings.Join(which, " ") }
 	for name, c := range map[string]struct {
@@ -113,13 +113,20 @@ func TestPublishReleaseNeverReplaces(t *testing.T) {
 			}},
 			refused: true, wantOut: "gh api --method DELETE repos/o/r/releases/assets/2\n",
 		},
-		"a file that is cut short": {
+		// Good files, only smaller than ours: no command to delete one.
+		"the tag was pushed again on another commit": {
 			setup: setup{change: func(a []fakeAsset) []fakeAsset {
-				a[1].Digest = new("sha256:" + strings.Repeat("0", 64))
-				a[1].Size--
+				for i := range a {
+					a[i].Digest = new("sha256:" + strings.Repeat("0", 64))
+					a[i].Size--
+				}
 				return a
 			}},
-			refused: true, wantOut: "gh api --method DELETE repos/o/r/releases/assets/2\n",
+			refused: true, wantOut: "A published file is never replaced",
+		},
+		"the release is a draft": {
+			setup:    setup{draft: true, change: func(a []fakeAsset) []fakeAsset { return a[1:] }},
+			wantDone: []string{upload(names[0])}, wantOut: "::warning::The release v1.2.3 is a draft",
 		},
 		"not finished, with the right digest": {
 			setup:   setup{change: func(a []fakeAsset) []fakeAsset { a[1].State = "starter"; return a }},
@@ -176,7 +183,7 @@ func TestPublishReleaseNeverReplaces(t *testing.T) {
 				}
 			}
 			release := func(tag string) map[string]any {
-				return map[string]any{"id": 7, "tag_name": tag, "draft": false, "assets": assets}
+				return map[string]any{"id": 7, "tag_name": tag, "draft": c.draft, "assets": assets}
 			}
 			releases := []any{release("v1.2.2")}
 			if !c.noRelease {
@@ -224,6 +231,9 @@ func TestPublishReleaseNeverReplaces(t *testing.T) {
 			// The command to delete a file is for one that broke off, not a whole one.
 			if strings.Contains(out, "DELETE") != strings.Contains(c.wantOut, "assets/2") {
 				t.Errorf("tells how to delete:\n%s", out)
+			}
+			if strings.Contains(out, "::warning::") != c.draft {
+				t.Errorf("warning of a draft:\n%s", out)
 			}
 			if strings.Join(done, "\n") != strings.Join(c.wantDone, "\n") {
 				t.Errorf("did\n%q, want\n%q\n%s", done, c.wantDone, out)
