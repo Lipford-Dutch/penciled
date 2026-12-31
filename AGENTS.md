@@ -10,7 +10,7 @@ service areas, travel time, crews) is one option, chosen by `[business] mode`.
 `scripts/accept.sh` on Linux and macOS.
 
 ## Status
-M0 to M8 (#1 to #9) and the work since, up to v0.3.4, are released.
+M0 to M8 (#1 to #9) and the work since, up to v0.3.5, are released.
 `CHANGELOG.md` says what each release has; a merge after the latest tag is not
 released yet. Still to check before v1: re-run #16 against a
 real Google account, and try first-run setup in Docker.

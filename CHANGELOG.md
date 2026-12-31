@@ -2,11 +2,29 @@
 
 Notable changes to penciled. Releases are tagged `vX.Y.Z` on GitHub.
 
-## Unreleased
+## v0.3.5 (2026-12-30)
 
-There is a database update (migration): the table of emails to send gets two new
-columns. It runs by itself at the first start. Back up first, as for every
-update.
+Fixes for emails that customers got more than once, and for a desktop app that
+left its server running.
+
+### Updating
+
+- **Back up first.** There is a database update (migration): the table of emails
+  to send gets two new columns. It runs by itself at the first start.
+- **Docker: stop the old version with more time, this once.** It allows only 10
+  seconds, which can cut off an email that is being sent. For the backup, stop
+  it with `docker compose stop -t 60`. Then, in place of
+  `docker compose up -d --build`, run `docker compose build`,
+  `docker compose stop -t 60` and `docker compose up -d`.
+- **If you use a `compose.yaml` or `penciled.service` of your own,** give penciled
+  60 seconds to stop in it. The guide's **Updating** page has the lines, under
+  **If you installed v0.3.4 or earlier**.
+- **Never start an older version on updated data.** To go back, restore the
+  backup from before the update first.
+- Pressing **Retry** beside an email that an older version had queued can send it
+  to the customer again, because older versions did not note who already had it.
+- **Linux desktop app:** on Ubuntu 24.04 or Debian 13, use the `.deb` package. The
+  AppImage does not start there. It needs Ubuntu 26.04 or newer.
 
 ### Fixed
 
@@ -26,9 +44,7 @@ update.
   when it refuses the customer's. Each new try sends only what has not gone out.
   A refused address is listed under **Delivery** at once, not after five tries.
 - Docker and systemd now give penciled 60 seconds to stop, so that an update or
-  a restart does not cut an email that is being sent. If you use your own
-  `compose.yaml` or `penciled.service`, change it as in
-  **Updating**, under **If you installed v0.3.4 or earlier**.
+  a restart does not cut an email that is being sent.
 - Opening the desktop app twice no longer runs two servers. The second window
   says that Penciled is already open.
 - `penciled serve` refuses to start on a data folder that another server is

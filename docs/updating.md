@@ -111,7 +111,7 @@ the backup from before the update.
 
 ```console
 $ docker compose stop
-$ git checkout v0.3.3
+$ git checkout v0.3.4
 $ docker compose build
 ```
 
