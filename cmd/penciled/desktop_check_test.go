@@ -50,7 +50,13 @@ func TestDesktopCheckKnowsWhoseServerItIs(t *testing.T) {
 		{"a folder with a longer name", macDir, process{parent: 1, command: macApp + " serve --data " + macDir + "-old --addr 127.0.0.1:1"}, notOnThisFolder},
 		{"by hand, no folder named", macDir, process{parent: 1, command: "./penciled serve"}, notOnThisFolder},
 		{"an assistant", macDir, process{parent: 60, command: macApp + " mcp --data " + macDir}, notOnThisFolder},
-		{"another program", macDir, process{parent: 1, command: "/x/resources/bin/other" + ours}, notOnThisFolder},
+		{"another program, never stopped", macDir, process{parent: 1, command: "/x/resources/bin/other" + ours}, otherServer},
+		{"by hand, folder before serve", macDir, process{parent: 50, command: "./penciled --data " + macDir + " serve"}, otherServer},
+		{"by hand, folder before serve and more after", macDir, process{parent: 50, command: "./penciled --data " + macDir + " serve --restore"}, otherServer},
+		{"by hand, no folder named, but it has the data", macDir, process{parent: 50, command: "./penciled serve", hasData: true}, otherServer},
+		{"by hand, relative folder", macDir, process{parent: 50, command: "./penciled serve --data .", hasData: true}, otherServer},
+		{"by hand, the system does not say", macDir, process{parent: 50, command: "./penciled serve", dataUnknown: true}, unclearServer},
+		{"an assistant that has the data", macDir, process{parent: 60, command: macApp + " mcp", hasData: true}, notOnThisFolder},
 	} {
 		if got := (&desktopCheck{dir: tc.dir}).kind(tc.p); got != tc.want {
 			t.Errorf("%s: kind %d, want %d", tc.name, got, tc.want)
@@ -60,6 +66,8 @@ func TestDesktopCheckKnowsWhoseServerItIs(t *testing.T) {
 
 func TestDesktopCheckStopsOnlyALeftoverServer(t *testing.T) {
 	left := process{pid: 10, parent: 1, started: "a", command: macApp + " serve --data " + macDir + " --addr 127.0.0.1:1"}
+	finishing := left
+	finishing.command += " --stop-with-app"
 	open := process{pid: 11, parent: 50, started: "a", parentName: "penciled-desktop", command: left.command}
 	unclear := process{pid: 12, parent: 50, started: "a", parentName: "bash", command: left.command}
 	byHand := process{pid: 13, parent: 50, started: "a", command: "penciled serve --data " + macDir + " " + secret}
@@ -75,6 +83,7 @@ func TestDesktopCheckStopsOnlyALeftoverServer(t *testing.T) {
 		{name: "nothing runs"},
 		{name: "one left", running: []process{left}, stops: "ask 10"},
 		{name: "one left that must be ended", running: []process{left}, ignores: "ask", stops: "ask 10, end 10"},
+		{name: "one of this version that must be ended", running: []process{finishing}, stops: "end 10"},
 		{name: "one left that stays", running: []process{left}, ignores: "ask end", say: sayStuck, stops: "ask 10, end 10"},
 		{name: "an open app", running: []process{open}, say: sayInUse},
 		{name: "one left and an open app", running: []process{left, open}, say: sayInUse, stops: "ask 10"},
@@ -101,7 +110,9 @@ func TestDesktopCheckStopsOnlyALeftoverServer(t *testing.T) {
 			}
 			var out bytes.Buffer
 			var stops []string
-			c := newDesktopCheck(dir, &out)
+			var note bytes.Buffer
+			c := newDesktopCheck(dir, &out, &note)
+			c.notice = 30 * time.Millisecond
 			c.gentle, c.forced, c.inUse, c.between = 60*time.Millisecond, 60*time.Millisecond, 60*time.Millisecond, 5*time.Millisecond
 			c.list = func() ([]process, error) { return running, tc.listErr }
 			c.stop = func(p process, force bool) {
@@ -124,6 +135,10 @@ func TestDesktopCheckStopsOnlyALeftoverServer(t *testing.T) {
 			}
 			if say := c.run(); say != tc.say {
 				t.Errorf("says %q, want %q", say, tc.say)
+			}
+			slow := strings.Contains(tc.stops, "end") // the leftover took its whole time
+			if got := note.String(); (slow && got != stillFinishing+"\n") || (!slow && got != "") {
+				t.Errorf("told the app %q, slow: %v", got, slow)
 			}
 			if got := strings.Join(stops, ", "); got != tc.stops {
 				t.Errorf("stopped %q, want %q", got, tc.stops)

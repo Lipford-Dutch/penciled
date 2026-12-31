@@ -11,6 +11,12 @@ Notable changes to penciled. Releases are tagged `vX.Y.Z` on GitHub.
   second one on the same appointments. Customers could then get an email twice,
   and a backup made at that moment could be damaged. Now the server stops when
   the app is gone, and the app stops one that an older version left.
+- **An email is no longer sent twice when you quit the desktop app while it is
+  being sent (#148).** The app cut its server off. Now the server finishes the
+  email first, and the app does not wait for it.
+- A mail server that takes an email but never answers no longer gets it again
+  within seconds, without end. Penciled gives it 30 seconds, notes a failed try,
+  and tries again after its usual pauses, five times at most.
 - Opening the desktop app twice no longer runs two servers. The second window
   says that Penciled is already open.
 - `penciled serve` refuses to start on a data folder that another server is

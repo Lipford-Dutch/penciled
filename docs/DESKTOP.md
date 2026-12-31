@@ -130,12 +130,20 @@ lines say what went wrong.
 For whoever looks after your computers.
 
 - **Local server.** The app starts its own copy of `penciled` on `127.0.0.1`
-  and stops it when you quit or connect to a server. If the app is force quit,
-  its server stops by itself within a few seconds. It keeps one port per data
-  folder in `local-ports.json`, and picks another only when that one is taken.
+  and stops it when you quit or connect to a server. After a force quit it stops
+  too. It first finishes what it is doing, so it can stay a few seconds longer
+  than the app, or up to 45 seconds if it is sending an email and the mail
+  server does not answer. If you open the app again before that, it waits,
+  and says so after 3 seconds. It
+  keeps one port per data folder in `local-ports.json`, and picks another only
+  when that one is taken.
 - **One server at a time.** Before it starts, the app stops a server that an
   earlier run left. If another copy of the app is open, or something else uses
-  the folder, it starts nothing and says so.
+  the folder, it starts nothing and says so. It finds a server that you started
+  yourself by the database it has open. It cannot see one from v0.3.4 or older
+  if another user of the computer runs it, if it runs on another computer that
+  shares the folder, or if its program is not called `penciled`. A newer one
+  locks the folder, so the app says that something uses it.
 - **Public address.** `PENCILED_BASE_URL` is set to the local address only
   while `config.toml` has no `[server] base_url`. A new port never pauses
   sending: see

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -16,9 +17,11 @@ import (
 // firstSyncTimeout bounds the calendar sync serve runs before it listens.
 const firstSyncTimeout = 30 * time.Second
 
-// deliveryDrainTimeout bounds how long serve waits for queued mail and
-// calendar write-backs to finish when shutting down.
-const deliveryDrainTimeout = 5 * time.Second
+// deliveryDrainTimeout is how long serve goes on starting queued mail and
+// calendar write-backs when shutting down. A mail that has been started is
+// finished, which takes up to 30 seconds more if the mail server does not
+// answer. Cutting it would send it again after the next start.
+var deliveryDrainTimeout = 5 * time.Second
 
 // startCalendars always starts the background sync loop so calendars added
 // after serve starts (via /admin/calendars or config edits) sync immediately
@@ -49,6 +52,7 @@ func startDeliveryWorker(svc *booking.Service, nowFn func() time.Time, logf func
 	wakeCh := make(chan struct{}, 1)
 	stopCh := make(chan struct{})
 	done := make(chan struct{})
+	base, cancelBase := context.WithCancel(context.Background())
 
 	mn := &mail.Notifier{DataDir: svc.DataDir, Store: svc.Store, Clock: nowFn}
 	cw := calendar.NewWriter(svc.DataDir, svc.Store, googleEndpoints)
@@ -63,10 +67,16 @@ func startDeliveryWorker(svc *booking.Service, nowFn func() time.Time, logf func
 				logf("penciled: calendar write-back: %v", err)
 			}
 		}
-		if _, err := mn.ProcessPending(ctx, 20); err != nil && ctx.Err() == nil {
+		if ctx.Err() != nil {
+			return // out of time; the queue waits for the next round
+		}
+		if _, err := mn.ProcessPending(ctx, 20); err != nil && !errors.Is(err, context.Canceled) {
 			logf("penciled: mail delivery: %v", err)
 		}
-		if _, err := mn.ProcessReminders(ctx, 20); err != nil && ctx.Err() == nil {
+		if ctx.Err() != nil {
+			return
+		}
+		if _, err := mn.ProcessReminders(ctx, 20); err != nil && !errors.Is(err, context.Canceled) {
 			logf("penciled: reminder mail: %v", err)
 		}
 	}
@@ -76,23 +86,21 @@ func startDeliveryWorker(svc *booking.Service, nowFn func() time.Time, logf func
 		ticker := time.NewTicker(15 * time.Second)
 		defer ticker.Stop()
 		// Drain anything left pending from a previous run.
-		initCtx, cancelInit := context.WithTimeout(context.Background(), 30*time.Second)
+		initCtx, cancelInit := context.WithTimeout(base, 30*time.Second)
 		runOnce(initCtx)
 		cancelInit()
 
 		for {
 			select {
 			case <-stopCh:
-				drainCtx, cancelDrain := context.WithTimeout(context.Background(), deliveryDrainTimeout)
-				runOnce(drainCtx)
-				cancelDrain()
+				runOnce(base)
 				return
 			case <-wakeCh:
-				workCtx, cancelWork := context.WithTimeout(context.Background(), 30*time.Second)
+				workCtx, cancelWork := context.WithTimeout(base, 30*time.Second)
 				runOnce(workCtx)
 				cancelWork()
 			case <-ticker.C:
-				workCtx, cancelWork := context.WithTimeout(context.Background(), 30*time.Second)
+				workCtx, cancelWork := context.WithTimeout(base, 30*time.Second)
 				runOnce(workCtx)
 				cancelWork()
 			}
@@ -106,6 +114,8 @@ func startDeliveryWorker(svc *booking.Service, nowFn func() time.Time, logf func
 		}
 	}
 	drain = func() {
+		defer time.AfterFunc(deliveryDrainTimeout, cancelBase).Stop()
+		defer cancelBase()
 		close(stopCh)
 		<-done
 	}
