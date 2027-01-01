@@ -29,7 +29,7 @@ cp -r testdata/service "$SCRATCH/service"  # service-business fixture (area, zon
 
 Scratch data: `--data <dir>` or `PENCILED_DATA`. Always a copy under
 `mktemp -d`; never `./data`, never `/srv/penciled`, never port 3700 or the
-live install at penciled.kodade.com. `--now <RFC3339>` pins the clock on
+live install. `--now <RFC3339>` pins the clock on
 `slots`, `book`, `bookings`, `cancel`, `reschedule`, `serve`, `sync`, `check`
 and `day`; the fixtures are dated around 2027-03-12.
 
